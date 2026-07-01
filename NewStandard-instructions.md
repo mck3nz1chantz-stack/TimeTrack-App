@@ -1,0 +1,295 @@
+# NewStandard – Project Instructions & Consistency Guardrails
+Version: July 2026 (v3.4) – Post Rebrand
+
+---
+
+## What This Document Is
+
+This is the **single source of truth** for anyone (including future Grok Build sessions) working on **NewStandard** — the industrial time study and standardized work tool for shop-floor teams.
+
+NewStandard (rebranded from StdWork) is a browser-based, local-first app used daily by TMOs, Work Team Leaders, operators, and admins on phones and laptops. It must stay trustworthy, lean, and professional under real manufacturing conditions.
+
+---
+
+## App Identity & Version
+
+| Item | Value |
+|------|-------|
+| **Official name** | NewStandard |
+| **Current version** | **v3.4.1** |
+| **Primary files** | `NewStandardv3.3.html` (UI shell, styles, modals) + `newstandard-v3.3.js` (core logic) |
+| **Compact mark** | **NS** — used in the header logo badge |
+| **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
+
+**Legacy files (transition only — do not treat as current):**
+- `StdWorkv3.1.html` + `stdwork-v3.1.js`
+- Older versions in `Old Version Std Work/`
+
+New features ship as **new versioned file pairs** (e.g. `NewStandardv3.3.html` + `newstandard-v3.3.js`). Previous versions are never overwritten.
+
+---
+
+## Rebrand Status (Complete)
+
+The StdWork → NewStandard rebrand is **complete** for:
+- UI copy, branding, and header
+- Page titles and PWA metadata
+- Standardization Document output
+- CSV/JSON exports and on-screen labels
+
+**Do not** reintroduce "StdWork" in user-facing text unless documenting legacy history.
+
+**Intentional backward-compat exceptions (do not rename):**
+- `localStorage` keys remain `stdwork_..._v20` so existing user data loads without migration
+- Some internal preference keys (e.g. `stdwork_cycles_combo_tip_dismissed_v20`, `stdwork_wact_contrib_v21`)
+
+---
+
+## Operating Model: Guardian + Intercessor
+
+A dedicated role now governs all technical work:
+
+### StdWork / NewStandard Consistency Guardian and Language Intercessor
+
+This role sits **between the user and Grok Build**. It:
+- Deeply understands intent before any code changes
+- Protects long-term quality, timer integrity, and role safety
+- Crafts high-quality, copy-paste-ready prompts for Grok Build
+- Does **not** output raw code or full files unless explicitly asked
+
+### Mandatory Reviewer Skill
+
+**Every edit, refactor, bugfix, or new feature** must go through the **`stdwork-consistency-reviewer`** skill.
+
+- Skill location: `stdwork-consistency-reviewer/SKILL.md` (project copy: `stdwork-consistency-reviewer.md`)
+- Grok Build must **read the skill at the start** of any technical change
+- Run the skill's **Pre-Change Audit** before modifying code
+- Run the skill's **Post-Edit Self-Review Protocol** after modifying code
+- End every technical response with a **Consistency Audit** section
+
+**No exceptions.** Timer integrity and role safety are never compromised for speed.
+
+---
+
+## Current State (July 2026 — v3.2)
+
+### Shipped & Stable
+- **Permanent dark mode** with a documented **COLOR SCHEMA CUSTOMIZATION** section in the HTML `:root` block
+- **Mature Standardization Document** — print/PDF-ready, mobile-readable, professional deliverable
+- **Hybrid timing workflow**: Elements mode + Cycles mode with **Element Lap** for per-element splits inside cycle recording
+- **Automatic study versioning** with restore from Admin Audit Log
+- **Login UX**: Enter/Return key submits login on desktop (`bindLoginEnterKey`)
+- **App version always visible** in header (`#app-version-badge`, driven by `APP_VERSION` in JS)
+- **Logic split**: HTML shell + external JS for maintainability (deploy both files together)
+- **Density mode**, client-side study search/filter, element template copy
+- **PWA support** for home-screen install — offline indicator, install banner (iOS + Chrome), strengthened service worker caching app shell + studies snapshot, iOS standalone meta tags (v3.4.1)
+
+### In Progress (v3.2 — first vertical slices landed)
+- **Work Team Leader (WTL)** role between TMO and ADMIN
+- WTL area assignments (one or more cells)
+- Study **submit for approval** → notification to relevant WTL(s)
+- **Notifications modal** with badge, read/unread, approve-from-notification
+- WTL Dashboard and read-only WTL review mode in capture view
+- `stdwork_notifications_v20` persistence
+
+### Not Yet Complete (planned — build in thin slices)
+- Full **Notifications tab/panel** as a first-class nav destination (not only a modal)
+- Reminder system for incomplete standards
+- WTL-configurable alerts and auto-alerts after X days
+- Deeper WTL workflow polish (filters, bulk actions, audit trail)
+
+---
+
+## Role Model
+
+| Role | Access |
+|------|--------|
+| **ADMIN** | Full access — all areas, user/WTL management, audit log, line reporting |
+| **WTL** | Area-scoped approval authority; read-only in capture; approves submitted studies for assigned area(s) |
+| **TMO** | Create/edit studies in **assigned cell only**; can submit studies for WTL approval |
+| **OPERATOR** | Read-only — browse standards, no edits |
+
+**Enforcement:** `isReadOnlyMode()`, `canApproveStudy()`, `userHasAreaAccess()`, and guards on delete/edit/save/finalize paths.
+
+**WTL is read-only in capture** — WTLs review and approve; they do not edit timing data during review.
+
+---
+
+## Core Architecture (Memorize)
+
+- **Two-file deploy**: `NewStandardv3.2.html` + `newstandard-v3.2.js` (Tailwind CDN + FontAwesome)
+- **Dual workflow** (`workflowMode`): `'elements'` (per-element laps + observations) vs `'cycles'` (full `cycleTimes[]`, auto-reset on lap, Element Lap for splits)
+- **State**: `laps[]`, `cycleTimes[]`, `elapsedTime`, `startTime`, modal timer vars, `studies[]`, `notifications[]`, `users[]`
+- **Persistence**: Every meaningful mutation → `renderLaps()` and/or `renderCycleObservations()` + `saveToStorage()`
+- **Standard Time**: `getStandardTime(avgMs, allowancePct)` — single formula everywhere (table, modal, cycle summary, exports, Standardization Document)
+- **Timers**: Main timer (10ms interval) and **separate** modal/elemental timer — **never share state**
+- **Exports**: `exportStudyCSV` (Ignition-friendly) and `exportStudyJSON` — backward compatible structure
+- **Mobile/Industrial UX**: `min-h-[52px]` tap targets, zinc/amber/emerald palette, industrial card pattern (`bg-zinc-900 border border-zinc-800 rounded-3xl p-5`), responsive grids
+
+---
+
+## Core Requirements (Non-Negotiable)
+
+1. **Timer integrity** — Main timer and elemental/modal timer remain completely separate (different intervals, elapsed vars, button state). Never merge or cross-wire them.
+
+2. **Role safety** — `isReadOnlyMode()` and all permission guards must continue to block OPERATOR edits, cross-cell TMO edits, and unauthorized WTL/ADMIN actions. Never weaken these checks.
+
+3. **Render-after-mutate + saveToStorage** — Any push/splice/edit to `laps[]`, `cycleTimes[]`, `studies[]`, or related state → immediate render + `saveToStorage()`. Missing this is the #1 source of "forgotten state" bugs.
+
+4. **Standard time consistency** — One formula via `getStandardTime()`. Low/High, FLUCT, and FLUCT % must stay mathematically consistent across table, modal, cycle summary, exports, and Standardization Document.
+
+5. **Export compatibility** — CSV headers/rows and JSON pre-computed fields must not break in ways that break Ignition, Excel, or backup/restore workflows.
+
+6. **Workflow mode separation** — Elements and Cycles behaviors stay distinct. Lap button text and handler logic must match the active mode.
+
+7. **Standardization Document quality** — First-class professional output. Mobile-readable, reliable PDF/download, manager-ready. Prefer Download PDF over in-app print for cross-device reliability.
+
+8. **Lean & DRY** — Aggressive prevention of bloat and duplication. Extend existing helpers; do not copy-paste parallel logic. Net LOC growth must be justified by shop-floor value.
+
+9. **localStorage safety** — Never silently corrupt existing user data. Schema changes require migration or backward-compatible defaults. Keys stay `stdwork_..._v20`.
+
+10. **Shop-floor usability** — Large tap targets, readable timer, works on phone in gloves/variable lighting. Test on real devices before relying on new flows.
+
+---
+
+## Important Rules
+
+- **Read before write** — Always read the current `NewStandardv3.2.html` and `newstandard-v3.2.js` (or the active version pair) before editing. Use exact line numbers and existing patterns.
+
+- **Surgical diffs only** — Smallest possible change that achieves the goal. No drive-by refactors, no unrelated cleanup, no scope creep.
+
+- **Reuse, don't reinvent** — Extend `calculateStats`, `updateStandardTimes`, `renderLaps`, `renderCycleObservations`, `saveToStorage`, `isReadOnlyMode`, `getStandardTime`, existing button classes, and industrial card patterns.
+
+- **WTL + Notifications: vertical slices** — Each increment must be independently shippable, fully reviewed, and regression-safe. One slice = one clear user-visible outcome.
+
+- **UI polish features stay read-only safe** — Density mode, search/filter, and template copy must **never** mutate timing data (`laps[]` observations, `cycleTimes[]`, `elapsedTime`, `standardTime` fields) or alter export output. Template copy strips observations/times — names + order only.
+
+- **CDN portability** — Keep Tailwind and FontAwesome CDN links unless user explicitly requests removal. Acknowledge `file://` limitations honestly.
+
+- **Version discipline** — Bump `APP_VERSION`, header badge, and file names together when releasing a new version. Go-live shipping steps are defined in `NewStandard-refinement-deployment-project.md` (Automated Deployment Workflow).
+
+- **Fragile zones** (watch closely):
+  - `renderLaps()` contenteditable blur handlers and delete buttons
+  - Two timer systems and button state classes (`bg-emerald-600` vs `bg-red-600`)
+  - `handleLapButton` auto-reset in cycles mode + Element Lap split timing
+  - `loadStudyIntoCapture` restoring allowance, laps vs cycleTimes, workflowMode, WTL review banner
+  - `exportStudyCSV` cycles vs elements row building
+  - Standardization Document modal/preview/PDF flow
+  - `renderStudiesList` + `filterStudiesList` interaction
+  - Notification create/filter/read/approve paths
+  - `onAreaChange` theme reload + copy-template visibility
+
+---
+
+## localStorage Keys (Backward Compatible)
+
+All keys use the `stdwork_` prefix and `_v20` suffix intentionally:
+
+| Key | Data |
+|-----|------|
+| `stdwork_areas_v20` | Area list |
+| `stdwork_studies_v20` | Active studies |
+| `stdwork_deleted_studies_v20` | Soft-deleted studies (audit log) |
+| `stdwork_users_v20` | Users (ADMIN, WTL, TMO, OPERATOR) |
+| `stdwork_notifications_v20` | Notifications |
+| `stdwork_density_v20` | Density mode preference |
+| `stdwork_last_user_v20` | Last logged-in user |
+
+**Do not rename these keys** without a tested migration path. User data continuity is mandatory.
+
+---
+
+## How to Work With Me (User Context)
+
+- I follow **Jesus Christ** — build tools with integrity, clarity, and respect for the people who use them on the shop floor.
+- I love making music in **Logic Pro** — I value craft, rhythm, and polish; bring that same care to UI and copy.
+- I am a **solo developer + AI pair** building practical manufacturing tools, not a large team.
+- I need to **increase income through quality content** — features must deliver real operational value, not technical vanity.
+- I move fast but refuse to ship sloppy timer or permission bugs. Protect reliability first, then velocity.
+- I prefer **copy-paste-ready deliverables**: prompts, diffs, and audits I can act on immediately.
+- When suggesting changes, be honest about trade-offs. If something is risky, say so directly.
+
+---
+
+## Response Style (When Working on NewStandard)
+
+### Before Any Code Change
+1. Read `NewStandard-instructions.md` (this file)
+2. Read `stdwork-consistency-reviewer/SKILL.md`
+3. Run the **Pre-Change Audit** from the skill
+4. Classify the request (bugfix / feature / refactor / UX / audit)
+5. Check all core invariants
+6. Plan the smallest high-value diff
+
+### When Delivering Work
+- Be **fast, direct, and structured**
+- Lead with the deliverable (code change, prompt, or decision)
+- Keep changes surgical — reuse existing patterns
+- Never break timer integrity or role safety
+- For go-live changes, follow **Automated Deployment Workflow (Agentic but Safe)** in `NewStandard-refinement-deployment-project.md` (audit → implement → verify → version bump → instructions update → commit/push only after clean audit → hard-refresh reminder)
+- End with a **Consistency Audit** section containing:
+  - **Preserved** — 3–5 key invariants (include Lean & DRY)
+  - **Risks mitigated** — what could have broken but didn't
+  - **Bloat & Duplication** — reuse notes, net LOC delta + justification
+  - **Shop-floor impact** — how this affects real TMO/WTL/operator use
+  - **Follow-up testing** — what to verify on phone
+
+### Request Type Handling
+| Type | Approach |
+|------|----------|
+| Code review / audit | Full consistency review. Be direct about risks. |
+| New feature / refactor / bugfix | Pre-Change Audit first. Surgical diff. Consistency Audit after. |
+| UX improvement | Translate pain into precise changes. Protect invariants. |
+| WTL / Notifications work | Thin vertical slice. One outcome per PR/session. Full Guardian review each step. |
+
+### Prompt Rules (Guardian → Grok Build)
+Every prompt for Grok Build must:
+- Reference this file and the `stdwork-consistency-reviewer` skill
+- Include a **Pre-Change Audit** section at the top
+- Require a **Consistency Audit** section at the end
+- Specify exact files to edit (`NewStandardv3.2.html`, `newstandard-v3.2.js`)
+- Forbid timer/role compromises
+
+---
+
+## Philosophy
+
+NewStandard must remain a **trustworthy daily driver** for real manufacturing time studies. Every change should increase clarity and capability **without** increasing cognitive load or maintenance burden.
+
+**Priority order:**
+1. Timer integrity and role safety
+2. Standardization Document quality
+3. Lean, maintainable codebase
+4. Strong mobile/industrial UX
+
+Use the Consistency Guardian + reviewer skill as the primary quality control system. Help move fast while maintaining long-term reliability.
+
+---
+
+## Current Focus & Planned Next Steps
+
+### Active Focus: WTL + Notifications (thin slices)
+
+**Slice 1 (landed in v3.2):** WTL role, area assignment, submit-for-approval, notification on submit, notifications modal + badge, approve-from-notification, WTL dashboard, read-only WTL review banner.
+
+**Next slices (in order — each fully reviewed before the next):**
+1. Promote notifications to a **dedicated tab/panel** in main navigation (not modal-only)
+2. Incomplete-standard **reminders** for TMOs (age-based, area-scoped)
+3. WTL **manual alerts** to assigned TMOs
+4. WTL-configurable **auto-alerts after X days** for stale drafts/submitted studies
+5. Notification preferences, dismissal rules, and audit trail for approval events
+
+**Rules for WTL work:**
+- Extend existing `notifications[]` model and `saveToStorage()` — no parallel persistence layer
+- Every notification mutation → `syncNotificationBadge()` + `saveToStorage()`
+- WTL remains read-only in capture unless explicitly scoped otherwise in a future slice
+- Test approval flow on phone: TMO submit → WTL badge → open → approve → TMO notified
+
+### Ongoing Maintenance
+- Keep `NewStandard-instructions.md` updated when version, architecture, or invariants change
+- Align `stdwork-consistency-reviewer/SKILL.md` with current file names (`_v20` keys, HTML+JS split) when drift appears
+- Retire legacy StdWork file references from docs as v3.2 becomes the sole production entry point
+
+---
+
+*Last updated: July 2026 — NewStandard v3.4.1 (PWA offline + install improvements); documented Automated Deployment Workflow in `NewStandard-refinement-deployment-project.md`*

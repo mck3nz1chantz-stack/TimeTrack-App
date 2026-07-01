@@ -1,13 +1,17 @@
 {
+  "id": "./",
   "name": "NewStandard — Standardized Work Studio",
   "short_name": "NewStandard",
   "description": "Industrial time study and standardized work documentation for shop-floor teams.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#09090b",
   "theme_color": "#18181b",
+  "categories": ["productivity", "business"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "icons/icon-192.svg",

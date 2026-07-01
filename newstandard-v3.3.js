@@ -1,12 +1,14 @@
 // ============================================================
-//  NewStandard v3.4 - Core Logic (external file)
-//  v3.4 – Admin Settings modal with granular reset options
+//  NewStandard v3.4.1 - Core Logic (external file)
+//  v3.4.1 – PWA offline resilience + install prompt
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4';
+        const APP_VERSION = '3.4.1';
         const NS_LOGO_SRC = 'assets/ns-logo.png';
         const WACT_CONTRIB_PREF_KEY = 'stdwork_wact_contrib_v21';
+        const PWA_INSTALL_DISMISS_KEY = 'stdwork_pwa_install_dismissed_v21';
+        let deferredInstallPrompt = null;
 
 // ==================== 1. GLOBAL STATE ====================
         let currentUser = null;
@@ -262,6 +264,7 @@
             if (currentUser) {
                 localStorage.setItem('stdwork_last_user_v20', JSON.stringify(currentUser));
             }
+            syncOfflineDataToSw();
         }
 
         function loadFromStorage() {
@@ -635,11 +638,145 @@
             }, 3200);
         }
 
+        function isStandaloneDisplay() {
+            return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        }
+
+        function isIosDevice() {
+            return /iPad|iPhone|iPod/.test(navigator.userAgent)
+                || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        }
+
+        function syncOfflineDataToSw() {
+            if (!('serviceWorker' in navigator)) return;
+            const controller = navigator.serviceWorker.controller;
+            if (!controller) return;
+            try {
+                controller.postMessage({
+                    type: 'CACHE_OFFLINE_DATA',
+                    payload: {
+                        version: APP_VERSION,
+                        syncedAt: Date.now(),
+                        areas,
+                        studies,
+                        users,
+                        notifications,
+                        deletedStudies
+                    }
+                });
+            } catch (_) { /* SW not ready */ }
+        }
+
+        function updateOfflineIndicator() {
+            const el = document.getElementById('offline-indicator');
+            if (!el) return;
+            el.classList.toggle('hidden', navigator.onLine);
+        }
+
+        function dismissInstallBanner() {
+            localStorage.setItem(PWA_INSTALL_DISMISS_KEY, '1');
+            const banner = document.getElementById('pwa-install-banner');
+            if (banner) banner.classList.add('hidden');
+        }
+
+        function maybeShowInstallBanner() {
+            if (isStandaloneDisplay()) return;
+            if (localStorage.getItem(PWA_INSTALL_DISMISS_KEY) === '1') return;
+            const banner = document.getElementById('pwa-install-banner');
+            if (!banner) return;
+
+            const iosHint = document.getElementById('pwa-install-ios-hint');
+            const androidHint = document.getElementById('pwa-install-android-hint');
+            const androidBtn = document.getElementById('pwa-install-android-btn');
+
+            if (isIosDevice()) {
+                iosHint?.classList.remove('hidden');
+                androidHint?.classList.add('hidden');
+                androidBtn?.classList.add('hidden');
+                banner.classList.remove('hidden');
+            } else if (deferredInstallPrompt) {
+                iosHint?.classList.add('hidden');
+                androidHint?.classList.remove('hidden');
+                androidBtn?.classList.remove('hidden');
+                banner.classList.remove('hidden');
+            }
+        }
+
+        async function triggerPwaInstall() {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            const { outcome } = await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            if (outcome === 'accepted') dismissInstallBanner();
+        }
+
+        async function tryRestoreFromSwSnapshot() {
+            if (!('serviceWorker' in navigator)) return;
+            const needsStudies = !localStorage.getItem('stdwork_studies_v20');
+            const needsAreas = !localStorage.getItem('stdwork_areas_v20');
+            const needsUsers = !localStorage.getItem('stdwork_users_v20');
+            if (!needsStudies && !needsAreas && !needsUsers) return;
+
+            try {
+                const res = await fetch('./__offline-data__/snapshot.json');
+                if (!res.ok) return;
+                const snap = await res.json();
+                if (needsAreas && Array.isArray(snap.areas)) areas = snap.areas;
+                if (needsStudies && Array.isArray(snap.studies)) {
+                    studies = snap.studies.map(s => ({ ...s, status: s.status || 'draft' }));
+                }
+                if (needsUsers && Array.isArray(snap.users)) users = snap.users;
+                if (!localStorage.getItem('stdwork_notifications_v20') && Array.isArray(snap.notifications)) {
+                    notifications = snap.notifications;
+                }
+                if (!localStorage.getItem('stdwork_deleted_studies_v20') && Array.isArray(snap.deletedStudies)) {
+                    deletedStudies = snap.deletedStudies;
+                }
+                saveToStorage();
+            } catch (_) { /* no snapshot available */ }
+        }
+
+        function initPwaSupport() {
+            updateOfflineIndicator();
+            window.addEventListener('online', updateOfflineIndicator);
+            window.addEventListener('offline', updateOfflineIndicator);
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                maybeShowInstallBanner();
+            });
+
+            window.addEventListener('appinstalled', () => {
+                dismissInstallBanner();
+                showToast('NewStandard installed', 'success');
+            });
+
+            if (isIosDevice() && !isStandaloneDisplay()) {
+                setTimeout(maybeShowInstallBanner, 2500);
+            }
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.ready.then(() => {
+                    syncOfflineDataToSw();
+                    tryRestoreFromSwSnapshot();
+                });
+                navigator.serviceWorker.addEventListener('controllerchange', syncOfflineDataToSw);
+            }
+        }
+
         function registerServiceWorker() {
             if (!('serviceWorker' in navigator)) return;
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js').catch(() => {});
-            });
+            const doRegister = () => {
+                navigator.serviceWorker.register('./sw.js').then((reg) => {
+                    reg.update().catch(() => {});
+                    document.addEventListener('visibilitychange', () => {
+                        if (!document.hidden) reg.update().catch(() => {});
+                    });
+                }).catch(() => {});
+            };
+            if (document.readyState === 'complete') doRegister();
+            else window.addEventListener('load', doRegister);
         }
 
         function getStationLabel(study) {
@@ -2066,6 +2203,7 @@
             initWorkInstructionsCollapse();
             syncWactContributionToggleUI();
             registerServiceWorker();
+            initPwaSupport();
         }
 
         window.onload = init;
