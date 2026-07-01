@@ -1,7 +1,8 @@
 /* NewStandard v3.3 — lightweight app-shell cache for GitHub Pages / home-screen install */
-const CACHE_NAME = 'newstandard-v3.3-cache';
+const CACHE_NAME = 'newstandard-v3.3.1-cache';
 const SHELL_ASSETS = [
     './index.html',
+    './NewStandardv3.2.html',
     './NewStandardv3.3.html',
     './newstandard-v3.3.js',
     './manifest.json',
@@ -24,10 +25,29 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+function isHtmlRequest(request) {
+    if (request.mode === 'navigate') return true;
+    const accept = request.headers.get('accept') || '';
+    return accept.includes('text/html');
+}
+
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     const url = new URL(event.request.url);
     if (url.origin !== self.location.origin) return;
+
+    if (isHtmlRequest(event.request)) {
+        event.respondWith(
+            fetch(event.request).then((response) => {
+                if (response && response.status === 200 && response.type === 'basic') {
+                    const clone = response.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                }
+                return response;
+            }).catch(() => caches.match(event.request))
+        );
+        return;
+    }
 
     event.respondWith(
         caches.match(event.request).then((cached) => {

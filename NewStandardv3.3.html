@@ -46,6 +46,18 @@
             --body-bg: #09090b;
         }
         body { background-color: var(--body-bg); color: var(--text-primary); }
+        html { color-scheme: dark; }
+
+        /* Login form — prevent OS accent (red/blue) bleed on native <select> options */
+        #view-login input, #view-login select {
+            background-color: var(--modal-outer-bg) !important;
+            border-color: var(--border-color) !important;
+            color: var(--text-primary) !important;
+        }
+        #view-login select option {
+            background-color: var(--modal-outer-bg);
+            color: var(--text-primary);
+        }
 
         /* Accent + chrome */
         #top-bar { background-color: var(--header-bg) !important; border-color: var(--border-color) !important; }

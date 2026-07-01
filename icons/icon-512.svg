@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NewStandard">
+  <rect width="512" height="512" rx="96" fill="#18181b"/>
+  <circle cx="256" cy="272" r="154" fill="#27272a" stroke="#3f3f46" stroke-width="16"/>
+  <rect x="224" y="72" width="64" height="36" rx="10" fill="#f59e0b"/>
+  <rect x="244" y="108" width="24" height="32" fill="#3f3f46"/>
+  <rect x="368" y="208" width="36" height="28" rx="8" fill="#f59e0b"/>
+  <text x="256" y="234" text-anchor="middle" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="36" font-weight="600">00:00</text>
+  <text x="256" y="314" text-anchor="middle" fill="#e4e4e7" font-family="system-ui,sans-serif" font-size="76" font-weight="700">NS</text>
+  <text x="256" y="352" text-anchor="middle" fill="#a1a1aa" font-family="system-ui,sans-serif" font-size="22" font-weight="600" letter-spacing="4">NEWSTANDARD</text>
+  <line x1="256" y1="272" x2="256" y2="192" stroke="#e4e4e7" stroke-width="8" stroke-linecap="round"/>
+  <line x1="256" y1="272" x2="314" y2="298" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/>
+</svg>
