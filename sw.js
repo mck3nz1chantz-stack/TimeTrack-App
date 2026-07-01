@@ -1,12 +1,13 @@
-/* NewStandard v3.2 — lightweight app-shell cache for GitHub Pages / home-screen install */
-const CACHE_NAME = 'newstandard-v3.2-cache';
+/* NewStandard v3.3 — lightweight app-shell cache for GitHub Pages / home-screen install */
+const CACHE_NAME = 'newstandard-v3.3-cache';
 const SHELL_ASSETS = [
     './index.html',
-    './NewStandardv3.2.html',
-    './newstandard-v3.2.js',
+    './NewStandardv3.3.html',
+    './newstandard-v3.3.js',
     './manifest.json',
     './icons/icon-192.svg',
-    './icons/icon-512.svg'
+    './icons/icon-512.svg',
+    './assets/ns-logo.png'
 ];
 
 self.addEventListener('install', (event) => {
