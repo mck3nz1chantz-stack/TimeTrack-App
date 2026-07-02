@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.4.8 - Core Logic (external file)
-//  v3.4.8 – Link reorder, hierarchical JSON export, composite approval gate
+//  NewStandard v3.4.9 - Core Logic (external file)
+//  v3.4.9 – Back navigation, Goals model, line speed in TAKT only
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.8';
+        const APP_VERSION = '3.4.9';
         let linkedStudyDragIndex = null;
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
@@ -31,6 +31,9 @@
         let captureStudyId = null;         // loaded study id for in-place edits
         let captureChildStudyRefs = [];    // linked sub-process refs while in capture view
         let captureOpenStudyDetailsOnShow = false; // auto-open Study Details panel once on new study
+        let navStack = [];
+        const NAVIGABLE_VIEWS = new Set(['admin-home', 'tmo-home', 'wtl-home', 'operator-home', 'capture', 'studies']);
+        let swipeBackTouch = { startX: 0, startY: 0, tracking: false };
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -118,7 +121,62 @@
             lap.vaCategory = normalizeVaCategory(lap.vaCategory);
             if (lap.keyPoints == null) lap.keyPoints = '';
             if (lap.reasonsWhy == null) lap.reasonsWhy = '';
+            const goalParsed = parseFloat(lap.goalSec);
+            lap.goalSec = goalParsed > 0 ? goalParsed : null;
             return lap;
+        }
+
+        function parseGoalSecInput(elId) {
+            const v = parseFloat(document.getElementById(elId)?.value);
+            return v > 0 ? v : null;
+        }
+
+        function normalizeStudyGoals(raw) {
+            if (!raw || typeof raw !== 'object') return { studySec: null, processSec: null };
+            const studySec = parseFloat(raw.studySec);
+            const processSec = parseFloat(raw.processSec);
+            return {
+                studySec: studySec > 0 ? studySec : null,
+                processSec: processSec > 0 ? processSec : null
+            };
+        }
+
+        function getStudyGoalsFromUI() {
+            return {
+                studySec: parseGoalSecInput('study-goal-study-sec'),
+                processSec: parseGoalSecInput('study-goal-process-sec')
+            };
+        }
+
+        function setStudyGoalsOnUI(goals) {
+            const g = normalizeStudyGoals(goals);
+            const studyEl = document.getElementById('study-goal-study-sec');
+            const processEl = document.getElementById('study-goal-process-sec');
+            if (studyEl) studyEl.value = g.studySec != null ? g.studySec : '';
+            if (processEl) processEl.value = g.processSec != null ? g.processSec : '';
+        }
+
+        function getLapGoalStatus(lap, allowance) {
+            if (!lap?.goalSec || lap.goalSec <= 0) return null;
+            const st = getLapStats(lap, allowance);
+            if (!st.count) return { state: 'pending', goalSec: lap.goalSec, actualSec: null };
+            const actualSec = Math.round((st.standardTime || st.avg) / 1000);
+            return {
+                state: actualSec <= lap.goalSec ? 'met' : 'miss',
+                goalSec: lap.goalSec,
+                actualSec
+            };
+        }
+
+        function formatGoalBadgeHtml(status) {
+            if (!status) return '';
+            if (status.state === 'pending') {
+                return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-zinc-700 text-[10px] text-zinc-500 font-mono" title="Goal ≤ ${status.goalSec}s">Goal ≤${status.goalSec}s</span>`;
+            }
+            const met = status.state === 'met';
+            const cls = met ? 'border-emerald-800/60 text-emerald-400 bg-emerald-950/30' : 'border-red-800/60 text-red-400 bg-red-950/30';
+            const icon = met ? 'fa-check' : 'fa-triangle-exclamation';
+            return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border ${cls} text-[10px] font-mono" title="Goal ≤ ${status.goalSec}s · Actual ${status.actualSec}s"><i class="fa-solid ${icon} text-[9px]" aria-hidden="true"></i> ≤${status.goalSec}s</span>`;
         }
 
         function defaultLapStdWorkFields() {
@@ -918,6 +976,7 @@
         }
 
         function logout() {
+            clearNavStack();
             currentUser = null;
             localStorage.removeItem('stdwork_last_user_v20');
 
@@ -939,7 +998,120 @@
             document.getElementById('view-login').classList.remove('hidden');
         }
 
+        function getCurrentView() {
+            const views = ['login', 'admin-home', 'tmo-home', 'wtl-home', 'operator-home', 'capture', 'studies'];
+            for (const v of views) {
+                const el = document.getElementById('view-' + v);
+                if (el && !el.classList.contains('hidden')) return v;
+            }
+            return null;
+        }
+
+        function clearNavStack() {
+            navStack = [];
+            updateHeaderBackButton(null);
+        }
+
+        function updateHeaderBackButton(view) {
+            const btn = document.getElementById('header-back-btn');
+            const label = document.getElementById('header-back-label');
+            if (!btn) return;
+            const activeView = view || getCurrentView();
+            const show = activeView === 'capture' || activeView === 'studies';
+            btn.classList.toggle('hidden', !show);
+            btn.classList.toggle('flex', show);
+            if (label) {
+                if (activeView === 'capture' && navStack.length && navStack[navStack.length - 1] === 'studies') {
+                    label.textContent = 'Studies';
+                } else if (activeView === 'capture' || activeView === 'studies') {
+                    label.textContent = 'Home';
+                } else {
+                    label.textContent = 'Back';
+                }
+            }
+        }
+
+        function getOpenOverlayId() {
+            const overlays = [
+                'study-details-panel', 'takt-wact-modal', 'or-rate-modal', 'elemental-modal',
+                'std-doc-modal', 'manage-modal', 'notifications-modal', 'copy-template-modal',
+                'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'delete-reason-modal',
+                'audit-log-modal'
+            ];
+            for (const id of overlays) {
+                const el = document.getElementById(id);
+                if (el && !el.classList.contains('hidden')) return id;
+            }
+            return null;
+        }
+
+        function closeOpenOverlay() {
+            const id = getOpenOverlayId();
+            if (!id) return false;
+            const closers = {
+                'study-details-panel': closeStudyDetailsPanel,
+                'takt-wact-modal': closeTaktWactModal,
+                'or-rate-modal': closeORRateModal,
+                'elemental-modal': closeElementalModal,
+                'std-doc-modal': closeStandardizationDocument,
+                'manage-modal': closeManageModal,
+                'notifications-modal': closeNotificationsModal,
+                'copy-template-modal': closeCopyTemplateModal,
+                'link-studies-modal': closeLinkStudiesModal,
+                'line-report-modal': closeLineReportModal,
+                'metric-info-modal': closeMetricInfo,
+                'delete-reason-modal': closeDeleteReasonModal,
+                'audit-log-modal': closeAuditLogModal
+            };
+            const closeFn = closers[id];
+            if (closeFn) closeFn();
+            return true;
+        }
+
+        function navigateBack() {
+            if (closeOpenOverlay()) return;
+            const current = getCurrentView();
+            const prev = navStack.pop();
+            if (prev && NAVIGABLE_VIEWS.has(prev)) {
+                switchView(prev, { pushHistory: false });
+                return;
+            }
+            clearNavStack();
+            if (current === 'capture' || current === 'studies') {
+                goToRoleHome();
+            }
+        }
+
+        function isSwipeBackEligible() {
+            const view = getCurrentView();
+            return view === 'capture' || view === 'studies';
+        }
+
+        function bindSwipeBackNavigation() {
+            if (document.body.dataset.swipeBackBound) return;
+            document.body.dataset.swipeBackBound = '1';
+            document.addEventListener('touchstart', (e) => {
+                if (!isSwipeBackEligible()) return;
+                const t = e.touches[0];
+                if (!t || t.clientX > 28) return;
+                swipeBackTouch = { startX: t.clientX, startY: t.clientY, tracking: true };
+            }, { passive: true });
+            document.addEventListener('touchmove', (e) => {
+                if (!swipeBackTouch.tracking) return;
+                const t = e.touches[0];
+                if (!t) return;
+                const dx = t.clientX - swipeBackTouch.startX;
+                const dy = Math.abs(t.clientY - swipeBackTouch.startY);
+                if (dx > 72 && dx > dy * 1.4) {
+                    swipeBackTouch.tracking = false;
+                    navigateBack();
+                }
+            }, { passive: true });
+            document.addEventListener('touchend', () => { swipeBackTouch.tracking = false; }, { passive: true });
+        }
+
         function goToRoleHome() {
+            clearNavStack();
             if (!currentUser) {
                 document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
                 document.getElementById('view-login').classList.remove('hidden');
@@ -1013,11 +1185,10 @@
         }
 
         function getCaptureMetaFields() {
-            const targetParsed = parseFloat(document.getElementById('study-target-output')?.value);
             return {
                 observedOperator: document.getElementById('study-observed-operator')?.value?.trim() || '',
                 partNumber: document.getElementById('study-part-number')?.value?.trim() || '',
-                targetOutput: targetParsed > 0 ? targetParsed : null
+                goals: getStudyGoalsFromUI()
             };
         }
 
@@ -1025,6 +1196,26 @@
             if (isReadOnlyMode()) return;
             persistCaptureStudyFields();
             updateCaptureContextChip();
+        }
+
+        function onStudyGoalsChange() {
+            if (isReadOnlyMode()) return;
+            persistCaptureStudyFields();
+            updateStats();
+            renderLaps();
+        }
+
+        function applyTaktFieldsFromStudy(study) {
+            if (!study) return;
+            const m = study.metrics || {};
+            const demandEl = document.getElementById('takt-demand');
+            const shiftEl = document.getElementById('takt-shift-hours');
+            const breaksEl = document.getElementById('takt-breaks-min');
+            const legacyDemand = parseFloat(study.targetOutput);
+            const demand = m.taktDemand > 0 ? m.taktDemand : (legacyDemand > 0 ? legacyDemand : null);
+            if (demandEl && demand > 0) demandEl.value = demand;
+            if (shiftEl && m.taktShiftHours > 0) shiftEl.value = m.taktShiftHours;
+            if (breaksEl && m.taktBreaksMin != null && m.taktBreaksMin >= 0) breaksEl.value = m.taktBreaksMin;
         }
 
         function onStudyNameChange() {
@@ -1242,7 +1433,7 @@
 
         function syncCaptureMetaReadOnly() {
             const readOnly = isReadOnlyMode();
-            ['station-input', 'study-observed-operator', 'study-part-number', 'study-target-output',
+            ['station-input', 'study-observed-operator', 'study-part-number', 'study-goal-study-sec', 'study-goal-process-sec',
                 'study-name', 'study-date', 'study-shift', 'study-shift-custom', 'allowance-input'].forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
@@ -1817,7 +2008,10 @@
                         <option value="changeover" ${workType === 'changeover' ? 'selected' : ''}>Change-over</option>
                     </select>`;
 
-                const mobileSummary = `<div class="sm:hidden text-[10px] text-zinc-500 font-mono mt-1 leading-snug">Split ${formatTime(lap.split)} · Low/High ${lowHigh} · Std ${hasObservations ? formatTime(standardTime) : '—'}</div>`;
+                const goalStatus = isRegularElement(lap) ? getLapGoalStatus(lap, allowance) : null;
+                const goalBadge = formatGoalBadgeHtml(goalStatus);
+                const mobileSummary = `<div class="sm:hidden text-[10px] text-zinc-500 font-mono mt-1 leading-snug flex flex-wrap items-center gap-1.5">Split ${formatTime(lap.split)} · Low/High ${lowHigh} · Std ${hasObservations ? formatTime(standardTime) : '—'}${goalBadge ? ` ${goalBadge}` : ''}</div>`;
+                const desktopGoalBadge = goalBadge ? `<div class="hidden sm:block mt-1">${goalBadge}</div>` : '';
 
                 const vaCat = normalizeVaCategory(lap.vaCategory);
                 const vaColorClass = vaCat === 'waste' ? 'text-red-400 border-red-800/60 bg-red-950/30'
@@ -1858,6 +2052,7 @@
                     <td class="py-2 px-2 sm:py-3 sm:px-5 min-w-0">
                         <div contenteditable="${canEditName}" class="element-name px-2 sm:px-3 py-1 rounded-lg border border-transparent hover:border-zinc-700 focus:border-amber-500 min-h-[44px] sm:min-h-[28px] outline-none text-xs sm:text-sm" data-index="${index}">${lap.name || ''}</div>
                         ${contribHTML}
+                        ${desktopGoalBadge}
                         ${mobileSummary}
                     </td>
                     <td class="hidden sm:table-cell py-2 px-2 sm:py-3 sm:px-5">${typeSelect}</td>
@@ -2054,6 +2249,60 @@
             }
             syncCaptureStatLabel();
             updateCapturePeriodicBadge();
+            updateCaptureGoalsStatus();
+        }
+
+        function updateCaptureGoalsStatus() {
+            const el = document.getElementById('capture-goals-status');
+            if (!el) return;
+            const goals = getStudyGoalsFromUI();
+            const allowance = getAllowance();
+            const wactMs = getCurrentWACT();
+            const wactSec = wactMs > 0 ? Math.round(wactMs / 1000) : null;
+            const elementGoals = laps.filter(l => isRegularElement(l) && l.goalSec > 0).length;
+            const parts = [];
+
+            if (goals.processSec) {
+                if (wactSec != null) {
+                    const met = wactSec <= goals.processSec;
+                    parts.push(`<span class="${met ? 'text-emerald-400' : 'text-red-400'} font-semibold">Process goal:</span> WACT ${wactSec}s vs ≤${goals.processSec}s`);
+                } else {
+                    parts.push(`<span class="text-zinc-300 font-semibold">Process goal:</span> ≤${goals.processSec}s (time elements to compare)`);
+                }
+            }
+            if (goals.studySec) {
+                let studyActualSec = null;
+                if (workflowMode === 'cycles' && cycleTimes.length > 0) {
+                    studyActualSec = Math.round(cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length / 1000);
+                } else if (wactSec != null) {
+                    studyActualSec = wactSec;
+                }
+                if (studyActualSec != null) {
+                    const met = studyActualSec <= goals.studySec;
+                    parts.push(`<span class="${met ? 'text-emerald-400' : 'text-red-400'} font-semibold">Study goal:</span> ${studyActualSec}s vs ≤${goals.studySec}s`);
+                } else {
+                    parts.push(`<span class="text-zinc-300 font-semibold">Study goal:</span> ≤${goals.studySec}s`);
+                }
+            }
+            if (elementGoals > 0) {
+                const metCount = laps.filter(l => {
+                    const st = getLapGoalStatus(l, allowance);
+                    return st && st.state === 'met';
+                }).length;
+                const timedGoals = laps.filter(l => {
+                    const st = getLapGoalStatus(l, allowance);
+                    return st && st.state !== 'pending';
+                }).length;
+                if (timedGoals > 0) {
+                    parts.push(`<span class="text-zinc-300 font-semibold">Element goals:</span> ${metCount}/${timedGoals} met`);
+                } else {
+                    parts.push(`<span class="text-zinc-300 font-semibold">Element goals:</span> ${elementGoals} set`);
+                }
+            }
+
+            const show = parts.length > 0;
+            el.classList.toggle('hidden', !show);
+            el.innerHTML = show ? parts.join(' · ') : '';
         }
 
         function updateFinalizeSection() {
@@ -2373,6 +2622,7 @@
                 area,
                 station,
                 ...getCaptureMetaFields(),
+                targetOutput: demand > 0 ? demand : null,
                 shift,
                 shiftCustom,
                 lastModified: new Date().toISOString(),
@@ -2865,10 +3115,9 @@
             if (stationInput) stationInput.value = '';
             const opEl = document.getElementById('study-observed-operator');
             const partEl = document.getElementById('study-part-number');
-            const targetEl = document.getElementById('study-target-output');
             if (opEl) opEl.value = '';
             if (partEl) partEl.value = '';
-            if (targetEl) targetEl.value = '';
+            setStudyGoalsOnUI(null);
             if (timer) timer.textContent = '00:00.00';
             if (total) total.textContent = '00:00.00';
             if (lapCount) lapCount.textContent = '0';
@@ -2933,6 +3182,7 @@
             bindHeaderOverflowMenu();
             bindCaptureOverflowMenu();
             bindCaptureFinalizeOverflowMenu();
+            bindSwipeBackNavigation();
             bindLoginEnterKey();
             updateAppVersionBadge();
 
@@ -2995,10 +3245,17 @@
         // ============================================================
 
         // ---------- Core navigation & mode ----------
-        function switchView(view) {
+        function switchView(view, options = {}) {
+            const { pushHistory = true } = options;
+            const current = getCurrentView();
+            if (pushHistory && current && current !== view && NAVIGABLE_VIEWS.has(current) && NAVIGABLE_VIEWS.has(view)) {
+                navStack.push(current);
+            }
+
             document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
             const target = document.getElementById('view-' + view);
             if (target) target.classList.remove('hidden');
+            updateHeaderBackButton(view);
 
             const mobileBar = document.getElementById('capture-finalize-bar');
             const captureView = document.getElementById('view-capture');
@@ -4136,6 +4393,53 @@
             }
         }
 
+        function renderModalGoalFields() {
+            const row = document.getElementById('modal-goal-row');
+            const goalInput = document.getElementById('modal-element-goal');
+            const lap = modalLapIndex != null ? laps[modalLapIndex] : null;
+            if (!row) return;
+            const show = lap && isRegularElement(lap);
+            row.classList.toggle('hidden', !show);
+            if (!show || !goalInput) return;
+            const readOnly = isReadOnlyMode();
+            goalInput.value = lap.goalSec != null ? lap.goalSec : '';
+            goalInput.disabled = readOnly;
+            goalInput.classList.toggle('opacity-60', readOnly);
+            renderModalGoalStatus();
+        }
+
+        function renderModalGoalStatus() {
+            const statusEl = document.getElementById('modal-goal-status');
+            const lap = modalLapIndex != null ? laps[modalLapIndex] : null;
+            if (!statusEl || !lap) return;
+            const gs = getLapGoalStatus(lap, getAllowance());
+            if (!gs) {
+                statusEl.textContent = 'Set a target to track improvement during timing.';
+                statusEl.className = 'text-xs mt-2 text-zinc-500';
+                return;
+            }
+            if (gs.state === 'pending') {
+                statusEl.textContent = `Goal: ≤ ${gs.goalSec}s — record observations to compare.`;
+                statusEl.className = 'text-xs mt-2 text-zinc-400';
+            } else if (gs.state === 'met') {
+                statusEl.textContent = `On target — ${gs.actualSec}s vs goal ≤ ${gs.goalSec}s`;
+                statusEl.className = 'text-xs mt-2 text-emerald-400';
+            } else {
+                statusEl.textContent = `Above goal — ${gs.actualSec}s vs ≤ ${gs.goalSec}s`;
+                statusEl.className = 'text-xs mt-2 text-red-400';
+            }
+        }
+
+        function onModalGoalChange() {
+            if (isReadOnlyMode() || modalLapIndex == null || !laps[modalLapIndex]) return;
+            const v = parseFloat(document.getElementById('modal-element-goal')?.value);
+            laps[modalLapIndex].goalSec = v > 0 ? v : null;
+            saveToStorage();
+            renderModalGoalStatus();
+            renderLaps();
+            updateStats();
+        }
+
         function renderModalStdWorkFields() {
             const section = document.getElementById('modal-stdwork-section');
             const lap = modalLapIndex != null ? laps[modalLapIndex] : null;
@@ -4179,6 +4483,7 @@
                 subtitleEl.textContent = readOnly ? 'STANDARD WORK — VIEW ONLY' : 'ELEMENTAL TIME STUDY';
             }
             renderModalStdWorkFields();
+            renderModalGoalFields();
         }
 
         function onModalStdWorkFieldChange(field, value) {
@@ -4205,6 +4510,7 @@
             resetModalTimerToZero();
             renderModalObservations();
             syncModalReadOnlyState();
+            renderModalGoalFields();
 
             const m = document.getElementById('elemental-modal');
             if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
@@ -4323,6 +4629,7 @@
 
             if (!target.observations || target.observations.length === 0) {
                 list.innerHTML = `<div class="px-3 py-4 text-xs text-zinc-500">No observations. Start the timer and tap RECORD.</div>`;
+                renderModalGoalStatus();
                 return;
             }
 
@@ -4338,6 +4645,7 @@
                 `;
                 list.appendChild(row);
             });
+            renderModalGoalStatus();
         }
 
         function deleteModalObs(idx) {
@@ -4518,10 +4826,10 @@
 
             const opEl = document.getElementById('study-observed-operator');
             const partEl = document.getElementById('study-part-number');
-            const targetEl = document.getElementById('study-target-output');
             if (opEl) opEl.value = study.observedOperator || '';
             if (partEl) partEl.value = study.partNumber || '';
-            if (targetEl) targetEl.value = study.targetOutput != null ? study.targetOutput : '';
+            setStudyGoalsOnUI(study.goals || {});
+            applyTaktFieldsFromStudy(study);
 
             if (allowEl) allowEl.value = study.allowancePct || 12;
 
@@ -4588,6 +4896,7 @@
             refreshTAKT();
             calculateTAKT();
             updateOEEPerformanceCard();
+            updateStats();
         }
 
         // ---------- Exports ----------
@@ -4995,6 +5304,7 @@
                 area: document.getElementById('area-select')?.value || 'Unspecified',
                 station: document.getElementById('station-input')?.value?.trim() || '',
                 ...getCaptureMetaFields(),
+                targetOutput: demand > 0 ? demand : null,
                 shift,
                 shiftCustom,
                 date: document.getElementById('study-date')?.value || new Date().toISOString().split('T')[0],
@@ -5474,7 +5784,13 @@
                     <tr>
                         ${buildStdDocHeaderCell('Observed Operator', escapeStdDocHtml(study.observedOperator || '—'))}
                         ${buildStdDocHeaderCell('Part / SKU', escapeStdDocHtml(study.partNumber || '—'))}
-                        ${buildStdDocHeaderCell('Target Output / Line Speed', study.targetOutput != null ? escapeStdDocHtml(String(study.targetOutput)) : '—')}
+                        ${buildStdDocHeaderCell('Improvement Goals', (() => {
+                            const g = normalizeStudyGoals(study.goals);
+                            const bits = [];
+                            if (g.processSec) bits.push('Process ' + formatTime(g.processSec * 1000));
+                            if (g.studySec) bits.push('Study ' + formatTime(g.studySec * 1000));
+                            return bits.length ? escapeStdDocHtml(bits.join(' · ')) : '—';
+                        })())}
                     </tr>
                 </table>
 

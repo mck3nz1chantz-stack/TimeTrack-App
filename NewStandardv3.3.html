@@ -499,10 +499,16 @@
     <!-- ========== TOP NAVIGATION BAR ========== -->
     <div id="top-bar" class="border-b border-zinc-800 bg-zinc-900 sticky top-0 z-50">
         <div class="max-w-6xl mx-auto px-3 sm:px-6 min-h-14 flex items-center justify-between gap-2">
-            <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer shrink-0 min-w-0">
+            <div class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+                <button type="button" id="header-back-btn" onclick="navigateBack()" class="hidden items-center justify-center gap-x-1 px-2 sm:px-3 text-zinc-300 hover:text-white hover:bg-zinc-800 rounded-xl min-h-[44px] min-w-[44px] shrink-0" aria-label="Go back" title="Go back">
+                    <i class="fa-solid fa-chevron-left text-sm" aria-hidden="true"></i>
+                    <span id="header-back-label" class="text-sm font-medium hidden sm:inline">Back</span>
+                </button>
+                <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.4.8</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.4.9</span>
+                </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
                 <button id="notifications-btn" type="button" onclick="openNotificationsModal()" class="hidden relative shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Notifications" aria-label="Notifications">
@@ -755,6 +761,8 @@
                     <span id="oee-performance" class="font-mono font-semibold text-base leading-tight text-emerald-400">—</span>
                 </button>
             </div>
+
+            <div id="capture-goals-status" class="hidden mb-3 px-3 py-2.5 rounded-2xl border border-zinc-800 bg-zinc-900/80 text-xs text-zinc-400 leading-snug" role="status" aria-live="polite"></div>
 
             <div id="capture-secondary-toolbar" class="flex flex-wrap gap-2">
                 <button type="button" onclick="openStudyDetailsPanel()" class="capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Study setup — area, station, allowance" aria-label="Study setup">
@@ -1042,6 +1050,15 @@
                 <button onclick="closeElementalModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" title="Close elemental timer" aria-label="Close elemental timer">×</button>
             </div>
             <div class="p-6">
+                <div id="modal-goal-row" class="mb-4 border border-zinc-800 rounded-2xl px-4 py-3 bg-zinc-950/50">
+                    <label class="text-xs font-medium text-zinc-400 block mb-1" for="modal-element-goal">Element goal (seconds, optional)</label>
+                    <div class="flex items-center gap-2">
+                        <input id="modal-element-goal" type="number" min="0" step="0.1" placeholder="e.g. 12" oninput="onModalGoalChange()" class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-base font-mono min-h-[48px]" title="Target time for this element">
+                        <span class="text-xs text-zinc-500 shrink-0">≤ sec</span>
+                    </div>
+                    <div id="modal-goal-status" class="text-xs mt-2 text-zinc-500"></div>
+                </div>
+
                 <div id="modal-stdwork-section" class="mb-5 border border-zinc-800 rounded-2xl overflow-hidden hidden">
                     <button type="button" id="modal-stdwork-toggle" onclick="toggleModalStdWorkSection()" class="w-full flex justify-between items-center px-4 py-3 min-h-[52px] bg-zinc-950 text-left" title="Key Points and Reasons Why" aria-expanded="false">
                         <span class="text-xs font-semibold tracking-widest text-amber-400">KEY POINTS &amp; STANDARD WORK</span>
@@ -1182,9 +1199,21 @@
                             <label class="block text-xs font-medium text-zinc-400 mb-1">PART NUMBER / SKU</label>
                             <input id="study-part-number" type="text" placeholder="e.g. ASM-02-KIT-A" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
                         </div>
-                        <div class="sm:col-span-2">
-                            <label class="block text-xs font-medium text-zinc-400 mb-1">TARGET OUTPUT / LINE SPEED</label>
-                            <input id="study-target-output" type="number" min="0" step="1" placeholder="e.g. 240" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-1">GOALS</div>
+                    <p class="text-xs text-zinc-500 mb-3 leading-snug">Optional improvement targets — separate from customer Takt in the <strong class="text-zinc-400">TAKT</strong> calculator.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">STUDY / LINE GOAL (seconds)</label>
+                            <input id="study-goal-study-sec" type="number" min="0" step="0.1" placeholder="e.g. 45" oninput="onStudyGoalsChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                            <p class="text-[10px] text-zinc-500 mt-1">Overall cycle or line target for this study.</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">PROCESS GOAL (seconds)</label>
+                            <input id="study-goal-process-sec" type="number" min="0" step="0.1" placeholder="e.g. 38" oninput="onStudyGoalsChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                            <p class="text-[10px] text-zinc-500 mt-1">WACT target for this station or process.</p>
                         </div>
                     </div>
                 </div>
@@ -1236,7 +1265,7 @@
                 </p>
                 <div class="takt-input-grid grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                     <div class="sm:col-span-2">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1">CUSTOMER DEMAND (units per shift)</label>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">CUSTOMER DEMAND / LINE SPEED (units per shift)</label>
                         <div class="flex items-center gap-x-2 min-w-0">
                             <input id="takt-demand" type="number" value="240" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="calculateTAKT()">
                             <span class="text-xs text-zinc-500 shrink-0 w-10">units</span>
