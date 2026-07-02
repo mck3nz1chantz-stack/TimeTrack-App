@@ -504,6 +504,33 @@
         #pwa-install-banner .pwa-install-title { color: var(--text-primary); font-size: 0.8rem; font-weight: 600; }
         #pwa-install-banner .pwa-install-sub { color: var(--text-secondary); font-size: 0.7rem; margin-top: 0.15rem; line-height: 1.4; }
         #top-bar { padding-top: env(safe-area-inset-top, 0px); }
+
+        /* Guided tour */
+        #guided-tour-overlay { position: fixed; inset: 0; z-index: 200; display: none; }
+        #guided-tour-overlay.active { display: block; }
+        #guided-tour-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.72); }
+        #guided-tour-spotlight {
+            position: absolute; border-radius: 1rem; border: 2px solid var(--accent-color);
+            box-shadow: 0 0 0 9999px rgba(0,0,0,0.72); pointer-events: none;
+            transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+            display: none;
+        }
+        #guided-tour-spotlight.visible { display: block; }
+        #guided-tour-card {
+            position: fixed; left: max(1rem, env(safe-area-inset-left, 0px)); right: max(1rem, env(safe-area-inset-right, 0px));
+            bottom: max(1rem, env(safe-area-inset-bottom, 0px)); z-index: 201;
+            background-color: var(--modal-outer-bg); border: 1px solid var(--border-color);
+            border-radius: 1.5rem; padding: 1.25rem; box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+            max-width: 28rem; margin: 0 auto;
+        }
+        #guided-tour-card.centered { top: 50%; bottom: auto; transform: translateY(-50%); }
+        .guided-tour-progress { display: flex; gap: 0.35rem; margin-bottom: 0.75rem; }
+        .guided-tour-dot { width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: var(--border-color); }
+        .guided-tour-dot.active { background: var(--accent-color); }
+        .admin-docs-section { margin-bottom: 1.25rem; }
+        .admin-docs-section h3 { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #a1a1aa; margin: 0 0 0.5rem; }
+        .admin-docs-section p, .admin-docs-section li { font-size: 0.8125rem; color: #a1a1aa; line-height: 1.55; }
+        .admin-docs-section ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
     </style>
 </head>
 <body class="bg-zinc-950 text-zinc-200">
@@ -519,10 +546,13 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.5.1</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.0</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+                <button id="header-help-btn" type="button" onclick="replayGuidedTour()" class="hidden shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Quick tour and help" aria-label="Quick tour and help">
+                    <i class="fa-solid fa-circle-question"></i>
+                </button>
                 <button id="notifications-btn" type="button" onclick="openNotificationsModal()" class="hidden relative shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Notifications" aria-label="Notifications">
                     <i class="fa-solid fa-bell"></i>
                     <span id="notification-count" class="hidden absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold"></span>
@@ -628,16 +658,15 @@
                 <i class="fa-solid fa-sliders-h text-emerald-400 text-2xl mb-3"></i>
                 <div class="font-semibold">Global Settings</div>
             </div>
+            <div onclick="openManageModal('docs')" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-violet-500 rounded-3xl p-5 cursor-pointer">
+                <i class="fa-solid fa-book text-violet-400 text-2xl mb-3"></i>
+                <div class="font-semibold">Features &amp; Notes</div>
+                <p class="text-[10px] text-zinc-500 mt-1">Advanced tools, docs, roadmap</p>
+            </div>
         </div>
         <div class="flex flex-wrap gap-3">
-            <button onclick="startNewStudyAsAdmin()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-8 py-4 rounded-2xl flex items-center gap-x-2 text-lg">
+            <button id="tour-new-study-admin" onclick="startNewStudyAsAdmin()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-8 py-4 rounded-2xl flex items-center gap-x-2 text-lg min-h-[52px]">
                 <i class="fa-solid fa-plus"></i> <span>Create New Study (Any Cell)</span>
-            </button>
-            <button onclick="exportAllStudiesJSON()" class="bg-zinc-700 hover:bg-zinc-600 text-white font-semibold px-6 py-4 rounded-2xl flex items-center gap-x-2 text-lg border border-zinc-600">
-                <i class="fa-solid fa-download"></i> <span>Export All (JSON)</span>
-            </button>
-            <button onclick="openLineReportModal()" class="bg-zinc-800 hover:bg-zinc-700 text-white font-semibold px-6 py-4 rounded-2xl flex items-center gap-x-2 text-lg border border-zinc-600 min-h-[44px]">
-                <i class="fa-solid fa-chart-bar"></i> <span>Line Balance &amp; Reporting</span>
             </button>
         </div>
     </div>
@@ -649,7 +678,7 @@
             <p class="text-zinc-400">Logged in as <span id="tmo-name" class="font-medium text-white"></span> • Assigned to <span id="tmo-cell" class="font-medium text-amber-400"></span></p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
-            <div onclick="startNewStudyAsTMO()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
+            <div id="tour-new-study-tmo" onclick="startNewStudyAsTMO()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
                 <i class="fa-solid fa-plus text-amber-400 text-3xl mb-4"></i>
                 <div class="font-semibold text-xl">Create New Std Work</div>
             </div>
@@ -662,6 +691,9 @@
                 <div class="font-semibold text-xl">Notifications</div>
             </div>
         </div>
+        <button type="button" onclick="replayGuidedTour()" class="text-sm text-zinc-500 hover:text-amber-400 flex items-center gap-x-2 min-h-[44px] px-1" aria-label="Replay quick tour">
+            <i class="fa-solid fa-circle-question" aria-hidden="true"></i> <span>Replay quick tour</span>
+        </button>
     </div>
 
     <!-- ========== WTL DASHBOARD ========== -->
@@ -705,7 +737,7 @@
         
         <!-- Zone 1: Timer hero (timer-first — metadata in Study Details panel) -->
         <div id="capture-hero-zone" class="mb-5">
-            <div class="mb-4">
+            <div class="mb-4" id="tour-mode-toggle">
                 <div class="inline-flex bg-zinc-900 border border-zinc-700 rounded-2xl p-1 text-sm w-full max-w-xl mx-auto">
                     <button onclick="setWorkflowMode('elements')" id="mode-elements" class="flex-1 px-5 py-2.5 rounded-xl font-semibold bg-amber-500 text-zinc-950 flex items-center justify-center gap-x-2 min-h-[48px]">
                         <i class="fa-solid fa-list-check"></i> <span>Define Elements</span>
@@ -724,7 +756,7 @@
                 <button type="button" onclick="dismissCyclesComboTip()" class="shrink-0 self-end sm:self-start px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold min-h-[44px] min-w-[44px]" title="Dismiss this tip — it won't show again" aria-label="Got it — dismiss Time Cycles tip">Got it</button>
             </div>
 
-            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5 sm:p-8 mb-4 industrial">
+            <div id="tour-timer-block" class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5 sm:p-8 mb-4 industrial">
                 <div class="text-center">
                     <div id="timer-display" class="timer-display font-mono text-[44px] sm:text-[76px] md:text-[100px] font-semibold tracking-[-2px] text-white leading-none">00:00.00</div>
                     <div class="text-zinc-500 text-xs sm:text-sm tracking-[3px] mt-1">MIN : SEC . 1/100s</div>
@@ -1470,6 +1502,7 @@
                 <button onclick="switchManageTab('areas')" id="manage-tab-areas" class="px-5 py-3 font-semibold border-b-2 border-emerald-500 text-emerald-400 shrink-0">Areas / Cells</button>
                 <button onclick="switchManageTab('users')" id="manage-tab-users" class="px-5 py-3 font-semibold text-zinc-400 hover:text-white shrink-0">Users &amp; WTL Assignments</button>
                 <button onclick="switchManageTab('branding')" id="manage-tab-branding" class="px-5 py-3 font-semibold text-zinc-400 hover:text-white shrink-0">Company Branding</button>
+                <button onclick="switchManageTab('docs')" id="manage-tab-docs" class="px-5 py-3 font-semibold text-zinc-400 hover:text-white shrink-0">Features &amp; Notes</button>
             </div>
             
             <div id="manage-areas-tab" class="p-6 overflow-auto flex-1">
@@ -1489,6 +1522,60 @@
                 </div>
             </div>
             
+            <div id="manage-docs-tab" class="p-6 overflow-auto flex-1 hidden text-zinc-300">
+                <div class="text-xs text-violet-400 tracking-widest mb-2">ADMIN DOCUMENTATION</div>
+                <p class="text-sm text-zinc-400 mb-5 leading-relaxed">Power-user and developer notes. TMO/WTL/Operator users do not see this section.</p>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <h3>Core workflow (happy path)</h3>
+                    <ul>
+                        <li>Sign in → Create study → <strong class="text-zinc-300">Setup</strong> (area, station, allowance)</li>
+                        <li><strong class="text-zinc-300">Define Elements</strong> — START timer, ELEMENT LAP per task, FINALIZE ELEMENTS on last task</li>
+                        <li><strong class="text-zinc-300">Time Cycles</strong> — record full cycles; optional Element Lap splits inside a cycle</li>
+                        <li>SAVE DRAFT or SUBMIT → generate <strong class="text-zinc-300">Standardization Document</strong> (PDF) from Studies list</li>
+                    </ul>
+                    <button type="button" onclick="closeManageModal(); replayGuidedTour();" class="mt-3 px-4 py-2.5 bg-violet-700 hover:bg-violet-600 text-white rounded-2xl text-sm font-semibold min-h-[44px]">Launch guided tour</button>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <h3>Advanced capture tools</h3>
+                    <ul>
+                        <li><strong class="text-zinc-300">TAKT &amp; WACT</strong> — customer demand, shift length, headroom (not in study setup)</li>
+                        <li><strong class="text-zinc-300">Goals</strong> — optional study/process/element targets (separate from Takt)</li>
+                        <li><strong class="text-zinc-300">Periodic work</strong>, <strong class="text-zinc-300">Work instructions</strong> (base64 images in localStorage)</li>
+                        <li><strong class="text-zinc-300">Linked sub-processes</strong> — composite studies with approval gate</li>
+                        <li><strong class="text-zinc-300">Copy / Import Elements</strong> — names only, no observations</li>
+                    </ul>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <h3>Reporting &amp; exports</h3>
+                    <p>Line balance compares station WACT across areas. Per-study exports: CSV (Ignition-friendly), JSON, Kaizen CSV, Std Doc PDF.</p>
+                    <div class="flex flex-wrap gap-2 mt-3">
+                        <button type="button" onclick="closeManageModal(); openLineReportModal();" class="px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-sm min-h-[44px] border border-zinc-700"><i class="fa-solid fa-chart-bar text-emerald-400 mr-1"></i> Line Balance</button>
+                        <button type="button" onclick="exportAllStudiesJSON()" class="px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-sm min-h-[44px] border border-zinc-700"><i class="fa-solid fa-download mr-1"></i> Export all JSON</button>
+                    </div>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <h3>Data &amp; roles</h3>
+                    <ul>
+                        <li>All data stored in <strong class="text-zinc-300">browser localStorage</strong> on this device — not a central server</li>
+                        <li>TMO: edit own cell · WTL: read + approve · Operator: read-only · Admin: full access</li>
+                        <li>PWA install banner — offline read of saved studies via service worker</li>
+                    </ul>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <h3>Known limitations &amp; roadmap</h3>
+                    <ul>
+                        <li>Large WI photos can fill storage — keep images under 800 KB</li>
+                        <li>PDF export uses html2pdf.js; fallback is browser print</li>
+                        <li>Planned: cloud sync, multi-language Std Doc templates</li>
+                    </ul>
+                </div>
+            </div>
+
             <div id="manage-branding-tab" class="p-6 overflow-auto flex-1 hidden">
                 <div class="text-xs text-emerald-400 tracking-widest mb-2">COMPANY BRANDING</div>
                 <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Sets header/footer branding on Standardization Documents and PDF exports. Saved on this device.</p>
@@ -1666,6 +1753,11 @@
                 <button onclick="closeAdminSettingsModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Close settings">×</button>
             </div>
             <div class="p-6 overflow-auto flex-1 space-y-5">
+                <section class="bg-zinc-950 border border-violet-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-violet-400 tracking-widest mb-2">ONBOARDING</div>
+                    <p class="text-sm text-zinc-400 mb-3 leading-relaxed">Replay the 10-step shop-floor tour for TMO and Admin users.</p>
+                    <button type="button" onclick="closeAdminSettingsModal(); replayGuidedTour();" class="w-full px-5 py-3 bg-violet-700 hover:bg-violet-600 text-white font-semibold rounded-2xl min-h-[48px]">Replay Guided Tour</button>
+                </section>
                 <section class="bg-zinc-950 border border-emerald-800/50 rounded-2xl p-4">
                     <div class="text-xs text-emerald-400 tracking-widest mb-2">COMPANY BRANDING</div>
                     <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Company name and logo appear on <strong class="text-zinc-300">Standardization Documents</strong> and work instruction sheets (PDF). NewStandard branding remains visible as &ldquo;Powered by NewStandard.&rdquo;</p>
@@ -1715,6 +1807,30 @@
             </div>
             <div class="px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0">
                 <button onclick="closeAdminSettingsModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== GUIDED TOUR ========== -->
+    <div id="guided-tour-overlay" role="dialog" aria-modal="true" aria-labelledby="guided-tour-title">
+        <div id="guided-tour-backdrop" onclick="skipGuidedTour()"></div>
+        <div id="guided-tour-spotlight" aria-hidden="true"></div>
+        <div id="guided-tour-card" class="centered">
+            <div id="guided-tour-progress" class="guided-tour-progress" aria-hidden="true"></div>
+            <div class="flex items-start gap-3 mb-3">
+                <div id="guided-tour-icon" class="shrink-0 w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 text-lg"></div>
+                <div class="min-w-0 flex-1">
+                    <div id="guided-tour-step-label" class="text-[10px] text-zinc-500 tracking-widest mb-0.5"></div>
+                    <h2 id="guided-tour-title" class="font-semibold text-lg leading-snug"></h2>
+                </div>
+            </div>
+            <p id="guided-tour-body" class="text-sm text-zinc-400 leading-relaxed mb-4"></p>
+            <div class="flex flex-col-reverse sm:flex-row gap-2 sm:justify-between sm:items-center">
+                <button type="button" onclick="skipGuidedTour()" class="px-4 py-2.5 text-sm text-zinc-500 hover:text-zinc-300 min-h-[44px]">Skip tour</button>
+                <div class="flex gap-2">
+                    <button type="button" id="guided-tour-prev-btn" onclick="prevGuidedTourStep()" class="hidden px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-sm font-semibold min-h-[48px] min-w-[44px]">Back</button>
+                    <button type="button" id="guided-tour-next-btn" onclick="nextGuidedTourStep()" class="flex-1 sm:flex-none px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold rounded-2xl text-sm min-h-[48px]">Next</button>
+                </div>
             </div>
         </div>
     </div>
