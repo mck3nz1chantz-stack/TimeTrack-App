@@ -16,7 +16,7 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v3.4.1** |
+| **Current version** | **v3.4.2** |
 | **Primary files** | `NewStandardv3.3.html` (UI shell, styles, modals) + `newstandard-v3.3.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
@@ -83,6 +83,7 @@ This role sits **between the user and Grok Build**. It:
 - **Logic split**: HTML shell + external JS for maintainability (deploy both files together)
 - **Density mode**, client-side study search/filter, element template copy
 - **PWA support** for home-screen install — offline indicator, install banner (iOS + Chrome), strengthened service worker caching app shell + studies snapshot, iOS standalone meta tags (v3.4.1)
+- **Multi-area Line Balance & Reporting** (v3.4.2) — ADMIN modal supports up to 4 area checkboxes with side-by-side comparison table, combined WACT chart (shared scale), and multi-area CSV export; single-area behavior unchanged
 
 ### In Progress (v3.2 — first vertical slices landed)
 - **Work Team Leader (WTL)** role between TMO and ADMIN
@@ -97,6 +98,42 @@ This role sits **between the user and Grok Build**. It:
 - Reminder system for incomplete standards
 - WTL-configurable alerts and auto-alerts after X days
 - Deeper WTL workflow polish (filters, bulk actions, audit trail)
+- **Hierarchical / composable studies** (see direction below — not started; requires design slices)
+
+### Hierarchical Studies — Recommended Direction (v3.4.2 analysis, not implemented)
+
+**Goal:** Build small timed studies (e.g. “Hardware Packs” with 4 elements + work instructions), then compose them into larger station/line studies (e.g. ASM02 → Station 2 → Hardware Packs process → elements).
+
+**Recommended data model (backward compatible):**
+- Keep existing flat `studies[]` records unchanged — every saved study remains a self-contained document with `laps[]`, `cycleTimes[]`, `workInstructions[]`, `metrics`, etc.
+- Add optional metadata on studies (no breaking schema change):
+  - `studyType`: `'atomic'` (default, current behavior) | `'composite'`
+  - `parentStudyId`: optional link when this study is embedded in a parent
+  - `childStudyRefs`: optional array of `{ studyId, processLabel, order }` on composite studies only
+- Composite studies do **not** duplicate child timing data at save time; they reference child study IDs and derive display WACT via rollup helpers (sum of child WACTs + any local elements).
+
+**Impact areas:**
+| Area | Approach |
+|------|----------|
+| `studies[]` / localStorage | Optional new fields with defaults; `loadFromStorage` treats missing fields as flat atomic studies |
+| `loadStudyIntoCapture` | Atomic: unchanged. Composite: load child refs read-only in sidebar; editing child still opens atomic study |
+| Standardization Document | Composite: multi-section doc (process blocks per child study + local elements); atomic: unchanged |
+| CSV/JSON exports | Atomic rows unchanged; composite adds `StudyType` + `ChildStudyIds` columns/fields; child studies export independently as today |
+| WACT / Line Balance | Roll up composite WACT from children via `getStudyWACT()` extension; Line Balance unchanged for area filters |
+
+**Risks to guard:**
+- **Timer integrity:** Composition is a planning/view layer — never run timers across nested studies in one session
+- **Role permissions:** Child study edits still respect `ownerCell` / `isReadOnlyMode()`; composite approval may require all children approved first (future slice)
+- **Existing user data:** Default `studyType: 'atomic'` preserves 100% of current studies with zero migration
+
+**Suggested vertical slices (in order):**
+1. **Study linking (read-only):** Add `childStudyRefs` on a composite study; show linked studies in capture sidebar + studies list badge — no timer changes
+2. **WACT rollup:** Extend `getStudyWACT()` / `getStudyMetrics()` to sum referenced children for composite studies
+3. **Template-from-study:** Extend `copyElementsFromStudy` to optionally import child study as a named process block (names only, no obs)
+4. **Standardization Document sections:** Per-child process blocks in composite std doc
+5. **Full composition UI:** Drag/reorder processes, nested work instructions, export as hierarchical JSON
+
+**Do not** flatten or merge child observations into parent `laps[]` without explicit user action — that would break audit trail and versioning.
 
 ---
 
@@ -292,4 +329,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v3.4.1 (PWA offline + install improvements); documented Automated Deployment Workflow in `NewStandard-refinement-deployment-project.md`*
+*Last updated: July 2026 — NewStandard v3.4.2 (multi-area Line Balance & Reporting; hierarchical studies direction documented); documented Automated Deployment Workflow in `NewStandard-refinement-deployment-project.md`*

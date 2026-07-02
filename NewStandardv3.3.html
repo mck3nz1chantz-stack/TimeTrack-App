@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v3.4.1</title>
+    <title>NewStandard • Standardized Work Studio v3.4.2</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -186,6 +186,22 @@
         #line-report-chart .line-chart-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
         #line-report-chart .legend-swatch { width: 0.65rem; height: 0.65rem; border-radius: 2px; flex-shrink: 0; }
         #line-report-summary .line-metric-pill { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 9999px; background: color-mix(in srgb, var(--accent-color) 12%, var(--modal-content-bg)); border: 1px solid var(--border-color); margin-right: 0.35rem; margin-bottom: 0.25rem; }
+        #line-report-areas { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+        #line-report-areas .line-report-area-chip {
+            display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.85rem; border-radius: 1rem;
+            background: var(--modal-content-bg); border: 1px solid var(--border-color); cursor: pointer; min-height: 44px;
+            font-size: 0.8rem; color: var(--text-primary); user-select: none;
+        }
+        #line-report-areas .line-report-area-chip:has(input:checked) { border-color: var(--accent-color); background: color-mix(in srgb, var(--accent-color) 10%, var(--modal-content-bg)); }
+        #line-report-areas .line-report-area-chip input { width: 1rem; height: 1rem; accent-color: var(--accent-color); flex-shrink: 0; }
+        #line-report-chart .line-area-header {
+            font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; color: var(--text-primary) !important;
+            margin-top: 0.75rem; margin-bottom: 0.35rem; padding: 0.35rem 0.5rem; border-radius: 0.5rem;
+            background: color-mix(in srgb, var(--accent-color) 8%, var(--modal-outer-bg)); border: 1px solid var(--border-color);
+        }
+        #line-report-chart .line-area-header:first-child { margin-top: 0; }
+        #line-report-comparison table { width: 100%; font-size: 0.75rem; }
+        #line-report-comparison th, #line-report-comparison td { padding: 0.5rem 0.75rem; }
 
         /* Modals */
         #manage-modal > div, #delete-reason-modal > div, #audit-log-modal > div, #notifications-modal > div, #elemental-modal > div,
@@ -417,7 +433,7 @@
             <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer shrink-0 min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.4.1</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.4.2</span>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
                 <button id="notifications-btn" type="button" onclick="openNotificationsModal()" class="hidden relative shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Notifications" aria-label="Notifications">
@@ -1421,9 +1437,11 @@
                     Individual studies capture timing at one station or element. Line-level TACT, balance, and performance metrics are calculated when multiple station studies are viewed together here.
                 </div>
                 <div class="mb-4">
-                    <label class="block text-xs font-medium text-zinc-400 mb-1">SELECT AREA / LINE</label>
-                    <select id="line-report-area" onchange="renderLineReportContent()" class="w-full sm:w-64 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-2.5 text-sm min-h-[44px]"></select>
+                    <label class="block text-xs font-medium text-zinc-400 mb-1">SELECT AREAS / LINES <span class="text-zinc-600 font-normal">(max 4)</span></label>
+                    <div id="line-report-areas"></div>
+                    <div class="text-[10px] text-zinc-500 mt-1.5">Check one area for the classic view, or up to four to compare line balance side-by-side.</div>
                 </div>
+                <div id="line-report-comparison" class="mb-4 hidden"></div>
                 <div id="line-report-summary" class="text-xs text-zinc-500 mb-4"></div>
                 <div class="mb-5">
                     <div class="text-xs font-medium text-zinc-400 mb-1 tracking-widest">WACT COMPARISON (sec/unit)</div>

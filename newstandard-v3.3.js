@@ -1,10 +1,12 @@
 // ============================================================
-//  NewStandard v3.4.1 - Core Logic (external file)
-//  v3.4.1 – PWA offline resilience + install prompt
+//  NewStandard v3.4.2 - Core Logic (external file)
+//  v3.4.2 – Multi-area Line Balance & Reporting
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.1';
+        const APP_VERSION = '3.4.2';
+        const LINE_REPORT_MAX_AREAS = 4;
+        let lineReportSelectedAreas = [];
         const NS_LOGO_SRC = 'assets/ns-logo.png';
         const WACT_CONTRIB_PREF_KEY = 'stdwork_wact_contrib_v21';
         const PWA_INSTALL_DISMISS_KEY = 'stdwork_pwa_install_dismissed_v21';
@@ -2747,15 +2749,15 @@
         function openLineReportModal() {
             if (!currentUser || currentUser.role !== 'ADMIN') return;
             const modal = document.getElementById('line-report-modal');
-            const areaSel = document.getElementById('line-report-area');
-            if (!modal || !areaSel) return;
-            areaSel.innerHTML = '';
-            areas.forEach(a => {
-                const opt = document.createElement('option');
-                opt.value = a;
-                opt.textContent = a;
-                areaSel.appendChild(opt);
-            });
+            const areasEl = document.getElementById('line-report-areas');
+            if (!modal || !areasEl) return;
+
+            lineReportSelectedAreas = lineReportSelectedAreas.filter(a => areas.includes(a));
+            if (lineReportSelectedAreas.length === 0 && areas.length > 0) {
+                lineReportSelectedAreas = [areas[0]];
+            }
+
+            renderLineReportAreaCheckboxes();
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             renderLineReportContent();
@@ -2769,126 +2771,111 @@
             }
         }
 
+        function renderLineReportAreaCheckboxes() {
+            const areasEl = document.getElementById('line-report-areas');
+            if (!areasEl) return;
+            const atMax = lineReportSelectedAreas.length >= LINE_REPORT_MAX_AREAS;
+            areasEl.innerHTML = '';
+            areas.forEach(area => {
+                const checked = lineReportSelectedAreas.includes(area);
+                const disabled = !checked && atMax;
+                const label = document.createElement('label');
+                label.className = 'line-report-area-chip' + (disabled ? ' opacity-50' : '');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'line-report-area-cb';
+                cb.value = area;
+                cb.checked = checked;
+                cb.disabled = disabled;
+                cb.onchange = () => onLineReportAreaToggle(cb);
+                const span = document.createElement('span');
+                span.textContent = area;
+                label.appendChild(cb);
+                label.appendChild(span);
+                areasEl.appendChild(label);
+            });
+        }
+
+        function onLineReportAreaToggle(cb) {
+            const area = cb.value;
+            if (cb.checked) {
+                if (lineReportSelectedAreas.length >= LINE_REPORT_MAX_AREAS) {
+                    cb.checked = false;
+                    return;
+                }
+                if (!lineReportSelectedAreas.includes(area)) lineReportSelectedAreas.push(area);
+            } else {
+                if (lineReportSelectedAreas.length <= 1) {
+                    cb.checked = true;
+                    return;
+                }
+                lineReportSelectedAreas = lineReportSelectedAreas.filter(a => a !== area);
+            }
+            renderLineReportAreaCheckboxes();
+            renderLineReportContent();
+        }
+
         function getLineReportStudies(area) {
             return studies.filter(s => s.area === area);
         }
 
-        function renderLineReportContent() {
-            const areaSel = document.getElementById('line-report-area');
-            const summaryEl = document.getElementById('line-report-summary');
-            const chartEl = document.getElementById('line-report-chart');
-            const tableEl = document.getElementById('line-report-table');
-            if (!areaSel || !chartEl || !tableEl) return;
+        function getLineReportStudiesForAreas(areaList) {
+            if (!areaList || areaList.length === 0) return [];
+            return studies.filter(s => areaList.includes(s.area));
+        }
 
-            const area = areaSel.value || areas[0];
-            const areaStudies = getLineReportStudies(area);
-
-            chartEl.innerHTML = '';
-            if (areaStudies.length === 0) {
-                if (summaryEl) {
-                    summaryEl.textContent = `No studies found for ${area}. Create and save station studies in this area first.`;
-                }
-                chartEl.innerHTML = '<div class="text-zinc-500 text-sm py-4 text-center">No data to chart.</div>';
-                tableEl.innerHTML = '<div class="text-zinc-500 text-sm py-4 text-center px-4">No studies in this area.</div>';
-                return;
-            }
-
-            const stationGroups = groupStudiesByStation(areaStudies);
-            const stationKeys = Object.keys(stationGroups).sort((a, b) => {
+        function getLineReportStationKeys(stationGroups) {
+            return Object.keys(stationGroups).sort((a, b) => {
                 const maxA = Math.max(...stationGroups[a].map(s => getStudyMetrics(s).wactSec || 0));
                 const maxB = Math.max(...stationGroups[b].map(s => getStudyMetrics(s).wactSec || 0));
                 return maxB - maxA;
             });
-            const agg = getLineReportAggregates(areaStudies);
-            const rows = agg.rows;
-            const { lineTactSec, balancePct, customerTaktSec, bottleneck } = agg;
+        }
 
-            if (summaryEl) {
-                if (rows.length === 0) {
-                    summaryEl.textContent = `${areaStudies.length} ${areaStudies.length === 1 ? 'study' : 'studies'} in ${area} — save element observations to populate WACT.`;
-                } else {
-                    const pills = [
-                        `<span class="line-metric-pill"><strong>Line TACT:</strong> ${lineTactSec}s</span>`,
-                        `<span class="line-metric-pill"><strong>Stations:</strong> ${stationKeys.length}</span>`,
-                        `<span class="line-metric-pill"><strong>Studies:</strong> ${areaStudies.length}</span>`,
-                        balancePct !== null ? `<span class="line-metric-pill"><strong>Balance:</strong> ${balancePct}%</span>` : '',
-                        customerTaktSec ? `<span class="line-metric-pill"><strong>Customer Takt:</strong> ${customerTaktSec}s</span>` : '',
-                        bottleneck ? `<span class="line-metric-pill"><strong>Bottleneck:</strong> ${getStationLabel(bottleneck.study)} — ${bottleneck.study.studyName}</span>` : ''
-                    ].filter(Boolean).join('');
-                    summaryEl.innerHTML = `<div class="mb-1.5">${areaStudies.length} ${areaStudies.length === 1 ? 'study' : 'studies'} across ${stationKeys.length} station${stationKeys.length === 1 ? '' : 's'} in <strong>${area}</strong>. Line TACT = slowest WACT (bottleneck).</div><div>${pills}</div>`;
-                }
-            }
+        function appendLineReportChartBars(chartEl, areaStudies, stationGroups, stationKeys, agg, maxScale) {
+            const { lineTactSec, customerTaktSec } = agg;
+            stationKeys.forEach(stationKey => {
+                const groupStudies = stationGroups[stationKey];
+                const groupRows = groupStudies
+                    .map(study => ({ study, ...getStudyMetrics(study) }))
+                    .filter(r => r.wactSec > 0)
+                    .sort((a, b) => b.wactSec - a.wactSec);
+                if (groupRows.length === 0) return;
 
-            if (rows.length === 0) {
-                chartEl.innerHTML = '<div class="text-zinc-500 text-sm py-4 text-center">Studies exist but no WACT data yet.</div>';
-            } else {
-                const maxScale = Math.max(lineTactSec, customerTaktSec || 0) * 1.05 || 1;
+                const stationMax = Math.max(...groupRows.map(r => r.wactSec));
+                const header = document.createElement('div');
+                header.className = 'line-station-header';
+                header.textContent = `${stationKey.toUpperCase()} — max WACT ${stationMax}s (${groupRows.length} ${groupRows.length === 1 ? 'study' : 'studies'})`;
+                chartEl.appendChild(header);
 
-                const legend = document.createElement('div');
-                legend.className = 'line-chart-legend';
-                legend.innerHTML = `
-                    <span><span class="legend-swatch" style="background:var(--accent-color)"></span> Study WACT</span>
-                    <span><span class="legend-swatch" style="background:var(--accent-color);filter:brightness(0.82)"></span> Line bottleneck</span>
-                    ${customerTaktSec ? '<span><span class="legend-swatch" style="background:#ef4444"></span> Customer Takt</span>' : ''}
-                `;
-                chartEl.appendChild(legend);
-
-                stationKeys.forEach(stationKey => {
-                    const groupStudies = stationGroups[stationKey];
-                    const groupRows = groupStudies
-                        .map(study => ({ study, ...getStudyMetrics(study) }))
-                        .filter(r => r.wactSec > 0)
-                        .sort((a, b) => b.wactSec - a.wactSec);
-                    if (groupRows.length === 0) return;
-
-                    const stationMax = Math.max(...groupRows.map(r => r.wactSec));
-                    const header = document.createElement('div');
-                    header.className = 'line-station-header';
-                    header.textContent = `${stationKey.toUpperCase()} — max WACT ${stationMax}s (${groupRows.length} ${groupRows.length === 1 ? 'study' : 'studies'})`;
-                    chartEl.appendChild(header);
-
-                    groupRows.forEach(row => {
-                        const pct = Math.round((row.wactSec / maxScale) * 100);
-                        const isBottleneck = row.wactSec === lineTactSec;
-                        const taktMarkerPct = customerTaktSec ? Math.round((customerTaktSec / maxScale) * 100) : null;
-                        const barRow = document.createElement('div');
-                        barRow.className = 'line-bar-row';
-                        barRow.innerHTML = `
-                            <div class="line-bar-label" title="${row.study.studyName}">${row.study.studyName}</div>
-                            <div class="line-bar-track">
-                                <div class="line-bar-fill${isBottleneck ? ' bottleneck' : ''}" style="width:${pct}%"></div>
-                                ${taktMarkerPct !== null ? `<div class="line-takt-marker" style="left:${taktMarkerPct}%" title="Customer Takt: ${customerTaktSec}s"></div>` : ''}
-                            </div>
-                            <div class="line-bar-value font-mono text-xs w-14 text-right">${row.wactSec}s</div>
-                        `;
-                        chartEl.appendChild(barRow);
-                    });
+                groupRows.forEach(row => {
+                    const pct = Math.round((row.wactSec / maxScale) * 100);
+                    const isBottleneck = row.wactSec === lineTactSec;
+                    const taktMarkerPct = customerTaktSec ? Math.round((customerTaktSec / maxScale) * 100) : null;
+                    const barRow = document.createElement('div');
+                    barRow.className = 'line-bar-row';
+                    barRow.innerHTML = `
+                        <div class="line-bar-label" title="${row.study.studyName}">${row.study.studyName}</div>
+                        <div class="line-bar-track">
+                            <div class="line-bar-fill${isBottleneck ? ' bottleneck' : ''}" style="width:${pct}%"></div>
+                            ${taktMarkerPct !== null ? `<div class="line-takt-marker" style="left:${taktMarkerPct}%" title="Customer Takt: ${customerTaktSec}s"></div>` : ''}
+                        </div>
+                        <div class="line-bar-value font-mono text-xs w-14 text-right">${row.wactSec}s</div>
+                    `;
+                    chartEl.appendChild(barRow);
                 });
-            }
+            });
+        }
 
-            const table = document.createElement('table');
-            table.className = 'w-full text-xs sm:text-sm';
-            table.innerHTML = `
-                <thead class="text-zinc-400 border-b border-zinc-800">
-                    <tr>
-                        <th class="text-left py-2 px-3">Study</th>
-                        <th class="text-right py-2 px-3">Elements</th>
-                        <th class="text-right py-2 px-3">WACT (s)</th>
-                        <th class="text-right py-2 px-3">Takt (s)</th>
-                        <th class="text-right py-2 px-3">Headroom</th>
-                        <th class="text-right py-2 px-3">%VA</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-800"></tbody>
-            `;
-            const tbody = table.querySelector('tbody');
+        function appendLineReportStudyTable(tbody, areaStudies, stationGroups, stationKeys, showAreaColumn) {
             stationKeys.forEach(stationKey => {
                 const groupStudies = stationGroups[stationKey];
                 const groupMax = Math.max(...groupStudies.map(s => getStudyMetrics(s).wactSec || 0));
+                const colSpan = showAreaColumn ? 7 : 6;
                 const headerTr = document.createElement('tr');
                 headerTr.className = 'bg-zinc-900/80';
                 headerTr.innerHTML = `
-                    <td colspan="6" class="py-2 px-3 font-semibold text-emerald-400">
+                    <td colspan="${colSpan}" class="py-2 px-3 font-semibold text-emerald-400">
                         ${stationKey}
                         <span class="text-zinc-500 font-normal ml-2">${groupStudies.length} ${groupStudies.length === 1 ? 'study' : 'studies'}${groupMax > 0 ? ` · station max WACT ${groupMax}s` : ''}</span>
                     </td>
@@ -2903,7 +2890,8 @@
                     const pctVaDisplay = va.pctVa != null ? `${va.pctVa}%` : '—';
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
-                        <td class="py-2 px-3 font-medium pl-5">${study.studyName}</td>
+                        ${showAreaColumn ? `<td class="py-2 px-3 text-zinc-400 font-mono text-xs">${study.area || '—'}</td>` : ''}
+                        <td class="py-2 px-3 font-medium ${showAreaColumn ? '' : 'pl-5'}">${study.studyName}</td>
                         <td class="py-2 px-3 text-right font-mono">${study.laps?.length || 0}</td>
                         <td class="py-2 px-3 text-right font-mono">${m.wactSec > 0 ? m.wactSec : '—'}</td>
                         <td class="py-2 px-3 text-right font-mono">${m.taktSec ? m.taktSec : '—'}</td>
@@ -2913,6 +2901,209 @@
                     tbody.appendChild(tr);
                 });
             });
+        }
+
+        function renderLineReportAreaComparison(selectedAreas, comparisonEl) {
+            if (!comparisonEl) return;
+            if (selectedAreas.length < 2) {
+                comparisonEl.classList.add('hidden');
+                comparisonEl.innerHTML = '';
+                return;
+            }
+            comparisonEl.classList.remove('hidden');
+            const areaStats = selectedAreas.map(area => {
+                const areaStudies = getLineReportStudies(area);
+                const agg = getLineReportAggregates(areaStudies);
+                const stationCount = Object.keys(groupStudiesByStation(areaStudies)).length;
+                return { area, areaStudies, agg, stationCount };
+            });
+            const crossAgg = getLineReportAggregates(getLineReportStudiesForAreas(selectedAreas));
+
+            let html = `
+                <div class="text-xs font-medium text-zinc-400 mb-2 tracking-widest">AREA COMPARISON</div>
+                <div class="overflow-x-auto bg-zinc-950 border border-zinc-800 rounded-2xl">
+                    <table>
+                        <thead class="text-zinc-400 border-b border-zinc-800">
+                            <tr>
+                                <th class="text-left">Area</th>
+                                <th class="text-right">Studies</th>
+                                <th class="text-right">Stations</th>
+                                <th class="text-right">Line TACT (s)</th>
+                                <th class="text-right">Balance (%)</th>
+                                <th class="text-left">Bottleneck</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-zinc-800">
+            `;
+            areaStats.forEach(({ area, areaStudies, agg, stationCount }) => {
+                const bn = agg.bottleneck
+                    ? `${getStationLabel(agg.bottleneck.study)} — ${agg.bottleneck.study.studyName}`
+                    : '—';
+                html += `
+                    <tr>
+                        <td class="font-semibold">${area}</td>
+                        <td class="text-right font-mono">${areaStudies.length}</td>
+                        <td class="text-right font-mono">${stationCount}</td>
+                        <td class="text-right font-mono">${agg.lineTactSec > 0 ? agg.lineTactSec : '—'}</td>
+                        <td class="text-right font-mono">${agg.balancePct !== null ? agg.balancePct + '%' : '—'}</td>
+                        <td class="text-zinc-400">${bn}</td>
+                    </tr>
+                `;
+            });
+            html += `
+                        </tbody>
+                    </table>
+                </div>
+                <div class="text-[10px] text-zinc-500 mt-2">Cross-area slowest WACT: <strong class="text-zinc-400">${crossAgg.lineTactSec > 0 ? crossAgg.lineTactSec + 's' : '—'}</strong>${crossAgg.bottleneck ? ` (${crossAgg.bottleneck.study.area} · ${crossAgg.bottleneck.study.studyName})` : ''}</div>
+            `;
+            comparisonEl.innerHTML = html;
+        }
+
+        function renderLineReportContent() {
+            const summaryEl = document.getElementById('line-report-summary');
+            const chartEl = document.getElementById('line-report-chart');
+            const tableEl = document.getElementById('line-report-table');
+            const comparisonEl = document.getElementById('line-report-comparison');
+            if (!chartEl || !tableEl) return;
+
+            const selectedAreas = lineReportSelectedAreas.filter(a => areas.includes(a));
+            if (selectedAreas.length === 0) {
+                if (summaryEl) summaryEl.textContent = 'Select at least one area to view line balance.';
+                chartEl.innerHTML = '<div class="text-zinc-500 text-sm py-4 text-center">No area selected.</div>';
+                tableEl.innerHTML = '';
+                if (comparisonEl) { comparisonEl.classList.add('hidden'); comparisonEl.innerHTML = ''; }
+                return;
+            }
+
+            renderLineReportAreaComparison(selectedAreas, comparisonEl);
+            const isMulti = selectedAreas.length > 1;
+            const allStudies = getLineReportStudiesForAreas(selectedAreas);
+
+            chartEl.innerHTML = '';
+            if (allStudies.length === 0) {
+                const areaLabel = selectedAreas.join(', ');
+                if (summaryEl) {
+                    summaryEl.textContent = `No studies found for ${areaLabel}. Create and save station studies in these areas first.`;
+                }
+                chartEl.innerHTML = '<div class="text-zinc-500 text-sm py-4 text-center">No data to chart.</div>';
+                tableEl.innerHTML = '<div class="text-zinc-500 text-sm py-4 text-center px-4">No studies in selected areas.</div>';
+                return;
+            }
+
+            const combinedAgg = getLineReportAggregates(allStudies);
+            const globalMaxScale = Math.max(combinedAgg.lineTactSec, combinedAgg.customerTaktSec || 0) * 1.05 || 1;
+
+            if (summaryEl) {
+                if (isMulti) {
+                    const pills = [
+                        `<span class="line-metric-pill"><strong>Areas:</strong> ${selectedAreas.length}</span>`,
+                        `<span class="line-metric-pill"><strong>Studies:</strong> ${allStudies.length}</span>`,
+                        combinedAgg.lineTactSec > 0 ? `<span class="line-metric-pill"><strong>Cross-area TACT:</strong> ${combinedAgg.lineTactSec}s</span>` : '',
+                        combinedAgg.balancePct !== null ? `<span class="line-metric-pill"><strong>Cross-area Balance:</strong> ${combinedAgg.balancePct}%</span>` : ''
+                    ].filter(Boolean).join('');
+                    summaryEl.innerHTML = `<div class="mb-1.5">Comparing <strong>${selectedAreas.join(', ')}</strong> — ${allStudies.length} studies total. Each area section below uses its own line TACT (slowest WACT in that area).</div><div>${pills}</div>`;
+                } else {
+                    const area = selectedAreas[0];
+                    const areaStudies = getLineReportStudies(area);
+                    const stationGroups = groupStudiesByStation(areaStudies);
+                    const stationKeys = getLineReportStationKeys(stationGroups);
+                    const agg = getLineReportAggregates(areaStudies);
+                    const { lineTactSec, balancePct, customerTaktSec, bottleneck, rows } = agg;
+                    if (rows.length === 0) {
+                        summaryEl.textContent = `${areaStudies.length} ${areaStudies.length === 1 ? 'study' : 'studies'} in ${area} — save element observations to populate WACT.`;
+                    } else {
+                        const pills = [
+                            `<span class="line-metric-pill"><strong>Line TACT:</strong> ${lineTactSec}s</span>`,
+                            `<span class="line-metric-pill"><strong>Stations:</strong> ${stationKeys.length}</span>`,
+                            `<span class="line-metric-pill"><strong>Studies:</strong> ${areaStudies.length}</span>`,
+                            balancePct !== null ? `<span class="line-metric-pill"><strong>Balance:</strong> ${balancePct}%</span>` : '',
+                            customerTaktSec ? `<span class="line-metric-pill"><strong>Customer Takt:</strong> ${customerTaktSec}s</span>` : '',
+                            bottleneck ? `<span class="line-metric-pill"><strong>Bottleneck:</strong> ${getStationLabel(bottleneck.study)} — ${bottleneck.study.studyName}</span>` : ''
+                        ].filter(Boolean).join('');
+                        summaryEl.innerHTML = `<div class="mb-1.5">${areaStudies.length} ${areaStudies.length === 1 ? 'study' : 'studies'} across ${stationKeys.length} station${stationKeys.length === 1 ? '' : 's'} in <strong>${area}</strong>. Line TACT = slowest WACT (bottleneck).</div><div>${pills}</div>`;
+                    }
+                }
+            }
+
+            const areasToRender = isMulti ? selectedAreas : [selectedAreas[0]];
+            let hasChartData = false;
+
+            areasToRender.forEach((area, areaIdx) => {
+                const areaStudies = getLineReportStudies(area);
+                const stationGroups = groupStudiesByStation(areaStudies);
+                const stationKeys = getLineReportStationKeys(stationGroups);
+                const agg = getLineReportAggregates(areaStudies);
+                const { rows, lineTactSec, customerTaktSec } = agg;
+
+                if (rows.length === 0) return;
+                hasChartData = true;
+
+                if (areaIdx === 0) {
+                    const legend = document.createElement('div');
+                    legend.className = 'line-chart-legend';
+                    legend.innerHTML = `
+                        <span><span class="legend-swatch" style="background:var(--accent-color)"></span> Study WACT</span>
+                        <span><span class="legend-swatch" style="background:var(--accent-color);filter:brightness(0.82)"></span> Line bottleneck</span>
+                        ${customerTaktSec || combinedAgg.customerTaktSec ? '<span><span class="legend-swatch" style="background:#ef4444"></span> Customer Takt</span>' : ''}
+                    `;
+                    chartEl.appendChild(legend);
+                }
+
+                if (isMulti) {
+                    const areaHeader = document.createElement('div');
+                    areaHeader.className = 'line-area-header';
+                    areaHeader.textContent = `${area} — Line TACT ${lineTactSec}s · ${areaStudies.length} ${areaStudies.length === 1 ? 'study' : 'studies'}`;
+                    chartEl.appendChild(areaHeader);
+                }
+
+                const maxScale = isMulti ? globalMaxScale : Math.max(lineTactSec, customerTaktSec || 0) * 1.05 || 1;
+                appendLineReportChartBars(chartEl, areaStudies, stationGroups, stationKeys, agg, maxScale);
+            });
+
+            if (!hasChartData) {
+                chartEl.innerHTML = '<div class="text-zinc-500 text-sm py-4 text-center">Studies exist but no WACT data yet.</div>';
+            }
+
+            const table = document.createElement('table');
+            table.className = 'w-full text-xs sm:text-sm';
+            table.innerHTML = `
+                <thead class="text-zinc-400 border-b border-zinc-800">
+                    <tr>
+                        ${isMulti ? '<th class="text-left py-2 px-3">Area</th>' : ''}
+                        <th class="text-left py-2 px-3">Study</th>
+                        <th class="text-right py-2 px-3">Elements</th>
+                        <th class="text-right py-2 px-3">WACT (s)</th>
+                        <th class="text-right py-2 px-3">Takt (s)</th>
+                        <th class="text-right py-2 px-3">Headroom</th>
+                        <th class="text-right py-2 px-3">%VA</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-zinc-800"></tbody>
+            `;
+            const tbody = table.querySelector('tbody');
+
+            areasToRender.forEach(area => {
+                const areaStudies = getLineReportStudies(area);
+                if (areaStudies.length === 0) return;
+                const stationGroups = groupStudiesByStation(areaStudies);
+                const stationKeys = getLineReportStationKeys(stationGroups);
+
+                if (isMulti) {
+                    const areaTr = document.createElement('tr');
+                    areaTr.className = 'bg-zinc-950';
+                    const agg = getLineReportAggregates(areaStudies);
+                    areaTr.innerHTML = `
+                        <td colspan="7" class="py-2 px-3 font-bold text-zinc-200 tracking-wide">
+                            ${area}
+                            <span class="text-zinc-500 font-normal text-xs ml-2">Line TACT ${agg.lineTactSec > 0 ? agg.lineTactSec + 's' : '—'}</span>
+                        </td>
+                    `;
+                    tbody.appendChild(areaTr);
+                }
+
+                appendLineReportStudyTable(tbody, areaStudies, stationGroups, stationKeys, isMulti);
+            });
+
             tableEl.innerHTML = '';
             tableEl.appendChild(table);
         }
@@ -2930,62 +3121,82 @@
         }
 
         function exportLineReportCSV() {
-            const areaSel = document.getElementById('line-report-area');
-            if (!areaSel) return;
-            const area = areaSel.value;
-            const areaStudies = getLineReportStudies(area);
-            if (areaStudies.length === 0) {
-                alert('No studies to export for this area.');
+            const selectedAreas = lineReportSelectedAreas.filter(a => areas.includes(a));
+            if (selectedAreas.length === 0) {
+                alert('Select at least one area to export.');
+                return;
+            }
+            const allStudies = getLineReportStudiesForAreas(selectedAreas);
+            if (allStudies.length === 0) {
+                alert('No studies to export for the selected area(s).');
                 return;
             }
 
-            const agg = getLineReportAggregates(areaStudies);
             const exportedAt = new Date().toISOString();
+            const areaLabel = selectedAreas.join(' + ');
+            const combinedAgg = getLineReportAggregates(allStudies);
             let csv = `NewStandard Line Summary Report\n`;
             csv += `Exported,${exportedAt}\n`;
-            csv += `Area / Line,${area}\n`;
-            csv += `Station Studies,${areaStudies.length}\n`;
-            csv += `Distinct Stations,${Object.keys(groupStudiesByStation(areaStudies)).length}\n`;
-            csv += `Line TACT (sec),${agg.lineTactSec || ''}\n`;
-            csv += `Line Balance (%),${agg.balancePct !== null ? agg.balancePct : ''}\n`;
-            csv += `Customer Takt (sec),${agg.customerTaktSec || ''}\n`;
-            csv += `Bottleneck Station,"${(agg.bottleneck ? getStationLabel(agg.bottleneck.study) + ' — ' + agg.bottleneck.study.studyName : '').replace(/"/g, '""')}"\n`;
+            csv += `Areas / Lines,"${areaLabel.replace(/"/g, '""')}"\n`;
+            csv += `Area Count,${selectedAreas.length}\n`;
+            csv += `Station Studies,${allStudies.length}\n`;
+            if (selectedAreas.length > 1) {
+                csv += `Cross-area Line TACT (sec),${combinedAgg.lineTactSec || ''}\n`;
+                csv += `Cross-area Balance (%),${combinedAgg.balancePct !== null ? combinedAgg.balancePct : ''}\n`;
+                selectedAreas.forEach(area => {
+                    const areaStudies = getLineReportStudies(area);
+                    const agg = getLineReportAggregates(areaStudies);
+                    csv += `Per-area Summary,"${area}",Studies=${areaStudies.length},Line TACT=${agg.lineTactSec || ''},Balance=${agg.balancePct !== null ? agg.balancePct : ''}\n`;
+                });
+            } else {
+                const agg = getLineReportAggregates(allStudies);
+                csv += `Distinct Stations,${Object.keys(groupStudiesByStation(allStudies)).length}\n`;
+                csv += `Line TACT (sec),${agg.lineTactSec || ''}\n`;
+                csv += `Line Balance (%),${agg.balancePct !== null ? agg.balancePct : ''}\n`;
+                csv += `Customer Takt (sec),${agg.customerTaktSec || ''}\n`;
+                csv += `Bottleneck Station,"${(agg.bottleneck ? getStationLabel(agg.bottleneck.study) + ' — ' + agg.bottleneck.study.studyName : '').replace(/"/g, '""')}"\n`;
+            }
             csv += `\n`;
             csv += 'Area,Station,Study Name,Elements,WACT (sec),Takt (sec),Headroom (%),Pct VA,WACT VA (ms),WACT NNVA (ms),WACT Waste (ms),Allowance (%),Date,Created By,Workflow\n';
-            const stationGroups = groupStudiesByStation(areaStudies);
-            Object.keys(stationGroups).sort().forEach(stationKey => {
-                stationGroups[stationKey].forEach(study => {
-                const m = getStudyMetrics(study);
-                const name = `"${(study.studyName || '').replace(/"/g, '""')}"`;
-                const station = `"${stationKey.replace(/"/g, '""')}"`;
-                const va = study.metrics?.pctVa != null
-                    ? study.metrics
-                    : computeStudyVaBreakdown(study, study.allowancePct || 12);
-                const row = [
-                    area,
-                    station,
-                    name,
-                    study.laps?.length || 0,
-                    m.wactSec > 0 ? m.wactSec : '',
-                    m.taktSec || '',
-                    m.headroomPct !== null ? m.headroomPct : '',
-                    va.pctVa != null ? va.pctVa : '',
-                    va.vaMs || '',
-                    va.nnvaMs || '',
-                    va.wasteMs || '',
-                    study.allowancePct || 12,
-                    study.date || '',
-                    `"${(study.createdBy || '').replace(/"/g, '""')}"`,
-                    study.workflowMode || 'elements'
-                ];
-                csv += row.join(',') + '\n';
+
+            selectedAreas.forEach(area => {
+                const areaStudies = getLineReportStudies(area);
+                const stationGroups = groupStudiesByStation(areaStudies);
+                Object.keys(stationGroups).sort().forEach(stationKey => {
+                    stationGroups[stationKey].forEach(study => {
+                        const m = getStudyMetrics(study);
+                        const name = `"${(study.studyName || '').replace(/"/g, '""')}"`;
+                        const station = `"${stationKey.replace(/"/g, '""')}"`;
+                        const va = study.metrics?.pctVa != null
+                            ? study.metrics
+                            : computeStudyVaBreakdown(study, study.allowancePct || 12);
+                        const row = [
+                            area,
+                            station,
+                            name,
+                            study.laps?.length || 0,
+                            m.wactSec > 0 ? m.wactSec : '',
+                            m.taktSec || '',
+                            m.headroomPct !== null ? m.headroomPct : '',
+                            va.pctVa != null ? va.pctVa : '',
+                            va.vaMs || '',
+                            va.nnvaMs || '',
+                            va.wasteMs || '',
+                            study.allowancePct || 12,
+                            study.date || '',
+                            `"${(study.createdBy || '').replace(/"/g, '""')}"`,
+                            study.workflowMode || 'elements'
+                        ];
+                        csv += row.join(',') + '\n';
+                    });
                 });
             });
 
             const blob = new Blob([csv], { type: 'text/csv' });
             const a = document.createElement('a');
+            const fileAreas = selectedAreas.length === 1 ? selectedAreas[0] : 'MultiArea';
             a.href = URL.createObjectURL(blob);
-            a.download = `NewStandard_LineSummary_${area}_${new Date().toISOString().split('T')[0]}.csv`;
+            a.download = `NewStandard_LineSummary_${fileAreas}_${new Date().toISOString().split('T')[0]}.csv`;
             a.click();
             URL.revokeObjectURL(a.href);
         }
