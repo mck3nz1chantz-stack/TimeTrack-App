@@ -343,4 +343,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v3.4.3 (documentation & version label alignment); prior v3.4.2 shipped multi-area Line Balance & Reporting*
+*Last updated: July 2026 — NewStandard v3.6.1 (capture haptic feedback on Element Lap, Record Cycle, and Finalize Elements via Web Vibration API on touch/coarse-pointer devices only)*

@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.0 - Core Logic (external file)
-//  v3.6.0 – Guided tour + Admin Features & Notes documentation
+//  NewStandard v3.6.1 - Core Logic (external file)
+//  v3.6.1 – Capture haptic feedback on primary timing actions
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.0';
+        const APP_VERSION = '3.6.1';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -68,6 +68,35 @@
             const seconds = totalSeconds % 60;
             const hundredths = Math.floor((ms % 1000) / 10);
             return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${hundredths.toString().padStart(2, '0')}`;
+        }
+
+        let captureHapticSupported = null;
+        const CAPTURE_HAPTIC_PATTERNS = {
+            lap: [30],
+            finalize: [35, 55, 35],
+        };
+
+        function supportsCaptureHaptic() {
+            if (captureHapticSupported !== null) return captureHapticSupported;
+            if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+                captureHapticSupported = false;
+                return false;
+            }
+            const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+            const touchCapable = 'ontouchstart' in window || (navigator.maxTouchPoints > 0);
+            captureHapticSupported = coarsePointer || touchCapable;
+            return captureHapticSupported;
+        }
+
+        function triggerCaptureHaptic(kind) {
+            if (!supportsCaptureHaptic()) return;
+            const pattern = CAPTURE_HAPTIC_PATTERNS[kind];
+            if (!pattern) return;
+            try {
+                navigator.vibrate(pattern);
+            } catch (_) {
+                // Blocked or unsupported — no-op on desktop
+            }
         }
 
         function calculateStats(observations) {
@@ -2818,6 +2847,7 @@
             saveToStorage();
             refreshTAKT();
             updateFinalizeElementsUI();
+            triggerCaptureHaptic('finalize');
             showToast(`Elements complete — ${laps.length} defined. Switch to Time Cycles to record full cycles.`, 'success');
         }
 
@@ -3007,6 +3037,8 @@
                 renderCycleObservations();
                 updateStats();
             }
+
+            triggerCaptureHaptic('lap');
         }
 
         function handleLapButton() {
@@ -3018,6 +3050,7 @@
                 if (splitTime <= 0) return;
                 pushElementsModeLapFromSplit(splitTime);
                 renderLaps();
+                triggerCaptureHaptic('lap');
             } else {
                 recordCycleTime();
             }
