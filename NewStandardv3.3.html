@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v3.4.7 – Composite per-process sections in Standardization Document -->
+<!-- NewStandard v3.4.8 – Link reorder, hierarchical JSON export, composite approval gate -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v3.4.7</title>
+    <title>NewStandard • Standardized Work Studio v3.4.8</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -21,6 +21,8 @@
         .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; font-weight: 600; }
         .timer-display { font-variant-numeric: tabular-nums; }
         .industrial { box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); }
+        .linked-study-row.linked-study-dragging { opacity: 0.55; }
+        .linked-study-row.linked-study-drag-over { border-color: #7c3aed; box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.45); }
         .dashboard-card:hover { transform: translateY(-3px); }
 
         /* ============================================================
@@ -447,7 +449,7 @@
             <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer shrink-0 min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.4.7</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.4.8</span>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
                 <button id="notifications-btn" type="button" onclick="openNotificationsModal()" class="hidden relative shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Notifications" aria-label="Notifications">
@@ -726,7 +728,7 @@
                 <span id="linked-studies-count" class="text-xs text-zinc-500"></span>
             </div>
             <div id="linked-studies-list" class="space-y-2"></div>
-            <p class="text-[10px] text-zinc-500 mt-3 leading-snug">Rollup WACT = local elements + linked sub-processes. Use <strong class="text-zinc-400">Import names</strong> to append element labels as <code class="text-violet-300">[Process] Element</code> blocks without copying observations.</p>
+            <p class="text-[10px] text-zinc-500 mt-3 leading-snug">Rollup WACT = local elements + linked sub-processes. Reorder with ↑↓ or drag on desktop. All linked studies must be <strong class="text-zinc-400">APPROVED</strong> before this composite can be submitted. JSON export includes nested child studies.</p>
         </div>
 
         <!-- Time Cycles: first-visit tip (Element Lap + Record Cycle) -->

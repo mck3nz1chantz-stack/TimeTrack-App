@@ -1,10 +1,11 @@
 // ============================================================
-//  NewStandard v3.4.7 - Core Logic (external file)
-//  v3.4.7 – Composite per-process sections in Standardization Document
+//  NewStandard v3.4.8 - Core Logic (external file)
+//  v3.4.8 – Link reorder, hierarchical JSON export, composite approval gate
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.7';
+        const APP_VERSION = '3.4.8';
+        let linkedStudyDragIndex = null;
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
         const NS_LOGO_SRC = 'assets/ns-logo.png';
@@ -239,8 +240,39 @@
             return study?.status || 'draft';
         }
 
+        function getCompositeChildApprovalStatus(study) {
+            if (getStudyType(study) !== 'composite' || !(study.childStudyRefs || []).length) {
+                return { ok: true, missing: [], unapproved: [] };
+            }
+            const missing = [];
+            const unapproved = [];
+            normalizeChildStudyRefs(study.childStudyRefs).forEach(ref => {
+                const child = resolveChildStudy(ref.studyId);
+                if (!child) {
+                    missing.push(ref);
+                    return;
+                }
+                if (getStudyStatus(child) !== 'approved') {
+                    unapproved.push({ ref, child, status: getStudyStatus(child) });
+                }
+            });
+            return { ok: missing.length === 0 && unapproved.length === 0, missing, unapproved };
+        }
+
+        function formatCompositeApprovalBlockers(status) {
+            const lines = ['Composite study cannot be submitted or approved until all linked sub-processes are approved.'];
+            status.missing.forEach(ref => {
+                lines.push(`• Missing study #${ref.studyId} (${ref.processLabel}) — fix or remove the link.`);
+            });
+            status.unapproved.forEach(({ ref, child, status: childStatus }) => {
+                lines.push(`• "${ref.processLabel}" → "${child.studyName || 'Untitled'}" is ${childStatus.toUpperCase()} (must be APPROVED).`);
+            });
+            return lines.join('\n');
+        }
+
         function canApproveStudy(user, study) {
             if (!user || !study || getStudyStatus(study) !== 'submitted') return false;
+            if (!getCompositeChildApprovalStatus(study).ok) return false;
             if (user.role === 'ADMIN') return true;
             if (user.role === 'WTL') return userHasAreaAccess(user, study.area || study.ownerCell);
             return false;
@@ -438,10 +470,69 @@
                 return;
             }
 
+            const canReorder = canEdit && refs.length > 1;
+
             refs.forEach((ref, index) => {
                 const child = resolveChildStudy(ref.studyId);
                 const row = document.createElement('div');
-                row.className = 'bg-zinc-950 border border-zinc-700 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3';
+                row.className = 'linked-study-row bg-zinc-950 border border-zinc-700 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3';
+                row.dataset.refIndex = String(index);
+
+                if (canReorder) {
+                    row.draggable = true;
+                    row.addEventListener('dragstart', (e) => {
+                        linkedStudyDragIndex = index;
+                        row.classList.add('linked-study-dragging');
+                        e.dataTransfer.effectAllowed = 'move';
+                    });
+                    row.addEventListener('dragend', () => {
+                        row.classList.remove('linked-study-dragging');
+                        linkedStudyDragIndex = null;
+                    });
+                    row.addEventListener('dragover', (e) => {
+                        if (linkedStudyDragIndex == null || linkedStudyDragIndex === index) return;
+                        e.preventDefault();
+                        row.classList.add('linked-study-drag-over');
+                    });
+                    row.addEventListener('dragleave', () => row.classList.remove('linked-study-drag-over'));
+                    row.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        row.classList.remove('linked-study-drag-over');
+                        if (linkedStudyDragIndex != null && linkedStudyDragIndex !== index) {
+                            moveChildStudyRef(linkedStudyDragIndex, index);
+                        }
+                        linkedStudyDragIndex = null;
+                    });
+                }
+
+                if (canReorder) {
+                    const reorder = document.createElement('div');
+                    reorder.className = 'flex sm:flex-col gap-1 shrink-0';
+                    if (index > 0) {
+                        const upBtn = document.createElement('button');
+                        upBtn.type = 'button';
+                        upBtn.className = 'px-2 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-xl text-xs min-h-[44px] min-w-[44px]';
+                        upBtn.title = 'Move process up';
+                        upBtn.innerHTML = '<i class="fa-solid fa-chevron-up"></i>';
+                        upBtn.onclick = () => moveChildStudyRefByDelta(index, -1);
+                        reorder.appendChild(upBtn);
+                    }
+                    if (index < refs.length - 1) {
+                        const downBtn = document.createElement('button');
+                        downBtn.type = 'button';
+                        downBtn.className = 'px-2 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-xl text-xs min-h-[44px] min-w-[44px]';
+                        downBtn.title = 'Move process down';
+                        downBtn.innerHTML = '<i class="fa-solid fa-chevron-down"></i>';
+                        downBtn.onclick = () => moveChildStudyRefByDelta(index, 1);
+                        reorder.appendChild(downBtn);
+                    }
+                    const grip = document.createElement('div');
+                    grip.className = 'hidden sm:flex items-center justify-center text-zinc-500 px-1 min-h-[44px] cursor-grab';
+                    grip.title = 'Drag to reorder';
+                    grip.innerHTML = '<i class="fa-solid fa-grip-vertical"></i>';
+                    reorder.appendChild(grip);
+                    row.appendChild(reorder);
+                }
 
                 if (!child) {
                     const missing = document.createElement('div');
@@ -479,7 +570,10 @@
                     meta.className = 'text-xs text-zinc-400 sm:pt-2';
                     const wact = getStudyLocalWACT(child);
                     const wactLabel = wact > 0 ? formatTime(wact) : '—';
-                    meta.textContent = `${child.studyName} · ${child.area || ''}${child.station ? ' • ' + child.station : ''} · ${child.laps?.length || 0} el · WACT ${wactLabel}`;
+                    const childStatus = getStudyStatus(child);
+                    const statusNote = childStatus === 'approved' ? '' : ` · ${childStatus.toUpperCase()}`;
+                    meta.textContent = `${child.studyName} · ${child.area || ''}${child.station ? ' • ' + child.station : ''} · ${child.laps?.length || 0} el · WACT ${wactLabel}${statusNote}`;
+                    if (childStatus !== 'approved') meta.classList.add('text-amber-400');
                     left.appendChild(meta);
                     row.appendChild(left);
 
@@ -543,6 +637,22 @@
             renderLinkedStudiesPanel();
             updateLinkStudiesButtonVisibility();
             refreshTAKT();
+        }
+
+        function moveChildStudyRef(fromIndex, toIndex) {
+            if (isReadOnlyMode()) return;
+            if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+            if (fromIndex >= captureChildStudyRefs.length || toIndex >= captureChildStudyRefs.length) return;
+            const [item] = captureChildStudyRefs.splice(fromIndex, 1);
+            captureChildStudyRefs.splice(toIndex, 0, item);
+            captureChildStudyRefs = normalizeChildStudyRefs(captureChildStudyRefs);
+            persistCaptureChildRefs();
+            renderLinkedStudiesPanel();
+            refreshTAKT();
+        }
+
+        function moveChildStudyRefByDelta(index, delta) {
+            moveChildStudyRef(index, index + delta);
         }
 
         function openLinkedStudy(studyId) {
@@ -1946,6 +2056,17 @@
             }
             const normalizedChildRefs = refValidation.normalized;
 
+            if (submitForApproval && normalizedChildRefs.length > 0) {
+                const childApproval = getCompositeChildApprovalStatus({
+                    studyType: 'composite',
+                    childStudyRefs: normalizedChildRefs
+                });
+                if (!childApproval.ok) {
+                    alert(formatCompositeApprovalBlockers(childApproval));
+                    return;
+                }
+            }
+
             const elementsWithStandards = laps.map(lap => {
                 const st = calculateStats(lap.observations || []);
                 return normalizeLapFields({
@@ -2055,6 +2176,12 @@
 
         function approveStudy(studyId) {
             const study = studies.find(s => s.id === studyId);
+            if (!study) return;
+            const childApproval = getCompositeChildApprovalStatus(study);
+            if (!childApproval.ok) {
+                alert(formatCompositeApprovalBlockers(childApproval));
+                return;
+            }
             if (!canApproveStudy(currentUser, study)) {
                 alert('You do not have permission to approve this study.');
                 return;
@@ -2373,6 +2500,9 @@
                 const compositeBadge = getStudyType(study) === 'composite' ? getCompositeBadge(study) : '';
                 const brokenCount = getBrokenChildRefs(study).length;
                 const brokenNote = brokenCount > 0 ? ` • <span class="text-red-400">⚠ ${brokenCount} broken link${brokenCount === 1 ? '' : 's'}</span>` : '';
+                const childApproval = getCompositeChildApprovalStatus(study);
+                const childApprovalNote = (!childApproval.ok && getStudyStatus(study) === 'submitted')
+                    ? ' • <span class="text-amber-400">awaiting child approvals</span>' : '';
                 const statusBadge = getStudyStatusBadge(study);
                 const approveBtn = canApprove
                     ? `<button onclick="approveStudy(${study.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-xs min-h-[44px]" title="Approve study" aria-label="Approve study"><i class="fa-solid fa-check mr-1"></i>Approve</button>`
@@ -2382,7 +2512,7 @@
                     <div class="flex justify-between items-start gap-3">
                         <div class="flex-1 min-w-0">
                             <div class="font-semibold flex items-center gap-x-2 flex-wrap">${study.studyName} ${modeLabel} ${compositeBadge} ${statusBadge}</div>
-                            <div class="text-sm text-zinc-400 mt-0.5">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}</div>
+                            <div class="text-sm text-zinc-400 mt-0.5">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}${childApprovalNote}</div>
                             <div class="text-xs text-zinc-500 mt-1">by ${study.createdBy} • ${study.date || ''}</div>
                         </div>
                         <div class="flex flex-col sm:flex-row gap-2 items-end">
@@ -4292,14 +4422,47 @@
             document.body.removeChild(a);
         }
 
+        function buildHierarchicalStudyExport(study) {
+            const refs = normalizeChildStudyRefs(study.childStudyRefs || []);
+            const localMs = getStudyLocalWACT(study);
+            const totalMs = getStudyWACT(study);
+            return {
+                exportVersion: APP_VERSION,
+                exportFormat: 'hierarchical-v1',
+                exportedAt: new Date().toISOString(),
+                study: JSON.parse(JSON.stringify(study)),
+                rollup: {
+                    localWactMs: localMs,
+                    linkedWactMs: Math.max(0, totalMs - localMs),
+                    totalWactMs: totalMs
+                },
+                childProcesses: refs.map(ref => {
+                    const child = resolveChildStudy(ref.studyId);
+                    return {
+                        ref: {
+                            studyId: ref.studyId,
+                            processLabel: ref.processLabel,
+                            order: ref.order
+                        },
+                        study: child ? JSON.parse(JSON.stringify(child)) : null,
+                        missing: !child
+                    };
+                })
+            };
+        }
+
         function exportStudyJSON(studyId) {
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
-            const dataStr = JSON.stringify(study, null, 2);
+            const isComposite = getStudyType(study) === 'composite' && (study.childStudyRefs || []).length > 0;
+            const payload = isComposite ? buildHierarchicalStudyExport(study) : study;
+            const dataStr = JSON.stringify(payload, null, 2);
             const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
             const link = document.createElement('a');
+            const safeName = (study.studyName || 'study').replace(/[^a-z0-9]/gi, '_');
+            const prefix = isComposite ? 'NewStandard_Hierarchical' : 'NewStandard';
             link.setAttribute('href', dataUri);
-            link.setAttribute('download', `NewStandard_${study.area}_${(study.studyName||'study').replace(/[^a-z0-9]/gi,'_')}.json`);
+            link.setAttribute('download', `${prefix}_${study.area}_${safeName}.json`);
             link.click();
         }
 
