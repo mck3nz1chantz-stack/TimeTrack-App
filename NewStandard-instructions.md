@@ -238,6 +238,25 @@ This role sits **between the user and Grok Build**. It:
 
 ---
 
+## Automated Deployment Workflow (GitHub Actions)
+
+GitHub Pages deploys automatically when changes land on `main`.
+
+| Item | Detail |
+|------|--------|
+| **Trigger** | Any push to the `main` branch |
+| **Workflow file** | `.github/workflows/deploy.yml` |
+| **What it deploys** | Repository root (`index.html` redirects to the active HTML shell) |
+| **Monitor runs** | GitHub repo → **Actions** tab → **Deploy to GitHub Pages** |
+| **Live site** | [https://mck3nz1chantz-stack.github.io/NewStandard-app/](https://mck3nz1chantz-stack.github.io/NewStandard-app/) — updates after a successful workflow run (usually 1–2 minutes) |
+| **After pushing** | Hard-refresh the live URL (**Ctrl/Cmd + Shift + R**) to bypass browser/PWA cache and confirm the new version |
+
+**One-time repo setup:** Settings → Pages → Build and deployment → Source: **GitHub Actions** (not “Deploy from a branch”).
+
+Agentic go-live steps (audit → implement → version bump → commit/push) remain in `NewStandard-refinement-deployment-project.md`.
+
+---
+
 ## localStorage Keys (Backward Compatible)
 
 All keys use the `stdwork_` prefix and `_v20` suffix intentionally:
