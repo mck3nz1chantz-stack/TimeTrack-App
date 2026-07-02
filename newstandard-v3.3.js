@@ -1043,9 +1043,37 @@
         }
 
         function openCaptureTaktTools() {
-            closeCaptureOverflowMenu();
-            scrollToCaptureSection('takt-calculator-section');
+            openTaktWactModal();
         }
+
+        function getLiveTaktSeconds() {
+            const demand = parseFloat(document.getElementById('takt-demand')?.value) || 0;
+            const shiftHrs = parseFloat(document.getElementById('takt-shift-hours')?.value) || 0;
+            const breaksMin = parseFloat(document.getElementById('takt-breaks-min')?.value) || 0;
+            const computed = computeTaktSeconds(demand, shiftHrs, breaksMin);
+            if (computed) return computed;
+            return parseFloat(document.getElementById('takt-time-display')?.textContent?.replace(/,/g, '')) || 0;
+        }
+
+        function openTaktWactModal() {
+            const modal = document.getElementById('takt-wact-modal');
+            if (!modal) return;
+            closeCaptureOverflowMenu();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            calculateTAKT();
+        }
+
+        function closeTaktWactModal() {
+            const modal = document.getElementById('takt-wact-modal');
+            if (!modal) return;
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function openTACTModal() { openTaktWactModal(); }
+
+        function closeTACTModal() { closeTaktWactModal(); }
 
         function openCapturePeriodicSection() {
             closeCaptureOverflowMenu();
@@ -1481,7 +1509,7 @@
             if (!perfEl || !detailEl) return;
 
             const wact = getCurrentWACT();
-            const takt = parseFloat(document.getElementById('takt-time-display')?.textContent) || 0;
+            const takt = getLiveTaktSeconds();
 
             if (wact > 0 && takt > 0) {
                 const performance = Math.round((takt / wact) * 100);
@@ -2813,7 +2841,6 @@
 
             // Populate takt UI (including Available Work Time) from default input values on load
             calculateTAKT();
-            initTaktCalculatorCollapse();
             initWorkInstructionsCollapse();
             syncWactContributionToggleUI();
             registerServiceWorker();
@@ -2839,7 +2866,6 @@
             }
             if (view === 'capture') {
                 refreshAreaSelect();
-                initTaktCalculatorCollapse();
                 initWorkInstructionsCollapse();
                 renderWorkInstructions();
                 updateCaptureContextChip();
@@ -3310,30 +3336,31 @@
 
             const wact = getCurrentWACT();
             if (wactDisplay) {
-                wactDisplay.textContent = wact > 0 ? wact.toLocaleString() : '—';
+                wactDisplay.textContent = wact > 0 ? formatTime(wact) : '—';
             }
 
+            const headBase = 'takt-result-value font-mono font-semibold mt-1';
             if (headEl && statusEl) {
                 if (wact > 0 && takt > 0) {
                     const ratio = wact / takt;
                     const headroomPct = Math.round((1 - ratio) * 100);
                     if (ratio <= 0.85) {
-                        headEl.textContent = `+${headroomPct}%`; headEl.className = 'font-mono text-3xl font-semibold mt-1 text-emerald-400';
+                        headEl.textContent = `+${headroomPct}%`; headEl.className = `${headBase} text-emerald-400`;
                         statusEl.textContent = 'This station is faster than Takt — buffer at this station'; statusEl.className = 'text-xs mt-0.5 font-medium text-emerald-400';
                     } else if (ratio <= 0.95) {
-                        headEl.textContent = `+${headroomPct}%`; headEl.className = 'font-mono text-3xl font-semibold mt-1 text-amber-400';
+                        headEl.textContent = `+${headroomPct}%`; headEl.className = `${headBase} text-amber-400`;
                         statusEl.textContent = 'Small buffer at this station — watch cycle times'; statusEl.className = 'text-xs mt-0.5 font-medium text-amber-400';
                     } else if (ratio <= 1.0) {
-                        headEl.textContent = `+${headroomPct}%`; headEl.className = 'font-mono text-3xl font-semibold mt-1 text-orange-400';
+                        headEl.textContent = `+${headroomPct}%`; headEl.className = `${headBase} text-orange-400`;
                         statusEl.textContent = 'This station barely meets Takt — review elements'; statusEl.className = 'text-xs mt-0.5 font-medium text-orange-400';
                     } else {
                         const over = Math.round((ratio - 1) * 100);
-                        headEl.textContent = `-${over}%`; headEl.className = 'font-mono text-3xl font-semibold mt-1 text-red-400';
+                        headEl.textContent = `-${over}%`; headEl.className = `${headBase} text-red-400`;
                         statusEl.textContent = 'This station is behind Takt — review elements'; statusEl.className = 'text-xs mt-0.5 font-medium text-red-400';
                     }
                 } else {
                     headEl.textContent = '—';
-                    headEl.className = 'font-mono text-3xl font-semibold mt-1 text-zinc-500';
+                    headEl.className = `${headBase} text-zinc-500`;
                     statusEl.textContent = 'Complete this station study, then compare WACT to Takt';
                     statusEl.className = 'text-xs mt-0.5 font-medium text-zinc-500';
                 }
@@ -3342,35 +3369,7 @@
         }
 
         function refreshTAKT() {
-            const section = document.getElementById('takt-calculator-section');
-            if (section) calculateTAKT();
-        }
-
-        function syncTaktCollapseIcon(collapsed) {
-            const icon = document.getElementById('takt-collapse-icon');
-            if (!icon) return;
-            icon.classList.toggle('fa-chevron-down', !collapsed);
-            icon.classList.toggle('fa-chevron-up', collapsed);
-        }
-
-        function initTaktCalculatorCollapse() {
-            const collapsible = document.getElementById('takt-inputs-collapsible');
-            if (!collapsible) return;
-            let stored = localStorage.getItem('stdwork_takt_collapsed');
-            if (stored === null) {
-                stored = window.innerWidth < 640 ? '1' : '0';
-            }
-            const collapsed = stored === '1';
-            collapsible.classList.toggle('hidden', collapsed);
-            syncTaktCollapseIcon(collapsed);
-        }
-
-        function toggleTaktCalculatorInputs() {
-            const collapsible = document.getElementById('takt-inputs-collapsible');
-            if (!collapsible) return;
-            const collapsed = collapsible.classList.toggle('hidden');
-            localStorage.setItem('stdwork_takt_collapsed', collapsed ? '1' : '0');
-            syncTaktCollapseIcon(collapsed);
+            calculateTAKT();
         }
 
         // ---------- Line Balance & Reporting (ADMIN) ----------
@@ -3829,22 +3828,6 @@
             URL.revokeObjectURL(a.href);
         }
 
-        function openTACTModal() {
-            const modal = document.getElementById('tact-modal');
-            if (!modal) return;
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            calculateTACTOnly();
-        }
-
-        function closeTACTModal() {
-            const modal = document.getElementById('tact-modal');
-            if (modal) {
-                modal.classList.remove('flex');
-                modal.classList.add('hidden');
-            }
-        }
-
         function openORRateModal() {
             const modal = document.getElementById('or-rate-modal');
             if (!modal) return;
@@ -3929,60 +3912,6 @@
                     resultEl.className = 'font-mono text-5xl font-semibold text-red-400 mt-1';
                 }
             }
-        }
-
-        function calculateTACTOnly() {
-            const demandEl = document.getElementById('tact-demand-input');
-            const availEl = document.getElementById('tact-available-min');
-            const resultEl = document.getElementById('tact-result');
-            const comp = document.getElementById('tact-comparison');
-            if (!demandEl || !availEl || !resultEl) return;
-
-            const demand = parseFloat(demandEl.value) || 0;
-            const availMin = parseFloat(availEl.value) || 0;
-
-            if (demand <= 0 || availMin <= 0) {
-                resultEl.textContent = '—';
-                if (comp) comp.classList.add('hidden');
-                return;
-            }
-
-            const tactSec = Math.round((availMin * 60) / demand);
-            resultEl.textContent = tactSec.toLocaleString();
-
-            const wact = getCurrentWACT();
-            if (wact > 0 && comp) {
-                comp.classList.remove('hidden');
-                document.getElementById('tact-wact-value').textContent = wact + 's';
-                const ratio = wact / tactSec;
-                const vsEl = document.getElementById('tact-vs-wact');
-                const statusEl = document.getElementById('tact-meets-demand');
-                if (ratio <= 0.9) {
-                    vsEl.textContent = `WACT is ${Math.round((1-ratio)*100)}% under TACT`;
-                    vsEl.className = 'font-semibold text-lg text-emerald-400';
-                    statusEl.textContent = '✓ Process meets demand with good buffer';
-                    statusEl.className = 'mt-3 text-xs px-3 py-1.5 rounded-xl text-center font-medium bg-emerald-900 text-emerald-300';
-                } else if (ratio <= 1.0) {
-                    vsEl.textContent = `WACT is ${Math.round((ratio-1)*100)}% over TACT`;
-                    vsEl.className = 'font-semibold text-lg text-amber-400';
-                    statusEl.textContent = 'Tight — limited buffer';
-                    statusEl.className = 'mt-3 text-xs px-3 py-1.5 rounded-xl text-center font-medium bg-amber-900 text-amber-300';
-                } else {
-                    vsEl.textContent = `WACT is ${Math.round((ratio-1)*100)}% over TACT`;
-                    vsEl.className = 'font-semibold text-lg text-red-400';
-                    statusEl.textContent = 'Cannot meet demand at current standard';
-                    statusEl.className = 'mt-3 text-xs px-3 py-1.5 rounded-xl text-center font-medium bg-red-900 text-red-300';
-                }
-            } else if (comp) {
-                comp.classList.add('hidden');
-            }
-        }
-
-        function applyTACTToStudy() {
-            // Simple: just close. User can reference the number. Could copy into notes later.
-            closeTACTModal();
-            const instr = document.getElementById('mode-instructions');
-            if (instr) instr.innerHTML = 'TACT value noted. Use the live calculator section while timing.';
         }
 
         // ---------- Element observation modal ----------
