@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.4.9 - Core Logic (external file)
-//  v3.4.9 – Back navigation, Goals model, line speed in TAKT only
+//  NewStandard v3.5.0 - Core Logic (external file)
+//  v3.5.0 – Finalize Elements button for Define Elements workflow
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.9';
+        const APP_VERSION = '3.5.0';
         let linkedStudyDragIndex = null;
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
@@ -34,6 +34,7 @@
         let navStack = [];
         const NAVIGABLE_VIEWS = new Set(['admin-home', 'tmo-home', 'wtl-home', 'operator-home', 'capture', 'studies']);
         let swipeBackTouch = { startX: 0, startY: 0, tracking: false };
+        let elementsDefineFinalized = false;
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -2327,12 +2328,131 @@
         }
 
         // ==================== 9. TIMER LOGIC ====================
+        function getPendingElementsSplitMs() {
+            const currentElapsed = getMainTimerElapsed();
+            const previousTotal = laps.reduce((sum, l) => sum + (l.split || 0), 0);
+            return Math.max(0, currentElapsed - previousTotal);
+        }
+
+        function pushElementsModeLapFromSplit(splitTime) {
+            if (splitTime <= 0) return false;
+            laps.push({
+                number: laps.length + 1,
+                name: `Element ${laps.length + 1}`,
+                split: splitTime,
+                observations: [],
+                workType: 'regular',
+                ...defaultLapStdWorkFields()
+            });
+            return true;
+        }
+
+        function pauseMainTimerPreserveDisplay() {
+            if (isRunning) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                elapsedTime = Date.now() - startTime;
+                isRunning = false;
+                const btn = document.getElementById('start-pause-btn');
+                const text = document.getElementById('start-pause-text');
+                if (btn) {
+                    btn.classList.remove('bg-red-600', 'hover:bg-red-500');
+                    btn.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+                }
+                if (text) text.textContent = 'RESUME';
+            }
+            const display = document.getElementById('timer-display');
+            if (display) display.textContent = formatTime(elapsedTime);
+            updateStats();
+        }
+
+        function syncElementsFinalizedModeInstructions() {
+            const instr = document.getElementById('mode-instructions');
+            if (!instr || workflowMode !== 'elements') return;
+            if (elementsDefineFinalized && laps.length > 0) {
+                instr.innerHTML = `<strong>Elements complete</strong> — ${laps.length} element${laps.length === 1 ? '' : 's'} defined. Total time preserved on the timer. Switch to <strong>Time Cycles</strong> to record full cycles using this element list.`;
+                instr.className = 'mb-4 px-4 py-3 rounded-2xl text-sm border border-violet-700/50 bg-violet-950/40 text-violet-100';
+            }
+        }
+
+        function updateFinalizeElementsUI() {
+            const btn = document.getElementById('finalize-elements-btn');
+            const lapBtn = document.getElementById('lap-btn');
+            const banner = document.getElementById('elements-complete-banner');
+            const bannerText = document.getElementById('elements-complete-banner-text');
+            const showElements = workflowMode === 'elements' && !isReadOnlyMode();
+
+            if (btn) {
+                btn.classList.toggle('hidden', !showElements || elementsDefineFinalized);
+                const hasActivity = laps.length > 0 || getMainTimerElapsed() > 0 || isRunning;
+                btn.disabled = !hasActivity;
+                btn.classList.toggle('opacity-50', !hasActivity);
+                btn.classList.toggle('cursor-not-allowed', !hasActivity);
+            }
+
+            if (lapBtn && showElements) {
+                const lapLocked = elementsDefineFinalized;
+                lapBtn.disabled = lapLocked;
+                lapBtn.classList.toggle('opacity-50', lapLocked);
+                lapBtn.classList.toggle('cursor-not-allowed', lapLocked);
+            } else if (lapBtn) {
+                lapBtn.disabled = false;
+                lapBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+
+            if (banner && bannerText) {
+                const showBanner = showElements && elementsDefineFinalized && laps.length > 0;
+                banner.classList.toggle('hidden', !showBanner);
+                if (showBanner) {
+                    bannerText.innerHTML = `<strong>${laps.length} element${laps.length === 1 ? '' : 's'} defined.</strong> Switch to <strong>Time Cycles</strong> above to record full cycles. Timer total is preserved — press RESUME only if you need to add more elements.`;
+                }
+            }
+
+            syncElementsFinalizedModeInstructions();
+        }
+
+        function finalizeElementsTiming() {
+            if (isReadOnlyMode() || workflowMode !== 'elements' || elementsDefineFinalized) return;
+
+            const pendingSplit = getPendingElementsSplitMs();
+            const hasElapsed = getMainTimerElapsed() > 0;
+
+            if (laps.length === 0 && !hasElapsed) {
+                alert('Start the timer first, then use ELEMENT LAP or FINALIZE ELEMENTS as you complete each task.');
+                return;
+            }
+
+            if (pendingSplit > 0) {
+                pushElementsModeLapFromSplit(pendingSplit);
+            } else if (laps.length === 0) {
+                alert('No element time to record — complete at least one element or press ELEMENT LAP as you go.');
+                return;
+            }
+
+            pauseMainTimerPreserveDisplay();
+            elementsDefineFinalized = true;
+            renderLaps();
+            saveToStorage();
+            refreshTAKT();
+            updateFinalizeElementsUI();
+            showToast(`Elements complete — ${laps.length} defined. Switch to Time Cycles to record full cycles.`, 'success');
+        }
+
         function toggleStartPause() {
             if (isReadOnlyMode()) return;
             const btn = document.getElementById('start-pause-btn');
             const text = document.getElementById('start-pause-text');
 
             if (!isRunning) {
+                if (workflowMode === 'elements' && elementsDefineFinalized) {
+                    elementsDefineFinalized = false;
+                    updateFinalizeElementsUI();
+                    const instr = document.getElementById('mode-instructions');
+                    if (instr) {
+                        instr.innerHTML = `<strong>Define Elements:</strong> Time each task element once. Use ELEMENT LAP to split. Add observations via the clock icon for avg + std dev.`;
+                        instr.className = 'mb-4 px-4 py-3 rounded-2xl text-sm border bg-zinc-900 border-zinc-700 text-zinc-300';
+                    }
+                }
                 startTime = Date.now() - elapsedTime;
                 timerInterval = setInterval(updateMainTimer, 10);
                 isRunning = true;
@@ -2352,6 +2472,7 @@
                 if (text) text.textContent = 'RESUME';
             }
             updateCycleElementLapUI();
+            updateFinalizeElementsUI();
         }
 
         function updateMainTimer() {
@@ -2509,27 +2630,17 @@
             if (isReadOnlyMode()) return;
 
             if (workflowMode === 'elements') {
-                if (!isRunning) return;
-
-                const now = Date.now();
-                const currentElapsed = now - startTime;
-                const previousTotal = laps.reduce((sum, l) => sum + (l.split || 0), 0);
-                const splitTime = currentElapsed - previousTotal;
-
-                laps.push({
-                    number: laps.length + 1,
-                    name: `Element ${laps.length + 1}`,
-                    split: splitTime,
-                    observations: [],
-                    workType: 'regular',
-                    ...defaultLapStdWorkFields()
-                });
+                if (!isRunning || elementsDefineFinalized) return;
+                const splitTime = getPendingElementsSplitMs();
+                if (splitTime <= 0) return;
+                pushElementsModeLapFromSplit(splitTime);
                 renderLaps();
             } else {
                 recordCycleTime();
             }
             saveToStorage();
             refreshTAKT();
+            updateFinalizeElementsUI();
         }
 
         function cycleReset() {
@@ -2553,6 +2664,10 @@
 
             if (workflowMode === 'cycles') {
                 resetCycleElementLapPointer();
+            }
+            if (workflowMode === 'elements') {
+                elementsDefineFinalized = false;
+                updateFinalizeElementsUI();
             }
         }
 
@@ -3100,6 +3215,7 @@
             workflowMode = 'elements';
             cycleElementLapIndex = 0;
             cycleElementLapAnchor = 0;
+            elementsDefineFinalized = false;
 
             // Reset UI fields safely
             const studyName = document.getElementById('study-name');
@@ -3160,6 +3276,7 @@
             renderLinkedStudiesPanel();
             updateLinkStudiesButtonVisibility();
             updateCaptureContextChip();
+            updateFinalizeElementsUI();
         }
 
         // ==================== 13. INITIALIZATION (ENHANCED) ====================
@@ -3282,6 +3399,7 @@
                 closeCaptureOverflowMenu();
                 closeCaptureFinalizeOverflowMenu();
                 updateFinalizeSection();
+                updateFinalizeElementsUI();
                 if (captureOpenStudyDetailsOnShow) {
                     captureOpenStudyDetailsOnShow = false;
                     openStudyDetailsPanel();
@@ -3331,6 +3449,7 @@
             const lapAmberClasses = ['bg-amber-500', 'hover:bg-amber-400', 'text-zinc-950'];
 
             if (mode === 'elements') {
+                elementsDefineFinalized = false;
                 if (elBtn) { elBtn.classList.add('bg-amber-500', 'text-zinc-950'); elBtn.classList.remove('bg-emerald-700', 'text-white'); }
                 if (cyBtn) { cyBtn.classList.add('bg-emerald-700', 'text-white'); cyBtn.classList.remove('bg-amber-500', 'text-zinc-950'); }
                 if (lapBtn) {
@@ -3341,7 +3460,7 @@
                 }
                 if (lapText) lapText.textContent = 'ELEMENT LAP';
                 if (instr) {
-                    instr.innerHTML = `<strong>Define Elements:</strong> Time each task element once. Use ELEMENT LAP to split. Add observations via the clock icon for avg + std dev.`;
+                    instr.innerHTML = `<strong>Define Elements:</strong> Time each task element once. Use <strong>ELEMENT LAP</strong> to split, or <strong>FINALIZE ELEMENTS</strong> on the last task to record it and pause without losing time.`;
                     instr.className = `mb-4 px-4 py-3 rounded-2xl text-sm border bg-zinc-900 border-zinc-700 text-zinc-300`;
                 }
             } else {
@@ -3373,6 +3492,7 @@
             updateCopyTemplateButtonVisibility();
             updateLinkStudiesButtonVisibility();
             updateCyclesComboTip();
+            updateFinalizeElementsUI();
         }
 
         // ---------- Entry points ----------
@@ -4897,6 +5017,7 @@
             calculateTAKT();
             updateOEEPerformanceCard();
             updateStats();
+            updateFinalizeElementsUI();
         }
 
         // ---------- Exports ----------

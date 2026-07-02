@@ -507,7 +507,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.4.9</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.5.0</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
@@ -739,6 +739,14 @@
                 <button id="cycle-reset-btn" onclick="cycleReset()" class="bg-zinc-700 hover:bg-zinc-600 text-white font-semibold py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 text-lg border border-zinc-600 min-h-[52px]" title="Reset main timer to zero without deleting saved cycles or observations" aria-label="Cycle Reset — clear main timer">
                     <i class="fa-solid fa-redo" aria-hidden="true"></i> <span>Cycle Reset</span>
                 </button>
+                <button type="button" id="finalize-elements-btn" onclick="finalizeElementsTiming()" class="hidden sm:col-span-2 w-full bg-violet-600 hover:bg-violet-500 active:bg-violet-400 text-white font-bold text-lg py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px] border border-violet-400/40" title="Record the last element and finish defining elements" aria-label="Finalize Elements — record last element and pause">
+                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>FINALIZE ELEMENTS</span>
+                </button>
+            </div>
+
+            <div id="elements-complete-banner" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-violet-700/50 bg-violet-950/40 text-violet-100" role="status">
+                <i class="fa-solid fa-circle-check text-violet-400 mr-2" aria-hidden="true"></i>
+                <span id="elements-complete-banner-text"></span>
             </div>
 
             <button type="button" id="capture-context-chip" onclick="openStudyDetailsPanel()" class="w-full flex items-center gap-2 mb-3 px-4 py-3 bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 rounded-2xl text-left min-h-[44px] transition-colors" aria-label="Open study details" title="Edit area, station, job name, and other study metadata">
