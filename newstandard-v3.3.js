@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.4.5 - Core Logic (external file)
-//  v3.4.5 – Composite WACT rollup from linked sub-processes
+//  NewStandard v3.4.6 - Core Logic (external file)
+//  v3.4.6 – Import study element names as process blocks
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.5';
+        const APP_VERSION = '3.4.6';
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
         const NS_LOGO_SRC = 'assets/ns-logo.png';
@@ -490,6 +490,14 @@
                     openBtn.textContent = 'Open';
                     openBtn.onclick = () => openLinkedStudy(child.id);
                     actions.appendChild(openBtn);
+                    if (canEdit && workflowMode === 'elements') {
+                        const importBtn = document.createElement('button');
+                        importBtn.className = 'px-3 py-2 bg-violet-900/60 hover:bg-violet-700 text-violet-200 rounded-2xl text-xs min-h-[44px] whitespace-nowrap';
+                        importBtn.textContent = 'Import names';
+                        importBtn.title = 'Append element names as a process block (observations are not copied)';
+                        importBtn.onclick = () => importStudyAsProcessBlock(child.id, ref.processLabel);
+                        actions.appendChild(importBtn);
+                    }
                     if (canEdit) {
                         const rm = document.createElement('button');
                         rm.className = 'px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px]';
@@ -1419,7 +1427,8 @@
 
                 const tr = document.createElement('tr');
                 const isNextElementLap = isCycleMode && index === cycleElementLapIndex && cycleElementLapIndex < laps.length;
-                tr.className = `hover:bg-zinc-800/60${isNonRegular ? ' bg-amber-950/20' : ''}${isNextElementLap ? ' bg-amber-500/10 ring-1 ring-inset ring-amber-500/40' : ''}`;
+                const isProcessBlockEl = isProcessBlockElementName(lap.name);
+                tr.className = `hover:bg-zinc-800/60${isNonRegular ? ' bg-amber-950/20' : ''}${isProcessBlockEl ? ' border-l-2 border-l-violet-600/60' : ''}${isNextElementLap ? ' bg-amber-500/10 ring-1 ring-inset ring-amber-500/40' : ''}`;
 
                 const canEditName = !readOnly;
                 const deleteButton = (readOnly || isCycleMode) ? '' :
@@ -4001,7 +4010,56 @@
             saveToStorage();
         }
 
-        // ---------- Copy template ----------
+        // ---------- Copy / import template ----------
+        function getProcessBlockPrefix(processLabel) {
+            const label = (processLabel || '').trim();
+            return label ? `[${label}] ` : '';
+        }
+
+        function isProcessBlockElementName(name) {
+            return /^\[[^\]]+\]\s/.test(name || '');
+        }
+
+        function buildTemplateLapsFromSource(source, processLabel = null) {
+            if (!source?.laps?.length) return [];
+            const prefix = processLabel ? getProcessBlockPrefix(processLabel) : '';
+            return source.laps.map((lap, i) => {
+                let baseName = lap.name || `Element ${i + 1}`;
+                if (prefix) baseName = baseName.replace(/^\[[^\]]+\]\s*/, '');
+                return normalizeLapFields({
+                    number: i + 1,
+                    name: prefix ? prefix + baseName : baseName,
+                    split: 0,
+                    observations: [],
+                    workType: lap.workType || 'regular',
+                    keyPoints: lap.keyPoints || '',
+                    reasonsWhy: lap.reasonsWhy || '',
+                    vaCategory: lap.vaCategory || 'value-added'
+                });
+            });
+        }
+
+        function renumberLaps() {
+            laps = laps.map((lap, i) => ({ ...lap, number: i + 1 }));
+        }
+
+        function resetTimerAfterTemplateReplace() {
+            cycleTimes = [];
+            elapsedTime = 0;
+            isRunning = false;
+            if (timerInterval) clearInterval(timerInterval);
+
+            const t = document.getElementById('timer-display');
+            const tot = document.getElementById('total-time');
+            if (t) t.textContent = '00:00.00';
+            if (tot) tot.textContent = '00:00.00';
+
+            const spBtn = document.getElementById('start-pause-btn');
+            const spText = document.getElementById('start-pause-text');
+            if (spBtn) { spBtn.classList.remove('bg-red-600'); spBtn.classList.add('bg-emerald-600'); }
+            if (spText) spText.textContent = 'START';
+        }
+
         function openCopyTemplateModal() {
             if (isReadOnlyMode() || workflowMode !== 'elements') return;
             const modal = document.getElementById('copy-template-modal');
@@ -4023,15 +4081,29 @@
             } else {
                 candidates.slice(0, 12).forEach(study => {
                     const div = document.createElement('div');
-                    div.className = 'bg-zinc-950 border border-zinc-700 hover:border-amber-500 rounded-2xl px-4 py-3 cursor-pointer flex justify-between items-center';
+                    div.className = 'bg-zinc-950 border border-zinc-700 rounded-2xl px-4 py-3 flex justify-between items-center gap-3';
                     div.innerHTML = `
-                        <div>
+                        <div class="min-w-0 flex-1">
                             <div class="font-semibold">${study.studyName}</div>
                             <div class="text-xs text-zinc-400">${study.area} • ${study.laps.length} elements • ${study.date || ''}</div>
                         </div>
-                        <div class="text-amber-400"><i class="fa-solid fa-arrow-right"></i></div>
+                        <div class="flex flex-col gap-1.5 shrink-0">
+                            <button type="button" class="template-replace-btn px-3 py-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded-xl text-xs font-semibold min-h-[44px]">Replace</button>
+                            <button type="button" class="template-block-btn px-3 py-2 bg-violet-900 hover:bg-violet-800 text-violet-100 rounded-xl text-xs font-semibold min-h-[44px]">Add block</button>
+                        </div>
                     `;
-                    div.onclick = () => { copyElementsFromStudy(study.id); closeCopyTemplateModal(); };
+                    div.querySelector('.template-replace-btn').onclick = (e) => {
+                        e.stopPropagation();
+                        copyElementsFromStudy(study.id);
+                        closeCopyTemplateModal();
+                    };
+                    div.querySelector('.template-block-btn').onclick = (e) => {
+                        e.stopPropagation();
+                        const label = prompt('Process block label:', study.studyName || 'Process');
+                        if (label === null) return;
+                        importStudyAsProcessBlock(study.id, label.trim() || study.studyName);
+                        closeCopyTemplateModal();
+                    };
                     list.appendChild(div);
                 });
             }
@@ -4050,34 +4122,32 @@
 
             if (!confirm(`Replace current elements with ${source.laps.length} names from "${source.studyName}"?\n(Times & observations will NOT be copied.)`)) return;
 
-            laps = source.laps.map((lap, i) => normalizeLapFields({
-                number: i + 1,
-                name: lap.name || `Element ${i + 1}`,
-                split: 0,
-                observations: [],
-                workType: lap.workType || 'regular',
-                keyPoints: lap.keyPoints || '',
-                reasonsWhy: lap.reasonsWhy || '',
-                vaCategory: lap.vaCategory || 'value-added'
-            }));
-            cycleTimes = [];
-            elapsedTime = 0;
-            isRunning = false;
-            if (timerInterval) clearInterval(timerInterval);
-
-            const t = document.getElementById('timer-display');
-            const tot = document.getElementById('total-time');
-            if (t) t.textContent = '00:00.00';
-            if (tot) tot.textContent = '00:00.00';
-
-            const spBtn = document.getElementById('start-pause-btn');
-            const spText = document.getElementById('start-pause-text');
-            if (spBtn) { spBtn.classList.remove('bg-red-600'); spBtn.classList.add('bg-emerald-600'); }
-            if (spText) spText.textContent = 'START';
-
+            laps = buildTemplateLapsFromSource(source);
+            resetTimerAfterTemplateReplace();
             setWorkflowMode('elements');
             renderLaps();
             saveToStorage();
+        }
+
+        function importStudyAsProcessBlock(studyId, processLabel) {
+            if (isReadOnlyMode() || workflowMode !== 'elements') return;
+            const source = studies.find(s => s.id === studyId);
+            if (!source || !source.laps || source.laps.length === 0) return;
+
+            const label = (processLabel || source.studyName || 'Process').trim();
+            const prefix = getProcessBlockPrefix(label);
+            const dupCount = laps.filter(l => (l.name || '').startsWith(prefix)).length;
+            if (dupCount > 0 && !confirm(`Process block "${label}" may already be imported (${dupCount} matching elements).\nImport again anyway?`)) return;
+
+            if (!confirm(`Add ${source.laps.length} element names from "${source.studyName}" as process block "${label}"?\n(Append only — observations and times will NOT be copied.)`)) return;
+
+            const blockLaps = buildTemplateLapsFromSource(source, label);
+            laps = [...laps, ...blockLaps];
+            renumberLaps();
+            setWorkflowMode('elements');
+            renderLaps();
+            saveToStorage();
+            refreshTAKT();
         }
 
         // ---------- Load / Save study ----------
