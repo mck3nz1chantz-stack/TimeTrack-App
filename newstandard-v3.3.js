@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.4.2 - Core Logic (external file)
-//  v3.4.2 – Multi-area Line Balance & Reporting
+//  NewStandard v3.4.3 - Core Logic (external file)
+//  v3.4.3 – Documentation & version label alignment
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.2';
+        const APP_VERSION = '3.4.3';
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
         const NS_LOGO_SRC = 'assets/ns-logo.png';

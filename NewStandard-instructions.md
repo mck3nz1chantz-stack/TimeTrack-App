@@ -1,5 +1,5 @@
 # NewStandard – Project Instructions & Consistency Guardrails
-Version: July 2026 (v3.4) – Post Rebrand
+Version: July 2026 (v3.4.3) – Post Rebrand
 
 ---
 
@@ -16,7 +16,7 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v3.4.2** |
+| **Current version** | **v3.4.3** |
 | **Primary files** | `NewStandardv3.3.html` (UI shell, styles, modals) + `newstandard-v3.3.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
@@ -84,6 +84,7 @@ This role sits **between the user and Grok Build**. It:
 - **Density mode**, client-side study search/filter, element template copy
 - **PWA support** for home-screen install — offline indicator, install banner (iOS + Chrome), strengthened service worker caching app shell + studies snapshot, iOS standalone meta tags (v3.4.1)
 - **Multi-area Line Balance & Reporting** (v3.4.2) — ADMIN modal supports up to 4 area checkboxes with side-by-side comparison table, combined WACT chart (shared scale), and multi-area CSV export; single-area behavior unchanged
+- **Documentation & version alignment** (v3.4.3) — unified version labels across README, redirects, SW cache constants, and project docs
 
 ### In Progress (v3.2 — first vertical slices landed)
 - **Work Team Leader (WTL)** role between TMO and ADMIN
@@ -329,4 +330,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v3.4.2 (multi-area Line Balance & Reporting; hierarchical studies direction documented); documented Automated Deployment Workflow in `NewStandard-refinement-deployment-project.md`*
+*Last updated: July 2026 — NewStandard v3.4.3 (documentation & version label alignment); prior v3.4.2 shipped multi-area Line Balance & Reporting*
