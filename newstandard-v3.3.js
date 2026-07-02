@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.8 - Core Logic (external file)
-//  v3.6.8 – Mobile header overflow, capture menu consolidation, element doc scroll
+//  NewStandard v3.6.9 - Core Logic (external file)
+//  v3.6.9 – Element # link centers documentation section in elemental modal
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.8';
+        const APP_VERSION = '3.6.9';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -5663,9 +5663,20 @@
 
         function scrollToElementDocumentationInModal() {
             const section = document.getElementById('element-documentation-section');
+            const modalPanel = document.querySelector('#elemental-modal > div');
             if (!section || section.classList.contains('hidden')) return;
             toggleModalStdWorkSection(true);
-            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const centerSection = () => {
+                if (modalPanel) {
+                    const panelRect = modalPanel.getBoundingClientRect();
+                    const sectionRect = section.getBoundingClientRect();
+                    const delta = sectionRect.top - panelRect.top - (panelRect.height / 2) + (sectionRect.height / 2);
+                    modalPanel.scrollBy({ top: delta, behavior: 'smooth' });
+                } else {
+                    section.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+                }
+            };
+            requestAnimationFrame(() => requestAnimationFrame(centerSection));
         }
 
         function renderModalGoalFields() {
