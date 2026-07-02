@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.3 - Core Logic (external file)
-//  v3.6.3 – Guided tour view-aware highlighting + core flow walkthrough
+//  NewStandard v3.6.4 - Core Logic (external file)
+//  v3.6.4 – Guided tour step-5 fix (demo seed) + nav hardening
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.3';
+        const APP_VERSION = '3.6.4';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -42,6 +42,7 @@
         let guidedTourActive = false;
         let guidedTourDemoCapture = false;
         let guidedTourPreparing = false;
+        let guidedTourNavGeneration = 0;
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -716,49 +717,51 @@
         function seedGuidedTourDemoState(stepId) {
             if (!guidedTourActive || !guidedTourDemoCapture) return;
 
-            const needsElements = ['elements', 'lap-finalize', 'cycles', 'record-cycle', 'save'];
-            const needsFinalized = ['cycles', 'record-cycle', 'save'];
-            const needsCycles = ['save'];
+            try {
+                const needsElements = ['elements', 'lap-finalize', 'cycles', 'record-cycle', 'save'];
+                const needsFinalized = ['cycles', 'record-cycle', 'save'];
+                const needsCycles = ['save'];
 
-            if (needsElements.includes(stepId) && laps.length === 0) {
-                laps.push({
-                    number: 1,
-                    name: 'Example: Pick parts',
-                    split: 15000,
-                    observations: [14500, 15500],
-                    workType: 'regular',
-                    vaCategory: 'value-added',
-                    ...getDefaultLapStdWorkFields()
-                });
-                laps.push({
-                    number: 2,
-                    name: 'Example: Assemble unit',
-                    split: 22000,
-                    observations: [],
-                    workType: 'regular',
-                    vaCategory: 'value-added',
-                    ...getDefaultLapStdWorkFields()
-                });
+                if (needsElements.includes(stepId) && laps.length === 0) {
+                    laps.push({
+                        number: 1,
+                        name: 'Example: Pick parts',
+                        split: 15000,
+                        observations: [14500, 15500],
+                        workType: 'regular',
+                        ...defaultLapStdWorkFields()
+                    });
+                    laps.push({
+                        number: 2,
+                        name: 'Example: Assemble unit',
+                        split: 22000,
+                        observations: [],
+                        workType: 'regular',
+                        ...defaultLapStdWorkFields()
+                    });
+                }
+
+                if (needsCycles.includes(stepId) && cycleTimes.length === 0) {
+                    cycleTimes.push(48500);
+                }
+
+                if (['cycles', 'record-cycle', 'save'].includes(stepId)) {
+                    setWorkflowMode('cycles');
+                } else {
+                    setWorkflowMode('elements');
+                }
+
+                elementsDefineFinalized = needsFinalized.includes(stepId);
+
+                renderLaps();
+                renderCycleObservations();
+                updateStats();
+                updateFinalizeSection();
+                updateFinalizeElementsUI();
+                updateCyclesComboTip();
+            } catch (err) {
+                console.error('Guided tour demo seed failed:', err);
             }
-
-            if (needsCycles.includes(stepId) && cycleTimes.length === 0) {
-                cycleTimes.push(48500);
-            }
-
-            if (['cycles', 'record-cycle', 'save'].includes(stepId)) {
-                setWorkflowMode('cycles');
-            } else {
-                setWorkflowMode('elements');
-            }
-
-            elementsDefineFinalized = needsFinalized.includes(stepId);
-
-            renderLaps();
-            renderCycleObservations();
-            updateStats();
-            updateFinalizeSection();
-            updateFinalizeElementsUI();
-            updateCyclesComboTip();
         }
 
         function prepareGuidedTourForStep(step) {
@@ -819,6 +822,14 @@
             }
         }
 
+        function isGuidedTourTargetInViewport(el, margin = 24) {
+            const rect = el.getBoundingClientRect();
+            return rect.top >= margin
+                && rect.left >= margin
+                && rect.bottom <= window.innerHeight - margin
+                && rect.right <= window.innerWidth - margin;
+        }
+
         function positionGuidedTourStep(step) {
             const card = document.getElementById('guided-tour-card');
             const spotlight = document.getElementById('guided-tour-spotlight');
@@ -828,7 +839,7 @@
             const viewOk = isGuidedTourViewMatch(step);
             let targetEl = !step.center && viewOk ? resolveGuidedTourTarget(step) : null;
 
-            if (targetEl) {
+            if (targetEl && !isGuidedTourTargetInViewport(targetEl)) {
                 try {
                     targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
                 } catch (_) {
@@ -916,8 +927,14 @@
                     `<span class="guided-tour-dot${i === guidedTourIndex ? ' active' : ''}"></span>`
                 ).join('');
             }
-            if (prevBtn) prevBtn.classList.toggle('hidden', guidedTourIndex === 0);
-            if (nextBtn) nextBtn.textContent = guidedTourIndex === steps.length - 1 ? 'Done' : 'Next';
+            if (prevBtn) {
+                prevBtn.classList.toggle('hidden', guidedTourIndex === 0);
+                prevBtn.disabled = guidedTourPreparing;
+            }
+            if (nextBtn) {
+                nextBtn.textContent = guidedTourIndex === steps.length - 1 ? 'Done' : 'Next';
+                nextBtn.disabled = guidedTourPreparing;
+            }
 
             overlay.classList.add('active');
             document.body.style.overflow = 'hidden';
@@ -935,11 +952,24 @@
                 return;
             }
             const step = steps[guidedTourIndex];
-            if (skipPrepare || guidedTourPreparing) {
+            const navGen = ++guidedTourNavGeneration;
+
+            const finishPaint = () => {
+                if (!guidedTourActive || navGen !== guidedTourNavGeneration) return;
                 paintGuidedTourStep();
+            };
+
+            if (skipPrepare) {
+                finishPaint();
                 return;
             }
-            prepareGuidedTourForStep(step).then(() => paintGuidedTourStep());
+
+            prepareGuidedTourForStep(step)
+                .then(finishPaint)
+                .catch((err) => {
+                    console.error('Guided tour prepare failed:', err);
+                    finishPaint();
+                });
         }
 
         function refreshGuidedTourIfActive() {
@@ -1020,6 +1050,46 @@
             if (isGuidedTourCompleted() || guidedTourActive) return;
             setTimeout(() => startGuidedTour(true), 700);
         }
+
+        /** Console self-test: await selfTestGuidedTourSteps() after login */
+        async function selfTestGuidedTourSteps() {
+            if (!currentUser || !['TMO', 'ADMIN'].includes(currentUser.role)) {
+                console.warn('selfTestGuidedTourSteps: log in as TMO or Admin first');
+                return false;
+            }
+            const steps = getGuidedTourSteps();
+            const saved = {
+                index: guidedTourIndex,
+                active: guidedTourActive,
+                demo: guidedTourDemoCapture
+            };
+            const results = [];
+            guidedTourActive = true;
+            for (let i = 0; i < steps.length; i++) {
+                guidedTourIndex = i;
+                try {
+                    await prepareGuidedTourForStep(steps[i]);
+                    const target = resolveGuidedTourTarget(steps[i]);
+                    results.push({
+                        step: i + 1,
+                        id: steps[i].id,
+                        ok: true,
+                        view: getCurrentView(),
+                        hasTarget: !!target || !!steps[i].center
+                    });
+                } catch (err) {
+                    results.push({ step: i + 1, id: steps[i].id, ok: false, error: String(err) });
+                }
+            }
+            guidedTourIndex = saved.index;
+            guidedTourActive = saved.active;
+            guidedTourDemoCapture = saved.demo;
+            const allOk = results.every(r => r.ok);
+            console.table(results);
+            console.log(allOk ? 'Guided tour self-test PASSED' : 'Guided tour self-test FAILED');
+            return allOk;
+        }
+        window.selfTestGuidedTourSteps = selfTestGuidedTourSteps;
 
         function loadFromStorage() {
             loadCompanyBranding();
@@ -4026,8 +4096,12 @@
             initPwaSupport();
             if (!window.__guidedTourResizeBound) {
                 window.__guidedTourResizeBound = true;
-                window.addEventListener('resize', () => refreshGuidedTourIfActive());
-                window.addEventListener('scroll', () => refreshGuidedTourIfActive(), true);
+                let tourResizeTimer = null;
+                window.addEventListener('resize', () => {
+                    if (!guidedTourActive) return;
+                    clearTimeout(tourResizeTimer);
+                    tourResizeTimer = setTimeout(() => refreshGuidedTourIfActive(), 120);
+                });
             }
         }
 
