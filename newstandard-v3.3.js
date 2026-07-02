@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.4.6 - Core Logic (external file)
-//  v3.4.6 – Import study element names as process blocks
+//  NewStandard v3.4.7 - Core Logic (external file)
+//  v3.4.7 – Composite per-process sections in Standardization Document
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.6';
+        const APP_VERSION = '3.4.7';
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
         const NS_LOGO_SRC = 'assets/ns-logo.png';
@@ -4630,6 +4630,8 @@
                 cycleTimes: [...cycleTimes],
                 periodicWorkItems: JSON.parse(JSON.stringify(periodicWorkItems)),
                 workInstructions: JSON.parse(JSON.stringify(workInstructions)),
+                childStudyRefs: normalizeChildStudyRefs(captureChildStudyRefs),
+                studyType: captureChildStudyRefs.length > 0 ? 'composite' : 'atomic',
                 metrics: (() => {
                     const vaBreakdown = computeStudyVaBreakdown(elementsWithStandards, allowance);
                     return {
@@ -4643,7 +4645,7 @@
             };
         }
 
-        function studyHasDocumentData(study) {
+        function studyHasLocalDocumentData(study) {
             if (!study) return false;
             if (study.workflowMode === 'cycles') {
                 const hasCycles = (study.cycleTimes?.length || 0) > 0;
@@ -4651,6 +4653,18 @@
                 return hasCycles || hasElementObs;
             }
             return (study.laps?.length || 0) > 0;
+        }
+
+        function studyHasDocumentData(study) {
+            if (!study) return false;
+            if (getStudyType(study) === 'composite' && (study.childStudyRefs || []).length > 0) {
+                const hasChildren = normalizeChildStudyRefs(study.childStudyRefs).some(ref => {
+                    const child = resolveChildStudy(ref.studyId);
+                    return child && studyHasLocalDocumentData(child);
+                });
+                return studyHasLocalDocumentData(study) || hasChildren;
+            }
+            return studyHasLocalDocumentData(study);
         }
 
         function buildStdDocElementsTable(study, allowance) {
@@ -4783,9 +4797,226 @@
             return rows.join('');
         }
 
+        function buildStdDocWorkInstructionsBlock(instructions, title = 'Work Instructions') {
+            if (!instructions?.length) return '';
+            const steps = instructions.map((instr, idx) => {
+                const body = sanitizeStdDocRichHtml(instr.html || '');
+                const img = instr.imageBase64
+                    ? `<img src="${instr.imageBase64}" alt="Step ${idx + 1}" class="std-doc-wi-img">`
+                    : '';
+                return `<div class="std-doc-wi-step">
+                    <span class="std-doc-wi-num">${idx + 1}</span>
+                    <div class="std-doc-wi-body">${body || '<em>No text for this step.</em>'}${img}</div>
+                </div>`;
+            }).join('');
+            return `<div class="std-doc-section-title">${title}</div>${steps}`;
+        }
+
+        function buildStdDocTimingSection(study, allowance, sectionTitle, totalLabel) {
+            if (!study) return '';
+
+            if (study.workflowMode === 'cycles' && study.cycleTimes?.length) {
+                const avg = study.cycleTimes.reduce((a, b) => a + b, 0) / study.cycleTimes.length;
+                const min = Math.min(...study.cycleTimes);
+                const max = Math.max(...study.cycleTimes);
+                const stdCycle = getStandardTime(Math.round(avg), allowance);
+                const rows = study.cycleTimes.map((t, i) =>
+                    `<tr>
+                        <td class="std-doc-num">${i + 1}</td>
+                        <td>Cycle ${i + 1}</td>
+                        <td class="mono">${formatTime(t)}</td>
+                        <td class="mono">${formatTime(t)}</td>
+                        <td class="mono">${formatTime(t)}</td>
+                        <td class="mono">—</td>
+                        <td class="mono">—</td>
+                        <td class="mono">—</td>
+                        <td class="std-doc-remarks"></td>
+                    </tr>`
+                ).join('');
+                let html = `
+                    <div class="std-doc-section-title">${sectionTitle || 'Cycle Observations'}</div>
+                    <table class="std-doc-table std-doc-table-bordered">
+                        <thead><tr>
+                            <th>#</th><th>Cycle</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th>Remarks</th>
+                        </tr></thead>
+                        <tbody>${rows}
+                            <tr class="std-doc-total">
+                                <td colspan="2">${totalLabel || `Standard Cycle (Avg + ${allowance}% allowance)`}</td>
+                                <td class="mono">${formatTime(min)}</td>
+                                <td class="mono">${formatTime(Math.round(avg))}</td>
+                                <td class="mono">${formatTime(max)}</td>
+                                <td class="mono">—</td>
+                                <td class="mono std-doc-std">${formatTime(stdCycle)}</td>
+                                <td class="mono">${study.cycleTimes.length > 1 ? formatFluctPctDisplay(min, max, Math.round(avg)) : '—'}</td>
+                                <td>WACT</td>
+                            </tr>
+                        </tbody>
+                    </table>`;
+                const elementDetail = buildStdDocElementsTable(study, allowance);
+                if (elementDetail) html += elementDetail;
+                return html;
+            }
+
+            if (!study.laps?.length) return '';
+
+            const regularLaps = study.laps.filter(isRegularElement);
+            let totalStdMs = 0;
+            const rows = regularLaps.map((lap) => {
+                const st = getLapStats(lap, allowance);
+                if (st.standardTime) totalStdMs += st.standardTime;
+                return buildStdDocElementRow(lap, lap.number || 1, allowance, true);
+            }).join('');
+
+            return `
+                <div class="std-doc-section-title">${sectionTitle || 'Work Elements — Standard Times'}</div>
+                ${buildStdDocVaSummaryHtml(study, allowance)}
+                <p class="std-doc-note">Allowance: ${allowance}% &nbsp;·&nbsp; Standard Time = Avg × (1 + allowance%) &nbsp;·&nbsp; Periodic / change-over items listed separately below</p>
+                <table class="std-doc-table std-doc-table-bordered">
+                    <thead><tr>
+                        <th>#</th><th>Work Element</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th>VA</th><th>Remarks</th>
+                    </tr></thead>
+                    <tbody>${rows || `<tr><td colspan="10" style="color:#71717a;">No regular elements recorded.</td></tr>`}
+                        <tr class="std-doc-total">
+                            <td colspan="2">${totalLabel || 'Total Standard Time (WACT)'}</td>
+                            <td colspan="4"></td>
+                            <td class="mono std-doc-std">${totalStdMs > 0 ? formatTime(totalStdMs) : '—'}</td>
+                            <td colspan="3">sec/unit pace target</td>
+                        </tr>
+                    </tbody>
+                </table>`;
+        }
+
+        function buildStdDocCompositeRollupTable(study, allowance) {
+            const localMs = getStudyLocalWACT(study);
+            const refs = normalizeChildStudyRefs(study.childStudyRefs || []);
+            const rows = [];
+
+            rows.push(`<tr>
+                <td>Local station work</td>
+                <td>—</td>
+                <td class="mono">${(study.laps || []).filter(isRegularElement).length}</td>
+                <td class="mono std-doc-std">${localMs > 0 ? formatTime(localMs) : '—'}</td>
+            </tr>`);
+
+            refs.forEach((ref, idx) => {
+                const child = resolveChildStudy(ref.studyId);
+                const label = escapeStdDocHtml(ref.processLabel || `Process ${idx + 1}`);
+                if (!child) {
+                    rows.push(`<tr class="std-doc-process-missing-row">
+                        <td>${label}</td>
+                        <td><span class="std-doc-process-missing">Missing study #${ref.studyId}</span></td>
+                        <td class="mono">—</td>
+                        <td class="mono">—</td>
+                    </tr>`);
+                    return;
+                }
+                const childWact = getStudyWACT(child);
+                const elCount = child.workflowMode === 'cycles'
+                    ? (child.cycleTimes?.length || 0)
+                    : (child.laps || []).filter(isRegularElement).length;
+                rows.push(`<tr>
+                    <td>${label}</td>
+                    <td>${escapeStdDocHtml(child.studyName || 'Untitled')}${child.station ? ' · ' + escapeStdDocHtml(child.station) : ''}</td>
+                    <td class="mono">${elCount || '—'}</td>
+                    <td class="mono std-doc-std">${childWact > 0 ? formatTime(childWact) : '—'}</td>
+                </tr>`);
+            });
+
+            const totalMs = getStudyWACT(study);
+            return `
+                <div class="std-doc-section-title">Composite Study — WACT Rollup</div>
+                <p class="std-doc-note">Rollup sums local station elements plus linked sub-process studies. Child observations remain in their source studies.</p>
+                <table class="std-doc-table std-doc-table-bordered std-doc-rollup-table">
+                    <thead><tr>
+                        <th>Process</th><th>Source Study</th><th>Elements / Cycles</th><th>WACT</th>
+                    </tr></thead>
+                    <tbody>${rows.join('')}
+                        <tr class="std-doc-total">
+                            <td colspan="3">Total WACT (rollup)</td>
+                            <td class="mono std-doc-std">${totalMs > 0 ? formatTime(totalMs) : '—'}</td>
+                        </tr>
+                    </tbody>
+                </table>`;
+        }
+
+        function buildStdDocChildProcessSection(ref, processNum, allowance) {
+            const label = escapeStdDocHtml(ref.processLabel || `Process ${processNum}`);
+            const child = resolveChildStudy(ref.studyId);
+
+            if (!child) {
+                return `<div class="std-doc-process-block std-doc-process-missing-block">
+                    <div class="std-doc-process-title">Sub-Process ${processNum}: ${label}</div>
+                    <p class="std-doc-note">Linked study #${ref.studyId} is missing. Remove or re-link this reference in the parent study.</p>
+                </div>`;
+            }
+
+            const childAllowance = child.allowancePct || allowance;
+            const childStation = child.station?.trim() || '—';
+            const childWact = getStudyWACT(child);
+            const status = escapeStdDocHtml((child.status || 'draft').toUpperCase());
+
+            let body = '';
+            const timing = buildStdDocTimingSection(
+                child,
+                childAllowance,
+                'Work Elements — Standard Times',
+                'Sub-Process WACT'
+            );
+            if (timing) body += timing;
+
+            const periodicRows = buildStdDocPeriodicRows(child, childAllowance);
+            if (periodicRows) {
+                body += `
+                    <div class="std-doc-subsection-title">Periodic Work &amp; Change-overs</div>
+                    <table class="std-doc-table std-doc-table-bordered std-doc-periodic-table">
+                        <thead><tr>
+                            <th>#</th><th>Process / Task</th><th>Type</th><th>Low</th><th>Avg</th><th>High</th><th>Interval</th><th>Cap. Impact</th><th>Remarks</th>
+                        </tr></thead>
+                        <tbody>${periodicRows}</tbody>
+                    </table>`;
+            }
+
+            body += buildStdDocWorkInstructionsBlock(child.workInstructions, 'Work Instructions (source study)');
+
+            if (!body) {
+                body = '<p class="std-doc-note">No timing data recorded in the linked source study.</p>';
+            }
+
+            return `<div class="std-doc-process-block">
+                <div class="std-doc-process-title">Sub-Process ${processNum}: ${label}</div>
+                <div class="std-doc-process-meta">
+                    Source: <strong>${escapeStdDocHtml(child.studyName || 'Untitled')}</strong>
+                    · ${escapeStdDocHtml(child.area || '—')} · Station ${escapeStdDocHtml(childStation)}
+                    · ${escapeStdDocHtml(child.date || '—')} · Status ${status}
+                    · WACT <span class="mono std-doc-std">${childWact > 0 ? formatTime(childWact) : '—'}</span>
+                </div>
+                ${body}
+            </div>`;
+        }
+
+        function buildStdDocCompositeBody(study, allowance) {
+            let html = buildStdDocCompositeRollupTable(study, allowance);
+
+            if (studyHasLocalDocumentData(study)) {
+                html += buildStdDocTimingSection(
+                    study,
+                    allowance,
+                    'Local Station Work — Standard Times',
+                    'Local Standard Time'
+                );
+            }
+
+            normalizeChildStudyRefs(study.childStudyRefs || []).forEach((ref, idx) => {
+                html += buildStdDocChildProcessSection(ref, idx + 1, allowance);
+            });
+
+            return html;
+        }
+
         function buildStandardizationDocumentHTML(study) {
             const allowance = study.allowancePct || 12;
             const station = study.station?.trim() || '—';
+            const isComposite = getStudyType(study) === 'composite' && (study.childStudyRefs || []).length > 0;
             const generatedAt = new Date().toLocaleString();
             const lastUpdated = study.lastModified
                 ? new Date(study.lastModified).toLocaleString()
@@ -4808,81 +5039,19 @@
             }
 
             let elementsSection = '';
-            let totalStdMs = 0;
-
-            if (study.workflowMode === 'cycles' && study.cycleTimes?.length) {
-                const avg = study.cycleTimes.reduce((a, b) => a + b, 0) / study.cycleTimes.length;
-                const min = Math.min(...study.cycleTimes);
-                const max = Math.max(...study.cycleTimes);
-                const stdCycle = getStandardTime(Math.round(avg), allowance);
-                totalStdMs = stdCycle;
-                const rows = study.cycleTimes.map((t, i) =>
-                    `<tr>
-                        <td class="std-doc-num">${i + 1}</td>
-                        <td>Cycle ${i + 1}</td>
-                        <td class="mono">${formatTime(t)}</td>
-                        <td class="mono">${formatTime(t)}</td>
-                        <td class="mono">${formatTime(t)}</td>
-                        <td class="mono">—</td>
-                        <td class="mono">—</td>
-                        <td class="mono">—</td>
-                        <td class="std-doc-remarks"></td>
-                    </tr>`
-                ).join('');
-                elementsSection = `
-                    <div class="std-doc-section-title">Cycle Observations</div>
-                    <table class="std-doc-table std-doc-table-bordered">
-                        <thead><tr>
-                            <th>#</th><th>Cycle</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th>Remarks</th>
-                        </tr></thead>
-                        <tbody>${rows}
-                            <tr class="std-doc-total">
-                                <td colspan="2">Standard Cycle (Avg + ${allowance}% allowance)</td>
-                                <td class="mono">${formatTime(min)}</td>
-                                <td class="mono">${formatTime(Math.round(avg))}</td>
-                                <td class="mono">${formatTime(max)}</td>
-                                <td class="mono">—</td>
-                                <td class="mono std-doc-std">${formatTime(stdCycle)}</td>
-                                <td class="mono">${study.cycleTimes.length > 1 ? formatFluctPctDisplay(min, max, Math.round(avg)) : '—'}</td>
-                                <td>WACT</td>
-                            </tr>
-                        </tbody>
-                    </table>`;
-                const elementDetail = buildStdDocElementsTable(study, allowance);
-                if (elementDetail) elementsSection += elementDetail;
-            } else if (study.laps?.length) {
-                const regularLaps = study.laps.filter(isRegularElement);
-                const rows = regularLaps.map((lap) => {
-                    const st = getLapStats(lap, allowance);
-                    if (st.standardTime) totalStdMs += st.standardTime;
-                    return buildStdDocElementRow(lap, lap.number || 1, allowance, true);
-                }).join('');
-                elementsSection = `
-                    <div class="std-doc-section-title">Work Elements — Standard Times</div>
-                    ${buildStdDocVaSummaryHtml(study, allowance)}
-                    <p class="std-doc-note">Allowance: ${allowance}% &nbsp;·&nbsp; Standard Time = Avg × (1 + allowance%) &nbsp;·&nbsp; Periodic / change-over items listed separately below</p>
-                    <table class="std-doc-table std-doc-table-bordered">
-                        <thead><tr>
-                            <th>#</th><th>Work Element</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th>VA</th><th>Remarks</th>
-                        </tr></thead>
-                        <tbody>${rows || `<tr><td colspan="10" style="color:#71717a;">No regular elements recorded.</td></tr>`}
-                            <tr class="std-doc-total">
-                                <td colspan="2">Total Standard Time (WACT)</td>
-                                <td colspan="4"></td>
-                                <td class="mono std-doc-std">${totalStdMs > 0 ? formatTime(totalStdMs) : '—'}</td>
-                                <td colspan="3">sec/unit pace target</td>
-                            </tr>
-                        </tbody>
-                    </table>`;
+            if (isComposite) {
+                elementsSection = buildStdDocCompositeBody(study, allowance);
             } else {
-                elementsSection = '<p class="std-doc-note">No timing data recorded.</p>';
+                elementsSection = buildStdDocTimingSection(study, allowance);
+                if (!elementsSection) elementsSection = '<p class="std-doc-note">No timing data recorded.</p>';
             }
 
             const periodicRows = buildStdDocPeriodicRows(study, allowance);
             let periodicSection = '';
             if (periodicRows) {
+                const periodicTitle = isComposite ? 'Local Station — Periodic Work &amp; Change-overs' : 'Periodic Work &amp; Change-overs';
                 periodicSection = `
-                    <div class="std-doc-section-title">Periodic Work &amp; Change-overs</div>
+                    <div class="std-doc-section-title">${periodicTitle}</div>
                     <p class="std-doc-note">Non-regular work timed separately — not included in WACT. Capacity impact shows amortized time per unit when interval is known.</p>
                     <table class="std-doc-table std-doc-table-bordered std-doc-periodic-table">
                         <thead><tr>
@@ -4892,21 +5061,8 @@
                     </table>`;
             }
 
-            let wiSection = '';
-            const instructions = study.workInstructions || [];
-            if (instructions.length) {
-                const steps = instructions.map((instr, idx) => {
-                    const body = sanitizeStdDocRichHtml(instr.html || '');
-                    const img = instr.imageBase64
-                        ? `<img src="${instr.imageBase64}" alt="Step ${idx + 1}" class="std-doc-wi-img">`
-                        : '';
-                    return `<div class="std-doc-wi-step">
-                        <span class="std-doc-wi-num">${idx + 1}</span>
-                        <div class="std-doc-wi-body">${body || '<em>No text for this step.</em>'}${img}</div>
-                    </div>`;
-                }).join('');
-                wiSection = `<div class="std-doc-section-title">Work Instructions</div>${steps}`;
-            }
+            const wiTitle = isComposite ? 'Local Station — Work Instructions' : 'Work Instructions';
+            const wiSection = buildStdDocWorkInstructionsBlock(study.workInstructions, wiTitle);
 
             const kpiFluct = study.workflowMode === 'cycles' ? cycleFluct : '—';
             const kpiFluctPct = study.workflowMode === 'cycles' ? cycleFluctPct : '—';
@@ -4919,7 +5075,7 @@
                     <div class="std-doc-doc-type">Standardization Document</div>
                 </header>
                 <h1 class="std-doc-sheet-title">Standard Work — Process Capacity &amp; Instruction Sheet</h1>
-                <h2 class="std-doc-title">${escapeStdDocHtml(study.studyName || 'Untitled Study')}</h2>
+                <h2 class="std-doc-title">${escapeStdDocHtml(study.studyName || 'Untitled Study')}${isComposite ? ` <span class="std-doc-composite-badge">Composite · ${(study.childStudyRefs || []).length} process${(study.childStudyRefs || []).length === 1 ? '' : 'es'}</span>` : ''}</h2>
 
                 <table class="std-doc-header-grid">
                     <tr>

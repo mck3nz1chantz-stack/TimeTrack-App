@@ -1,5 +1,5 @@
-/* NewStandard v3.4.6 — app-shell + offline data cache for GitHub Pages / home-screen install */
-const CACHE_NAME = 'newstandard-v3.4.6-cache';
+/* NewStandard v3.4.7 — app-shell + offline data cache for GitHub Pages / home-screen install */
+const CACHE_NAME = 'newstandard-v3.4.7-cache';
 const OFFLINE_DATA_PATH = './__offline-data__/snapshot.json';
 const SHELL_ASSETS = [
     './',
@@ -13,7 +13,7 @@ const SHELL_ASSETS = [
     './icons/icon-512.svg',
     './assets/ns-logo.png'
 ];
-const CDN_CACHE = 'newstandard-v3.4.6-cdn-cache';
+const CDN_CACHE = 'newstandard-v3.4.7-cdn-cache';
 const CDN_HOSTS = new Set([
     'cdn.tailwindcss.com',
     'cdnjs.cloudflare.com',
