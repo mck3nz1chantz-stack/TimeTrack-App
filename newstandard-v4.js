@@ -1857,23 +1857,28 @@
             if (window.innerWidth >= 640) return;
             const menu = document.getElementById('header-secondary');
             if (!menu) return;
-            const opening = !menu.classList.contains('header-mobile-open');
-            closeHeaderOverflowMenu();
-            if (opening) {
-                menu.classList.add('header-mobile-open', 'flex');
-                menu.classList.remove('hidden');
+            const toggle = document.getElementById('header-overflow-toggle');
+            if (menu.classList.contains('header-mobile-open')) {
+                closeHeaderOverflowMenu();
+                return;
             }
+            menu.classList.add('header-mobile-open', 'flex');
+            menu.classList.remove('hidden');
+            if (toggle) toggle.setAttribute('aria-expanded', 'true');
         }
 
         function closeHeaderOverflowMenu() {
             const menu = document.getElementById('header-secondary');
+            const toggle = document.getElementById('header-overflow-toggle');
             if (!menu) return;
             if (window.innerWidth >= 640) {
                 menu.classList.remove('header-mobile-open');
+                if (toggle) toggle.setAttribute('aria-expanded', 'false');
                 return;
             }
             menu.classList.remove('header-mobile-open', 'flex');
             menu.classList.add('hidden');
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
         }
 
         function syncHeaderOverflowToggle() {
@@ -1884,12 +1889,40 @@
             btn.classList.toggle('flex', show);
         }
 
+        function bindHeaderMobileMenuClose() {
+            HEADER_MOBILE_MENU_IDS.forEach((id) => {
+                const btn = document.getElementById(id);
+                if (!btn || btn.dataset.mobileMenuCloseBound) return;
+                btn.dataset.mobileMenuCloseBound = '1';
+                btn.addEventListener('click', () => {
+                    if (window.innerWidth < 640) closeHeaderOverflowMenu();
+                });
+            });
+            const densityBtn = document.getElementById('density-btn');
+            if (densityBtn && !densityBtn.dataset.mobileMenuCloseBound) {
+                densityBtn.dataset.mobileMenuCloseBound = '1';
+                densityBtn.addEventListener('click', () => {
+                    if (window.innerWidth < 640) closeHeaderOverflowMenu();
+                });
+            }
+        }
+
         function bindHeaderOverflowMenu() {
             if (document.body.dataset.overflowBound) return;
             document.body.dataset.overflowBound = '1';
+            bindHeaderMobileMenuClose();
+            const toggle = document.getElementById('header-overflow-toggle');
+            if (toggle && !toggle.dataset.overflowToggleBound) {
+                toggle.dataset.overflowToggleBound = '1';
+                toggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleHeaderOverflowMenu();
+                });
+            }
             document.addEventListener('click', (e) => {
                 const wrap = document.getElementById('header-overflow-wrap');
                 if (!wrap || window.innerWidth >= 640) return;
+                if (e.target.closest('#header-overflow-toggle')) return;
                 if (!wrap.contains(e.target)) closeHeaderOverflowMenu();
             });
             window.addEventListener('resize', () => {

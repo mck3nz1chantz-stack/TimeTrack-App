@@ -123,8 +123,14 @@
         #header-actions > .header-mobile-dropdown-btn .header-mobile-menu-label,
         #header-actions > #logout-btn .header-mobile-menu-label { display: none; }
         @media (max-width: 639px) {
+            #top-bar > div { overflow: visible; }
             #user-info { max-width: 6.5rem; }
+            #header-actions > #header-glossary-btn,
+            #header-actions > #header-help-btn,
+            #header-actions > #notifications-btn,
+            #header-actions > #logout-btn { display: none !important; }
             #header-overflow-wrap { position: relative; flex-shrink: 0; }
+            #header-overflow-toggle { min-height: 52px; min-width: 52px; }
             #header-secondary.header-mobile-open {
                 display: flex !important; flex-direction: column; align-items: stretch;
                 position: absolute; right: 0; top: 100%; margin-top: 0.25rem;
@@ -138,7 +144,7 @@
             }
             #header-secondary.header-mobile-open .header-mobile-dropdown-btn,
             #header-secondary.header-mobile-open .min-h-\[44px\] {
-                width: 100%; justify-content: flex-start;
+                width: 100%; justify-content: flex-start; min-height: 52px;
             }
             #header-secondary.header-mobile-open #density-btn { margin-top: 0.25rem; }
         }
@@ -696,7 +702,7 @@
                     <span class="hidden md:inline text-xs">Logout</span>
                 </button>
                 <div id="header-overflow-wrap" class="relative sm:contents shrink-0">
-                    <button id="header-overflow-toggle" type="button" onclick="toggleHeaderOverflowMenu()" class="hidden min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" aria-label="More options" title="More options">
+                    <button id="header-overflow-toggle" type="button" class="hidden min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" aria-label="More options" title="More options" aria-expanded="false" aria-controls="header-secondary">
                         <i class="fa-solid fa-ellipsis-vertical"></i>
                     </button>
                     <div id="header-secondary" class="hidden sm:flex sm:items-center sm:gap-1">
