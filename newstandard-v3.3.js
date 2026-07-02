@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.6 - Core Logic (external file)
-//  v3.6.6 – Post-tour mobile layout fix + header overflow menu
+//  NewStandard v3.6.8 - Core Logic (external file)
+//  v3.6.8 – Mobile header overflow, capture menu consolidation, element doc scroll
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.6';
+        const APP_VERSION = '3.6.8';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -601,9 +601,9 @@
                 {
                     id: 'capture-setup',
                     title: 'Study setup',
-                    body: 'Set area, station, job name, allowance, and goals. Use <strong>Setup</strong> or the context chip — do this once before timing.',
+                    body: 'Set area, station, job name, allowance, and goals. Open <strong>⋮ More options</strong> → <strong>Study Setup</strong> — do this once before timing.',
                     icon: 'fa-sliders',
-                    target: '#tour-study-setup, #capture-context-chip',
+                    target: '#capture-overflow-toggle, #tour-study-setup',
                     views: ['capture']
                 },
                 {
@@ -880,8 +880,50 @@
             syncHeaderMobileLayout();
         }
 
+        function getGuidedTourSafeInsets() {
+            const root = getComputedStyle(document.documentElement);
+            const parse = (prop) => parseInt(root.getPropertyValue(prop) || '0', 10) || 0;
+            return {
+                top: Math.max(12, parse('env(safe-area-inset-top)') + 8),
+                bottom: Math.max(16, parse('env(safe-area-inset-bottom)') + 12),
+                left: Math.max(8, parse('env(safe-area-inset-left)') + 8),
+                right: Math.max(8, parse('env(safe-area-inset-right)') + 8)
+            };
+        }
+
+        function isGuidedTourScrollLocked() {
+            return document.body.style.position === 'fixed';
+        }
+
+        function applyGuidedTourVirtualScroll(deltaY) {
+            if (!deltaY) return;
+            guidedTourScrollLockY = Math.max(0, guidedTourScrollLockY + deltaY);
+            document.body.style.top = `-${guidedTourScrollLockY}px`;
+        }
+
         function scrollGuidedTourTargetIntoView(targetEl, margin = 24) {
-            if (!targetEl || isGuidedTourTargetInViewport(targetEl, margin)) return;
+            if (!targetEl) return;
+
+            const nudgeIntoViewport = () => {
+                if (isGuidedTourTargetInViewport(targetEl, margin)) return;
+                const rect = targetEl.getBoundingClientRect();
+                let adjust = 0;
+                if (rect.top < margin) {
+                    adjust = rect.top - margin;
+                } else if (rect.bottom > window.innerHeight - margin) {
+                    adjust = rect.bottom - (window.innerHeight - margin);
+                }
+                if (!adjust) return;
+                if (isGuidedTourScrollLocked()) {
+                    applyGuidedTourVirtualScroll(adjust);
+                } else {
+                    window.scrollBy({ top: adjust, left: 0, behavior: 'auto' });
+                }
+            };
+
+            nudgeIntoViewport();
+            if (isGuidedTourTargetInViewport(targetEl, margin)) return;
+
             let node = targetEl.parentElement;
             while (node && node !== document.body && node !== document.documentElement) {
                 const style = getComputedStyle(node);
@@ -895,10 +937,46 @@
                     } else if (rect.bottom > parentRect.bottom - margin) {
                         node.scrollTop += rect.bottom - parentRect.bottom + margin;
                     }
-                    return;
+                    if (isGuidedTourTargetInViewport(targetEl, margin)) return;
                 }
                 node = node.parentElement;
             }
+
+            if (!isGuidedTourScrollLocked()) {
+                targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+            }
+            nudgeIntoViewport();
+        }
+
+        function clampGuidedTourCardTop(desiredTop, cardH, safe) {
+            const maxTop = window.innerHeight - cardH - safe.bottom;
+            return Math.max(safe.top, Math.min(desiredTop, maxTop));
+        }
+
+        function applyGuidedTourCardPosition(card, topPx) {
+            const safe = getGuidedTourSafeInsets();
+            const cardH = card.offsetHeight || 220;
+            const clamped = clampGuidedTourCardTop(topPx, cardH, safe);
+            card.classList.remove('centered');
+            card.classList.add('below-target', 'viewport-clamped');
+            card.style.top = `${clamped}px`;
+            card.style.bottom = 'auto';
+            card.style.transform = 'none';
+        }
+
+        function centerGuidedTourCard(card) {
+            const safe = getGuidedTourSafeInsets();
+            const cardH = card.offsetHeight || 220;
+            const centeredTop = (window.innerHeight - cardH) / 2;
+            const maxTop = window.innerHeight - cardH - safe.bottom;
+            if (maxTop <= safe.top) {
+                card.classList.remove('centered', 'below-target', 'viewport-clamped');
+                card.style.top = `${safe.top}px`;
+                card.style.bottom = `${safe.bottom}px`;
+                card.style.transform = 'none';
+                return;
+            }
+            applyGuidedTourCardPosition(card, centeredTop);
         }
 
         function positionGuidedTourStep(step) {
@@ -907,10 +985,11 @@
             const actionHint = document.getElementById('guided-tour-action-hint');
             if (!card) return;
 
+            const safe = getGuidedTourSafeInsets();
             const viewOk = isGuidedTourViewMatch(step);
             let targetEl = !step.center && viewOk ? resolveGuidedTourTarget(step) : null;
 
-            if (targetEl && !isGuidedTourTargetInViewport(targetEl)) {
+            if (targetEl) {
                 scrollGuidedTourTargetIntoView(targetEl);
             }
 
@@ -924,43 +1003,41 @@
                 }
             }
 
+            card.classList.remove('viewport-clamped');
+
             if (targetEl && spotlight) {
                 const pad = 10;
                 const rect = targetEl.getBoundingClientRect();
-                const top = Math.max(8, rect.top - pad);
-                const left = Math.max(8, rect.left - pad);
-                const width = Math.min(window.innerWidth - left - 8, rect.width + pad * 2);
-                const height = Math.min(window.innerHeight - top - 8, rect.height + pad * 2);
+                const visTop = Math.max(safe.top, rect.top);
+                const visBottom = Math.min(window.innerHeight - safe.bottom, rect.bottom);
+                const visLeft = Math.max(safe.left, rect.left);
+                const visRight = Math.min(window.innerWidth - safe.right, rect.right);
+                const top = Math.max(safe.top, visTop - pad);
+                const left = Math.max(safe.left, visLeft - pad);
+                const width = Math.max(24, Math.min(window.innerWidth - left - safe.right, visRight - visLeft + pad * 2));
+                const height = Math.max(24, Math.min(window.innerHeight - top - safe.bottom, visBottom - visTop + pad * 2));
                 spotlight.style.top = `${top}px`;
                 spotlight.style.left = `${left}px`;
                 spotlight.style.width = `${width}px`;
                 spotlight.style.height = `${height}px`;
                 spotlight.classList.add('visible');
-                card.classList.remove('centered');
-                card.classList.remove('below-target');
-                const safeBottom = 16 + (parseInt(getComputedStyle(document.documentElement).getPropertyValue('env(safe-area-inset-bottom)') || '0', 10) || 0);
+
                 const cardH = card.offsetHeight || 220;
-                const spaceBelow = window.innerHeight - rect.bottom;
-                if (spaceBelow >= cardH + 24) {
-                    card.style.top = `${Math.min(rect.bottom + 12, window.innerHeight - cardH - safeBottom)}px`;
-                    card.style.bottom = 'auto';
-                    card.style.transform = 'none';
-                    card.classList.add('below-target');
-                } else if (rect.top >= cardH + 24) {
-                    card.style.top = `${Math.max(12, rect.top - cardH - 12)}px`;
-                    card.style.bottom = 'auto';
-                    card.style.transform = 'none';
-                    card.classList.add('below-target');
+                const gap = 12;
+                const spaceBelow = window.innerHeight - safe.bottom - rect.bottom;
+                const spaceAbove = rect.top - safe.top;
+
+                if (spaceBelow >= cardH + gap) {
+                    applyGuidedTourCardPosition(card, rect.bottom + gap);
+                } else if (spaceAbove >= cardH + gap) {
+                    applyGuidedTourCardPosition(card, rect.top - cardH - gap);
                 } else {
-                    card.classList.add('centered');
-                    card.style.top = '';
-                    card.style.bottom = '';
-                    card.style.transform = '';
+                    centerGuidedTourCard(card);
                 }
             } else {
                 if (spotlight) spotlight.classList.remove('visible');
+                card.classList.remove('below-target', 'viewport-clamped');
                 card.classList.add('centered');
-                card.classList.remove('below-target');
                 card.style.top = '';
                 card.style.bottom = '';
                 card.style.transform = '';
@@ -1007,7 +1084,10 @@
             lockPageScrollForTour();
 
             requestAnimationFrame(() => {
-                requestAnimationFrame(() => positionGuidedTourStep(step));
+                requestAnimationFrame(() => {
+                    positionGuidedTourStep(step);
+                    requestAnimationFrame(() => positionGuidedTourStep(step));
+                });
             });
         }
 
@@ -1127,7 +1207,7 @@
             }
             if (card) {
                 card.classList.add('centered');
-                card.classList.remove('below-target');
+                card.classList.remove('below-target', 'viewport-clamped');
                 card.style.top = '';
                 card.style.bottom = '';
                 card.style.transform = '';
@@ -1213,6 +1293,81 @@
             return allOk;
         }
         window.selfTestGuidedTourSteps = selfTestGuidedTourSteps;
+
+        /** Console audit: await auditGuidedTourLayout() at 390px width after login */
+        async function auditGuidedTourLayout() {
+            if (!currentUser || !['TMO', 'ADMIN'].includes(currentUser.role)) {
+                console.warn('auditGuidedTourLayout: log in as TMO or Admin first');
+                return null;
+            }
+            const steps = getGuidedTourSteps();
+            const saved = {
+                index: guidedTourIndex,
+                active: guidedTourActive,
+                demo: guidedTourDemoCapture,
+                scrollY: guidedTourScrollLockY
+            };
+            const safe = getGuidedTourSafeInsets();
+            const results = [];
+            guidedTourActive = true;
+
+            for (let i = 0; i < steps.length; i++) {
+                guidedTourIndex = i;
+                const step = steps[i];
+                await prepareGuidedTourForStep(step);
+                paintGuidedTourStep();
+                await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+                const card = document.getElementById('guided-tour-card');
+                const nextBtn = document.getElementById('guided-tour-next-btn');
+                const skipBtn = card?.querySelector('button[onclick="skipGuidedTour()"]');
+                const cardRect = card?.getBoundingClientRect();
+                const nextRect = nextBtn?.getBoundingClientRect();
+                const skipRect = skipBtn?.getBoundingClientRect();
+                const targetEl = step.center ? null : resolveGuidedTourTarget(step);
+                const targetRect = targetEl?.getBoundingClientRect();
+
+                const footerInView = nextRect
+                    && nextRect.bottom <= window.innerHeight - safe.bottom + 1
+                    && nextRect.top >= safe.top - 1;
+                const skipInView = skipRect
+                    && skipRect.bottom <= window.innerHeight - safe.bottom + 1
+                    && skipRect.top >= safe.top - 1;
+                const cardInView = cardRect
+                    && cardRect.top >= safe.top - 1
+                    && cardRect.bottom <= window.innerHeight - safe.bottom + 1;
+                const targetVisible = step.center || (targetRect
+                    && targetRect.bottom > safe.top
+                    && targetRect.top < window.innerHeight - safe.bottom);
+
+                results.push({
+                    step: i + 1,
+                    id: step.id,
+                    view: getCurrentView(),
+                    cardInView,
+                    footerInView,
+                    skipInView,
+                    targetVisible,
+                    pass: cardInView && footerInView && skipInView && targetVisible
+                });
+            }
+
+            closeGuidedTour();
+            guidedTourIndex = saved.index;
+            guidedTourActive = saved.active;
+            guidedTourDemoCapture = saved.demo;
+            guidedTourScrollLockY = saved.scrollY;
+
+            const failed = results.filter((r) => !r.pass);
+            console.table(results);
+            if (failed.length) {
+                console.warn('auditGuidedTourLayout FAILED steps:', failed.map((r) => r.step));
+            } else {
+                console.log('auditGuidedTourLayout PASSED all steps');
+            }
+            return { results, pass: failed.length === 0 };
+        }
+        window.auditGuidedTourLayout = auditGuidedTourLayout;
 
         function loadFromStorage() {
             loadCompanyBranding();
@@ -1727,9 +1882,28 @@
             btn.classList.toggle('flex', show);
         }
 
+        function bindHeaderMobileMenuClose() {
+            HEADER_MOBILE_MENU_IDS.forEach((id) => {
+                const btn = document.getElementById(id);
+                if (!btn || btn.dataset.mobileMenuCloseBound) return;
+                btn.dataset.mobileMenuCloseBound = '1';
+                btn.addEventListener('click', () => {
+                    if (window.innerWidth < 640) closeHeaderOverflowMenu();
+                });
+            });
+            const densityBtn = document.getElementById('density-btn');
+            if (densityBtn && !densityBtn.dataset.mobileMenuCloseBound) {
+                densityBtn.dataset.mobileMenuCloseBound = '1';
+                densityBtn.addEventListener('click', () => {
+                    if (window.innerWidth < 640) closeHeaderOverflowMenu();
+                });
+            }
+        }
+
         function bindHeaderOverflowMenu() {
             if (document.body.dataset.overflowBound) return;
             document.body.dataset.overflowBound = '1';
+            bindHeaderMobileMenuClose();
             document.addEventListener('click', (e) => {
                 const wrap = document.getElementById('header-overflow-wrap');
                 if (!wrap || window.innerWidth >= 640) return;
@@ -5473,15 +5647,25 @@
             }
         }
 
-        function toggleModalStdWorkSection() {
+        function toggleModalStdWorkSection(forceOpen) {
             const body = document.getElementById('modal-stdwork-body');
             const icon = document.getElementById('modal-stdwork-chevron');
+            const toggle = document.getElementById('modal-stdwork-toggle');
             if (!body) return;
-            body.classList.toggle('hidden');
+            const shouldOpen = forceOpen === true ? true : forceOpen === false ? false : body.classList.contains('hidden');
+            body.classList.toggle('hidden', !shouldOpen);
+            if (toggle) toggle.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
             if (icon) {
-                icon.classList.toggle('fa-chevron-down', body.classList.contains('hidden'));
-                icon.classList.toggle('fa-chevron-up', !body.classList.contains('hidden'));
+                icon.classList.toggle('fa-chevron-down', !shouldOpen);
+                icon.classList.toggle('fa-chevron-up', shouldOpen);
             }
+        }
+
+        function scrollToElementDocumentationInModal() {
+            const section = document.getElementById('element-documentation-section');
+            if (!section || section.classList.contains('hidden')) return;
+            toggleModalStdWorkSection(true);
+            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
         function renderModalGoalFields() {
@@ -5532,7 +5716,7 @@
         }
 
         function renderModalStdWorkFields() {
-            const section = document.getElementById('modal-stdwork-section');
+            const section = document.getElementById('element-documentation-section');
             const lap = modalLapIndex != null ? laps[modalLapIndex] : null;
             if (!section) return;
             const show = lap && isRegularElement(lap);
@@ -5595,8 +5779,16 @@
 
             const nameEl = document.getElementById('modal-element-name');
             const subtitleEl = document.getElementById('modal-element-subtitle');
+            const indexLink = document.getElementById('modal-element-index-link');
+            const indexSpan = document.getElementById('modal-element-index');
             if (nameEl) nameEl.textContent = lap.name || `Element ${lap.number}`;
             if (subtitleEl) subtitleEl.textContent = isReadOnlyMode() ? 'STANDARD WORK — VIEW ONLY' : 'ELEMENTAL TIME STUDY';
+            const showDocLink = isRegularElement(lap);
+            if (indexLink) {
+                indexLink.classList.toggle('hidden', !showDocLink);
+                indexLink.classList.toggle('inline-flex', showDocLink);
+            }
+            if (indexSpan && showDocLink) indexSpan.textContent = lap.number || (index + 1);
 
             resetModalTimerToZero();
             renderModalObservations();
@@ -5616,11 +5808,16 @@
 
             const nameEl = document.getElementById('modal-element-name');
             const subtitleEl = document.getElementById('modal-element-subtitle');
+            const indexLink = document.getElementById('modal-element-index-link');
             if (nameEl) nameEl.textContent = item.name || 'Periodic Task';
             if (subtitleEl) {
                 subtitleEl.textContent = item.itemType === 'changeover'
                     ? 'CHANGE-OVER / TOOL CHANGE TIMING'
                     : 'PERIODIC / NON-REGULAR WORK';
+            }
+            if (indexLink) {
+                indexLink.classList.add('hidden');
+                indexLink.classList.remove('inline-flex');
             }
 
             resetModalTimerToZero();

@@ -124,7 +124,12 @@
         #header-actions > #logout-btn .header-mobile-menu-label { display: none; }
         @media (max-width: 639px) {
             #user-info { max-width: 6.5rem; }
+            #header-actions > #header-glossary-btn,
+            #header-actions > #header-help-btn,
+            #header-actions > #notifications-btn,
+            #header-actions > #logout-btn { display: none !important; }
             #header-overflow-wrap { position: relative; flex-shrink: 0; }
+            #header-overflow-toggle { min-height: 52px; min-width: 52px; }
             #header-secondary.header-mobile-open {
                 display: flex !important; flex-direction: column; align-items: stretch;
                 position: absolute; right: 0; top: 100%; margin-top: 0.25rem;
@@ -138,7 +143,7 @@
             }
             #header-secondary.header-mobile-open .header-mobile-dropdown-btn,
             #header-secondary.header-mobile-open .min-h-\[44px\] {
-                width: 100%; justify-content: flex-start;
+                width: 100%; justify-content: flex-start; min-height: 52px;
             }
             #header-secondary.header-mobile-open #density-btn { margin-top: 0.25rem; }
         }
@@ -361,6 +366,14 @@
             background-color: var(--modal-outer-bg) !important;
             border-color: var(--border-color) !important;
         }
+        #capture-overflow-menu button { min-height: 52px; }
+        #elemental-modal > div {
+            max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2rem));
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        #modal-element-index-link { cursor: pointer; }
+        #modal-element-index-link:hover { color: #fbbf24; }
 
         /* Mobile sticky finalize bar — Save / Submit / overflow */
         #capture-finalize-bar {
@@ -595,9 +608,13 @@
             background-color: var(--modal-outer-bg); border: 1px solid var(--border-color);
             border-radius: 1.5rem; padding: 1.25rem; box-shadow: 0 12px 40px rgba(0,0,0,0.45);
             max-width: 28rem; margin: 0 auto;
+            max-height: min(85dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2rem));
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
         }
         #guided-tour-card.centered { top: 50%; bottom: auto; transform: translateY(-50%); }
         #guided-tour-card.below-target { transform: none; }
+        #guided-tour-card.viewport-clamped { transform: none; }
         #guided-tour-action-hint { font-size: 0.75rem; color: #fbbf24; margin-top: 0.75rem; line-height: 1.45; }
         .guided-tour-progress { display: flex; gap: 0.35rem; margin-bottom: 0.75rem; }
         .guided-tour-dot { width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: var(--border-color); }
@@ -669,7 +686,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.6</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.8</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -924,36 +941,29 @@
                 <span id="elements-complete-banner-text"></span>
             </div>
 
-            <button type="button" id="capture-context-chip" onclick="openStudyDetailsPanel()" class="w-full flex items-center gap-2 mb-3 px-4 py-3 bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 rounded-2xl text-left min-h-[44px] transition-colors" aria-label="Open study details" title="Edit area, station, job name, and other study metadata">
+            <div id="capture-context-chip" class="w-full flex items-center gap-2 mb-3 px-4 py-3 bg-zinc-900 border border-zinc-700 rounded-2xl text-left min-h-[44px]" role="status" aria-label="Current study context">
                 <i class="fa-solid fa-sliders text-amber-400 shrink-0" aria-hidden="true"></i>
                 <span id="capture-context-text" class="truncate flex-1 text-sm text-zinc-300">No area · No station · Untitled study</span>
-                <i class="fa-solid fa-chevron-right text-zinc-500 shrink-0 text-xs" aria-hidden="true"></i>
-            </button>
+            </div>
 
             <div id="capture-stats-strip" class="flex gap-2 mb-3 overflow-x-auto pb-0.5" role="group" aria-label="Live study statistics">
                 <div class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]">
                     <span id="capture-stat-lap-label" class="text-[10px] text-zinc-500 tracking-widest uppercase">Elements</span>
                     <span id="lap-count" class="font-mono font-semibold text-base leading-tight">0</span>
                 </div>
-                <button type="button" onclick="openTaktWactModal()" class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]" title="View TAKT and WACT comparison" aria-label="WACT — open TAKT calculator">
+                <div class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]" title="Weighted average cycle time" aria-label="WACT">
                     <span class="text-[10px] text-zinc-500 tracking-widest uppercase">WACT</span>
                     <span id="avg-cycle" class="font-mono font-semibold text-base leading-tight">—</span>
-                </button>
-                <button type="button" onclick="openTaktWactModal()" class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-emerald-800/60 min-h-[44px]" title="Performance vs Takt" aria-label="Performance percent — open TAKT calculator">
+                </div>
+                <div class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-emerald-800/60 min-h-[44px]" title="Performance vs Takt" aria-label="Performance percent">
                     <span class="text-[10px] text-emerald-400 tracking-widest uppercase">Perf</span>
                     <span id="oee-performance" class="font-mono font-semibold text-base leading-tight text-emerald-400">—</span>
-                </button>
+                </div>
             </div>
 
             <div id="capture-goals-status" class="hidden mb-3 px-3 py-2.5 rounded-2xl border border-zinc-800 bg-zinc-900/80 text-xs text-zinc-400 leading-snug" role="status" aria-live="polite"></div>
 
             <div id="capture-secondary-toolbar" class="flex flex-wrap gap-2">
-                <button type="button" id="tour-study-setup" onclick="openStudyDetailsPanel()" class="capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Study setup — area, station, allowance" aria-label="Study setup">
-                    <i class="fa-solid fa-sliders text-amber-400" aria-hidden="true"></i><span>Setup</span>
-                </button>
-                <button type="button" onclick="openCaptureTaktTools()" class="capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="TAKT time calculator and station capability" aria-label="TAKT tools">
-                    <i class="fa-solid fa-tachometer-alt text-emerald-400" aria-hidden="true"></i><span>TAKT</span>
-                </button>
                 <button type="button" onclick="openCapturePeriodicSection()" class="capture-toolbar-chip relative flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Periodic and change-over work" aria-label="Periodic work">
                     <i class="fa-solid fa-arrows-rotate text-amber-400" aria-hidden="true"></i><span>Periodic</span>
                     <span id="capture-periodic-badge" class="hidden absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold"></span>
@@ -972,8 +982,9 @@
                             <div class="flex justify-between gap-2 items-start"><span>FLUCT</span><span class="text-right shrink-0"><span id="fluct-display" class="font-mono text-emerald-400">—</span> <span id="fluct-pct" class="text-[10px] text-zinc-500"></span></span></div>
                             <div id="oee-detail" class="text-[10px] text-zinc-500 pt-0.5">This station vs Takt</div>
                         </div>
-                        <button type="button" onclick="closeCaptureOverflowMenu(); openTaktWactModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">TAKT &amp; WACT Calculator</button>
-                        <button type="button" onclick="closeCaptureOverflowMenu(); openORRateModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Staffing &amp; OR%</button>
+                        <button type="button" id="tour-study-setup" onclick="closeCaptureOverflowMenu(); openStudyDetailsPanel()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 flex items-center gap-x-2"><i class="fa-solid fa-sliders text-amber-400 w-4 text-center" aria-hidden="true"></i>Study Setup</button>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openTaktWactModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 flex items-center gap-x-2"><i class="fa-solid fa-tachometer-alt text-emerald-400 w-4 text-center" aria-hidden="true"></i>TAKT &amp; WACT Calculator</button>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openORRateModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 flex items-center gap-x-2"><i class="fa-solid fa-users text-zinc-400 w-4 text-center" aria-hidden="true"></i>Staffing &amp; OR%</button>
                     </div>
                 </div>
             </div>
@@ -1230,9 +1241,12 @@
     <div id="elemental-modal" onclick="if (event.target.id === 'elemental-modal') closeElementalModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
         <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[680px]">
             <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-center">
-                <div>
+                <div class="min-w-0">
                     <div id="modal-element-subtitle" class="text-amber-400 text-xs tracking-widest">ELEMENTAL TIME STUDY</div>
-                    <div id="modal-element-name" class="font-semibold text-xl"></div>
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button type="button" id="modal-element-index-link" onclick="scrollToElementDocumentationInModal()" class="hidden shrink-0 items-center justify-center font-mono text-lg font-semibold text-amber-400 hover:text-amber-300 min-h-[44px] min-w-[44px] rounded-xl hover:bg-zinc-800" aria-label="Jump to element documentation" title="Jump to element documentation">#<span id="modal-element-index">1</span></button>
+                        <div id="modal-element-name" class="font-semibold text-xl truncate"></div>
+                    </div>
                 </div>
                 <button onclick="closeElementalModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" title="Close elemental timer" aria-label="Close elemental timer">×</button>
             </div>
@@ -1246,7 +1260,7 @@
                     <div id="modal-goal-status" class="text-xs mt-2 text-zinc-500"></div>
                 </div>
 
-                <div id="modal-stdwork-section" class="mb-5 border border-zinc-800 rounded-2xl overflow-hidden hidden">
+                <div id="element-documentation-section" class="mb-5 border border-zinc-800 rounded-2xl overflow-hidden hidden">
                     <button type="button" id="modal-stdwork-toggle" onclick="toggleModalStdWorkSection()" class="w-full flex justify-between items-center px-4 py-3 min-h-[52px] bg-zinc-950 text-left" title="Key Points and Reasons Why" aria-expanded="false">
                         <span class="text-xs font-semibold tracking-widest text-amber-400">KEY POINTS &amp; STANDARD WORK</span>
                         <i id="modal-stdwork-chevron" class="fa-solid fa-chevron-down text-zinc-500"></i>
