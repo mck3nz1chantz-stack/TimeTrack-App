@@ -123,8 +123,12 @@
         #view-capture #timer-display, #view-capture #lap-count, #view-capture #total-time,
         #view-capture #avg-cycle, #view-capture #oee-performance, #view-capture #fluct-display,
         #takt-calculator-section .text-zinc-300 { color: var(--text-primary) !important; }
-        #view-capture input, #view-capture select, #takt-calculator-section input {
+        #view-capture input, #view-capture select, #takt-calculator-section input,
+        #study-details-panel input, #study-details-panel select {
             background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important; color: var(--text-primary) !important;
+        }
+        #study-details-panel label, #study-details-panel .text-zinc-400, #study-details-panel .text-zinc-500 {
+            color: var(--text-secondary) !important;
         }
         #view-capture .text-emerald-400, #view-capture .text-emerald-300,
         #takt-calculator-section .text-emerald-400, #metric-info-modal .text-emerald-400 { color: var(--accent-color) !important; }
@@ -208,7 +212,7 @@
         /* Modals */
         #manage-modal > div, #delete-reason-modal > div, #audit-log-modal > div, #notifications-modal > div, #elemental-modal > div,
         #tact-modal > div, #or-rate-modal > div, #line-report-modal > div, #copy-template-modal > div,
-        #admin-settings-modal > div, #metric-info-modal > div, #std-doc-modal > div {
+        #admin-settings-modal > div, #metric-info-modal > div, #std-doc-modal > div, #study-details-panel > div {
             background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important;
         }
         #manage-modal .bg-zinc-900, #manage-modal .bg-zinc-950, #elemental-modal .bg-zinc-900, #elemental-modal .bg-zinc-950,
@@ -244,6 +248,37 @@
             border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color)) !important;
         }
         #cycle-element-lap-indicator .cycle-next-label { color: var(--accent-color) !important; }
+
+        /* Study Details panel — bottom sheet on phone, centered modal on tablet+ */
+        #study-details-panel > div {
+            max-height: min(92dvh, 100%);
+            border-radius: 1.5rem 1.5rem 0 0;
+        }
+        @media (min-width: 640px) {
+            #study-details-panel > div { border-radius: 1.5rem; max-height: 90vh; }
+        }
+        #study-details-panel .study-details-footer {
+            padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+        }
+        #capture-context-chip:active { transform: scale(0.99); }
+
+        #capture-stats-strip { -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        #capture-stats-strip::-webkit-scrollbar { display: none; }
+        .capture-stat-chip {
+            background-color: var(--modal-content-bg) !important;
+            border-color: var(--border-color) !important;
+        }
+        .capture-stat-chip:active { transform: scale(0.98); }
+        .capture-toolbar-chip {
+            background-color: color-mix(in srgb, var(--border-color) 35%, var(--modal-outer-bg)) !important;
+            border-color: var(--border-color) !important;
+            color: var(--text-primary) !important;
+        }
+        .capture-toolbar-chip:hover { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important; }
+        #capture-overflow-menu {
+            background-color: var(--modal-outer-bg) !important;
+            border-color: var(--border-color) !important;
+        }
 
         /* TACT modal — aligned with other calculator modals */
         #tact-modal .tact-input-card {
@@ -456,7 +491,7 @@
                     <i class="fa-solid fa-bell"></i>
                     <span id="notification-count" class="hidden absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold"></span>
                 </button>
-                <div id="user-info" onclick="goToRoleHome()" class="hidden items-center gap-x-1.5 px-2 sm:px-3 py-1 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs sm:text-sm cursor-pointer min-w-0">
+                <div id="user-info" onclick="goToRoleHome()" class="hidden items-center gap-x-1.5 px-2 sm:px-3 py-1 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs sm:text-sm cursor-pointer min-w-0 min-h-[44px]">
                     <i class="fa-solid fa-user text-amber-400 shrink-0"></i>
                     <span id="user-info-text" class="min-w-0"></span>
                 </div>
@@ -526,7 +561,7 @@
                 <label class="block text-xs font-medium text-zinc-400 mb-1.5">ASSIGNED AREAS (WTL — select one or more)</label>
                 <div id="login-wtl-areas" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
             </div>
-            <button onclick="performLogin()" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-4 rounded-2xl text-lg">Sign In</button>
+            <button onclick="performLogin()" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-4 rounded-2xl text-lg min-h-[48px]">Sign In</button>
         </div>
     </div>
 
@@ -632,91 +667,104 @@
     <div id="view-capture" class="view hidden max-w-6xl mx-auto px-4 sm:px-6 py-6">
         <div id="role-warning-banner" class="hidden mb-4 px-4 py-2.5 rounded-2xl text-sm border"></div>
         
-        <!-- Study Header -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
-            <div class="sm:col-span-2 lg:col-span-2">
-                <label class="block text-xs font-medium text-zinc-400 mb-1">AREA / CELL</label>
-                <select id="area-select" onchange="onAreaChange()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]"></select>
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-zinc-400 mb-1">STATION</label>
-                <input id="station-input" type="text" placeholder="e.g. Station 3, Sub-assembly A" oninput="onStationChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-zinc-400 mb-1">DATE</label>
-                <input id="study-date" type="date" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-zinc-400 mb-1">SHIFT</label>
-                <select id="study-shift" onchange="onShiftChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
-                    <option value="Day">Day</option>
-                    <option value="Afternoon">Afternoon</option>
-                    <option value="Night">Night</option>
-                    <option value="Custom">Custom</option>
-                </select>
-            </div>
-        </div>
-        <div id="study-shift-custom-wrap" class="hidden mb-4 max-w-md">
-            <label class="block text-xs font-medium text-zinc-400 mb-1">CUSTOM SHIFT LABEL</label>
-            <input id="study-shift-custom" type="text" placeholder="e.g. Weekend A, 12-hr Front Half" oninput="saveToStorage()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
-        </div>
-
-        <div class="mb-4">
-            <label class="block text-xs font-medium text-zinc-400 mb-1">OPERATION / JOB NAME</label>
-            <input id="study-name" type="text" placeholder="e.g. Hardware Kits Assembly" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg">
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-            <div>
-                <label class="block text-xs font-medium text-zinc-400 mb-1">OBSERVED OPERATOR</label>
-                <input id="study-observed-operator" type="text" placeholder="e.g. J. Smith" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-zinc-400 mb-1">PART NUMBER / SKU</label>
-                <input id="study-part-number" type="text" placeholder="e.g. ASM-02-KIT-A" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-zinc-400 mb-1">TARGET OUTPUT / LINE SPEED</label>
-                <input id="study-target-output" type="number" min="0" step="1" placeholder="e.g. 240" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
-            </div>
-        </div>
-
-        <!-- Workflow Mode + Allowance -->
-        <div class="flex flex-col sm:flex-row sm:items-end gap-4 mb-4">
-            <div class="flex-1">
-                <div class="flex items-center gap-x-3">
-                    <div>
-                        <label class="block text-xs font-medium text-zinc-400 mb-1 flex items-center gap-1">ALLOWANCE %
-                            <button type="button" onclick="showMetricInfo('allowance')" class="metric-info-btn text-zinc-500" aria-label="What is allowance?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                        </label>
-                        <input id="allowance-input" type="number" value="12" min="0" max="50" step="1" onchange="updateStandardTimes()" class="w-24 bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-2 text-lg font-mono text-center">
-                    </div>
-                    <div class="text-xs text-zinc-500 pb-1">Standard Time = Avg × (1 + allowance%)</div>
-                </div>
-            </div>
-            <div class="flex-1">
-                <div class="inline-flex bg-zinc-900 border border-zinc-700 rounded-2xl p-1 text-sm w-full">
-                    <button onclick="setWorkflowMode('elements')" id="mode-elements" class="flex-1 px-5 py-2.5 rounded-xl font-semibold bg-amber-500 text-zinc-950 flex items-center justify-center gap-x-2">
+        <!-- Zone 1: Timer hero (timer-first — metadata in Study Details panel) -->
+        <div id="capture-hero-zone" class="mb-5">
+            <div class="mb-4">
+                <div class="inline-flex bg-zinc-900 border border-zinc-700 rounded-2xl p-1 text-sm w-full max-w-xl mx-auto">
+                    <button onclick="setWorkflowMode('elements')" id="mode-elements" class="flex-1 px-5 py-2.5 rounded-xl font-semibold bg-amber-500 text-zinc-950 flex items-center justify-center gap-x-2 min-h-[48px]">
                         <i class="fa-solid fa-list-check"></i> <span>Define Elements</span>
                     </button>
-                    <button onclick="setWorkflowMode('cycles')" id="mode-cycles" class="flex-1 px-5 py-2.5 rounded-xl font-semibold flex items-center justify-center gap-x-2 bg-emerald-700 text-white">
+                    <button onclick="setWorkflowMode('cycles')" id="mode-cycles" class="flex-1 px-5 py-2.5 rounded-xl font-semibold flex items-center justify-center gap-x-2 bg-emerald-700 text-white min-h-[48px]">
                         <i class="fa-solid fa-sync-alt"></i> <span>Time Cycles</span>
                     </button>
                 </div>
             </div>
-        </div>
 
-        <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <button onclick="openTACTModal()" class="flex items-center gap-x-2 px-4 py-2 text-sm bg-emerald-900 hover:bg-emerald-800 text-emerald-300 rounded-2xl border border-emerald-800 w-full sm:w-auto justify-center min-h-[44px]" title="Open customer-demand TACT time calculator" aria-label="Open TACT Time calculator">
-                <i class="fa-solid fa-tachometer-alt" aria-hidden="true"></i> <span>TACT Time</span>
+            <div id="cycles-combo-tip" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-emerald-700/50 bg-emerald-950/50 text-emerald-100 flex flex-col sm:flex-row gap-3 sm:items-start sm:justify-between" role="note">
+                <div class="flex gap-2.5 min-w-0">
+                    <i class="fa-solid fa-lightbulb text-amber-400 shrink-0 mt-0.5 text-base" aria-hidden="true"></i>
+                    <p id="cycles-combo-tip-text" class="leading-relaxed text-sm"></p>
+                </div>
+                <button type="button" onclick="dismissCyclesComboTip()" class="shrink-0 self-end sm:self-start px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold min-h-[44px] min-w-[44px]" title="Dismiss this tip — it won't show again" aria-label="Got it — dismiss Time Cycles tip">Got it</button>
+            </div>
+
+            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5 sm:p-8 mb-4 industrial">
+                <div class="text-center">
+                    <div id="timer-display" class="timer-display font-mono text-[44px] sm:text-[76px] md:text-[100px] font-semibold tracking-[-2px] text-white leading-none">00:00.00</div>
+                    <div class="text-zinc-500 text-xs sm:text-sm tracking-[3px] mt-1">MIN : SEC . 1/100s</div>
+                </div>
+            </div>
+
+            <div id="cycle-element-lap-indicator" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-amber-500/40 bg-amber-950/30 text-zinc-300" role="status" aria-live="polite">
+                <span class="cycle-next-label text-amber-400 font-semibold">Next:</span>
+                Element <span id="cycle-next-element-num">1</span> of <span id="cycle-next-element-total">0</span>
+                — <span id="cycle-next-element-name" class="font-medium text-white">—</span>.
+                <span id="cycle-next-element-status" class="block sm:inline sm:ml-1 text-xs text-zinc-400 mt-1 sm:mt-0">Element Lap records a split observation to this element.</span>
+            </div>
+
+            <div class="control-row grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <button id="start-pause-btn" onclick="toggleStartPause()" class="sm:col-span-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xl py-4 px-8 rounded-2xl flex items-center justify-center gap-x-3 min-h-[52px]" title="Start or pause the main stopwatch" aria-label="Start or pause main timer">
+                    <i class="fa-solid fa-play mr-2" aria-hidden="true"></i> <span id="start-pause-text">START</span>
+                </button>
+                <button id="element-lap-btn" onclick="handleElementLapInCycles()" class="hidden bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Record split time to the next element (does not reset the cycle timer)" aria-label="Element Lap — record observation for next element">
+                    <i class="fa-solid fa-stopwatch" aria-hidden="true"></i> <span>ELEMENT LAP</span>
+                </button>
+                <button id="lap-btn" onclick="handleLapButton()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Split and define the next work element" aria-label="Element Lap — split next element">
+                    <i class="fa-solid fa-flag mr-1" aria-hidden="true"></i> <span id="lap-btn-text">ELEMENT LAP</span>
+                </button>
+                <button id="cycle-reset-btn" onclick="cycleReset()" class="bg-zinc-700 hover:bg-zinc-600 text-white font-semibold py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 text-lg border border-zinc-600 min-h-[52px]" title="Reset main timer to zero without deleting saved cycles or observations" aria-label="Cycle Reset — clear main timer">
+                    <i class="fa-solid fa-redo" aria-hidden="true"></i> <span>Cycle Reset</span>
+                </button>
+            </div>
+
+            <button type="button" id="capture-context-chip" onclick="openStudyDetailsPanel()" class="w-full flex items-center gap-2 mb-3 px-4 py-3 bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 rounded-2xl text-left min-h-[44px] transition-colors" aria-label="Open study details" title="Edit area, station, job name, and other study metadata">
+                <i class="fa-solid fa-sliders text-amber-400 shrink-0" aria-hidden="true"></i>
+                <span id="capture-context-text" class="truncate flex-1 text-sm text-zinc-300">No area · No station · Untitled study</span>
+                <i class="fa-solid fa-chevron-right text-zinc-500 shrink-0 text-xs" aria-hidden="true"></i>
             </button>
-            <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                <button id="link-studies-btn" onclick="openLinkStudiesModal()" class="hidden flex items-center gap-x-2 px-4 py-2 text-sm bg-zinc-800 hover:bg-zinc-700 text-violet-300 rounded-2xl border border-violet-800 w-full sm:w-auto justify-center min-h-[44px]" title="Link atomic studies as sub-processes" aria-label="Link sub-process studies">
-                    <i class="fa-solid fa-link"></i> <span>Link Sub-Processes</span>
+
+            <div id="capture-stats-strip" class="flex gap-2 mb-3 overflow-x-auto pb-0.5" role="group" aria-label="Live study statistics">
+                <div class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]">
+                    <span id="capture-stat-lap-label" class="text-[10px] text-zinc-500 tracking-widest uppercase">Elements</span>
+                    <span id="lap-count" class="font-mono font-semibold text-base leading-tight">0</span>
+                </div>
+                <button type="button" onclick="scrollToCaptureSection('takt-calculator-section')" class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]" title="View TAKT and WACT comparison" aria-label="WACT — open TAKT calculator">
+                    <span class="text-[10px] text-zinc-500 tracking-widest uppercase">WACT</span>
+                    <span id="avg-cycle" class="font-mono font-semibold text-base leading-tight">—</span>
                 </button>
-                <button id="copy-template-btn" onclick="openCopyTemplateModal()" class="hidden flex items-center gap-x-2 px-4 py-2 text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl border border-zinc-700 w-full sm:w-auto justify-center">
-                    <i class="fa-solid fa-copy"></i> <span>Copy / Import Elements</span>
+                <button type="button" onclick="scrollToCaptureSection('takt-calculator-section')" class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-emerald-800/60 min-h-[44px]" title="Performance vs Takt" aria-label="Performance percent — open TAKT calculator">
+                    <span class="text-[10px] text-emerald-400 tracking-widest uppercase">Perf</span>
+                    <span id="oee-performance" class="font-mono font-semibold text-base leading-tight text-emerald-400">—</span>
                 </button>
+            </div>
+
+            <div id="capture-secondary-toolbar" class="flex flex-wrap gap-2">
+                <button type="button" onclick="openStudyDetailsPanel()" class="capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Study setup — area, station, allowance" aria-label="Study setup">
+                    <i class="fa-solid fa-sliders text-amber-400" aria-hidden="true"></i><span>Setup</span>
+                </button>
+                <button type="button" onclick="openCaptureTaktTools()" class="capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="TAKT time calculator and station capability" aria-label="TAKT tools">
+                    <i class="fa-solid fa-tachometer-alt text-emerald-400" aria-hidden="true"></i><span>TAKT</span>
+                </button>
+                <button type="button" onclick="openCapturePeriodicSection()" class="capture-toolbar-chip relative flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Periodic and change-over work" aria-label="Periodic work">
+                    <i class="fa-solid fa-arrows-rotate text-amber-400" aria-hidden="true"></i><span>Periodic</span>
+                    <span id="capture-periodic-badge" class="hidden absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold"></span>
+                </button>
+                <div id="capture-overflow-wrap" class="relative shrink-0">
+                    <button type="button" id="capture-overflow-toggle" onclick="toggleCaptureOverflowMenu()" class="capture-toolbar-chip flex items-center justify-center px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] min-w-[44px]" aria-label="More capture options" title="More options">
+                        <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                    </button>
+                    <div id="capture-overflow-menu" class="hidden absolute right-0 top-full mt-2 z-40 w-56 rounded-2xl border border-zinc-700 bg-zinc-900 shadow-xl py-2">
+                        <div class="px-4 py-2 text-xs text-zinc-400 border-b border-zinc-800 space-y-1">
+                            <div class="flex justify-between gap-2"><span>Total observed</span><span id="total-time" class="font-mono text-zinc-200 shrink-0">00:00.00</span></div>
+                            <div class="flex justify-between gap-2 items-start"><span>FLUCT</span><span class="text-right shrink-0"><span id="fluct-display" class="font-mono text-emerald-400">—</span> <span id="fluct-pct" class="text-[10px] text-zinc-500"></span></span></div>
+                            <div id="oee-detail" class="text-[10px] text-zinc-500 pt-0.5">This station vs Takt</div>
+                        </div>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); scrollToCaptureSection('takt-calculator-section')" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">TAKT &amp; WACT Calculator</button>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openTACTModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">TACT Time (demand)</button>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openCaptureWorkInstructions()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Work Instructions</button>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openORRateModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Staffing &amp; OR%</button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -729,81 +777,6 @@
             </div>
             <div id="linked-studies-list" class="space-y-2"></div>
             <p class="text-[10px] text-zinc-500 mt-3 leading-snug">Rollup WACT = local elements + linked sub-processes. Reorder with ↑↓ or drag on desktop. All linked studies must be <strong class="text-zinc-400">APPROVED</strong> before this composite can be submitted. JSON export includes nested child studies.</p>
-        </div>
-
-        <!-- Time Cycles: first-visit tip (Element Lap + Record Cycle) -->
-        <div id="cycles-combo-tip" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-emerald-700/50 bg-emerald-950/50 text-emerald-100 flex flex-col sm:flex-row gap-3 sm:items-start sm:justify-between" role="note">
-            <div class="flex gap-2.5 min-w-0">
-                <i class="fa-solid fa-lightbulb text-amber-400 shrink-0 mt-0.5 text-base" aria-hidden="true"></i>
-                <p id="cycles-combo-tip-text" class="leading-relaxed text-sm"></p>
-            </div>
-            <button type="button" onclick="dismissCyclesComboTip()" class="shrink-0 self-end sm:self-start px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold min-h-[44px] min-w-[44px]" title="Dismiss this tip — it won't show again" aria-label="Got it — dismiss Time Cycles tip">Got it</button>
-        </div>
-
-        <!-- ========== TIMER SECTION ========== -->
-        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5 sm:p-8 mb-5 industrial">
-            <div class="text-center">
-                <div id="timer-display" class="timer-display font-mono text-[44px] sm:text-[76px] md:text-[100px] font-semibold tracking-[-2px] text-white leading-none">00:00.00</div>
-                <div class="text-zinc-500 text-xs sm:text-sm tracking-[3px] mt-1">MIN : SEC . 1/100s</div>
-            </div>
-        </div>
-
-        <!-- Time Cycles: next element indicator (Element Lap target) -->
-        <div id="cycle-element-lap-indicator" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-amber-500/40 bg-amber-950/30 text-zinc-300" role="status" aria-live="polite">
-            <span class="cycle-next-label text-amber-400 font-semibold">Next:</span>
-            Element <span id="cycle-next-element-num">1</span> of <span id="cycle-next-element-total">0</span>
-            — <span id="cycle-next-element-name" class="font-medium text-white">—</span>.
-            <span id="cycle-next-element-status" class="block sm:inline sm:ml-1 text-xs text-zinc-400 mt-1 sm:mt-0">Element Lap records a split observation to this element.</span>
-        </div>
-
-        <!-- Timer Controls -->
-        <div class="control-row grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-            <button id="start-pause-btn" onclick="toggleStartPause()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xl py-4 px-8 rounded-2xl flex items-center justify-center gap-x-3 min-h-[52px]" title="Start or pause the main stopwatch" aria-label="Start or pause main timer">
-                <i class="fa-solid fa-play mr-2" aria-hidden="true"></i> <span id="start-pause-text">START</span>
-            </button>
-            <button id="element-lap-btn" onclick="handleElementLapInCycles()" class="hidden bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Record split time to the next element (does not reset the cycle timer)" aria-label="Element Lap — record observation for next element">
-                <i class="fa-solid fa-stopwatch" aria-hidden="true"></i> <span>ELEMENT LAP</span>
-            </button>
-            <button id="lap-btn" onclick="handleLapButton()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Split and define the next work element" aria-label="Element Lap — split next element">
-                <i class="fa-solid fa-flag mr-1" aria-hidden="true"></i> <span id="lap-btn-text">ELEMENT LAP</span>
-            </button>
-            <button id="cycle-reset-btn" onclick="cycleReset()" class="bg-zinc-700 hover:bg-zinc-600 text-white font-semibold py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 text-lg border border-zinc-600 min-h-[52px]" title="Reset main timer to zero without deleting saved cycles or observations" aria-label="Cycle Reset — clear main timer">
-                <i class="fa-solid fa-redo" aria-hidden="true"></i> <span>Cycle Reset</span>
-            </button>
-        </div>
-
-        <!-- ========== STATS + OEE + FLUCT (Enhanced) ========== -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
-            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
-                <div class="text-xs text-zinc-400">ELEMENTS / CYCLES</div>
-                <div id="lap-count" class="text-3xl font-semibold">0</div>
-            </div>
-            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
-                <div class="text-xs text-zinc-400">TOTAL OBSERVED</div>
-                <div id="total-time" class="text-3xl font-semibold font-mono">00:00.00</div>
-            </div>
-            <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
-                <div class="text-xs text-zinc-400 flex items-center justify-center gap-0.5">AVG CYCLE / WACT
-                    <button type="button" onclick="showMetricInfo('wact')" class="metric-info-btn text-zinc-500" aria-label="What is WACT?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                </div>
-                <div id="avg-cycle" class="text-2xl sm:text-3xl font-semibold font-mono">—</div>
-            </div>
-            <!-- OEE / Performance Card -->
-            <div class="bg-emerald-950 border border-emerald-800 rounded-2xl p-4 text-center">
-                <div class="text-xs text-emerald-400 tracking-widest flex items-center justify-center gap-0.5">PERFORMANCE %
-                    <button type="button" onclick="showMetricInfo('performance')" class="metric-info-btn" aria-label="What is Performance %?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                </div>
-                <div id="oee-performance" class="text-2xl sm:text-3xl font-semibold font-mono text-emerald-400">—</div>
-                <div id="oee-detail" class="text-[10px] text-emerald-400 mt-0.5">This station vs Takt</div>
-            </div>
-            <!-- FLUCT Card (Prominent) -->
-            <div class="bg-zinc-900 border border-emerald-800 rounded-2xl p-4 text-center col-span-2 sm:col-span-1">
-                <div class="text-xs text-emerald-400 flex items-center justify-center gap-0.5">FLUCT (Max-Min)
-                    <button type="button" onclick="showMetricInfo('fluct')" class="metric-info-btn" aria-label="What is FLUCT?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                </div>
-                <div id="fluct-display" class="text-xl sm:text-2xl font-semibold font-mono text-emerald-400">—</div>
-                <div id="fluct-pct" class="text-[10px] text-emerald-400" title="FLUCT % = (Max − Min) ÷ Avg × 100"></div>
-            </div>
         </div>
 
         <!-- TAKT / WACT Calculator -->
@@ -1172,6 +1145,97 @@
             </div>
             <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
                 <button onclick="closeElementalModal()" class="px-8 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]" title="Close and return to study" aria-label="Done — close elemental timer">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== STUDY DETAILS PANEL (capture metadata) ========== -->
+    <div id="study-details-panel" onclick="if (event.target.id === 'study-details-panel') closeStudyDetailsPanel()" class="hidden fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-[100] p-0 sm:p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 sm:rounded-3xl w-full max-w-lg max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col">
+            <div class="px-5 sm:px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3 flex-shrink-0">
+                <div class="min-w-0">
+                    <div class="text-amber-400 text-xs tracking-widest">STUDY SETUP</div>
+                    <div class="font-semibold text-xl">Study Details</div>
+                    <div class="text-xs text-zinc-500 mt-1">Area, station, shift, and standards — set once before timing.</div>
+                </div>
+                <button type="button" onclick="closeStudyDetailsPanel()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" title="Close study details" aria-label="Close study details">×</button>
+            </div>
+            <div class="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5">
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-3">IDENTITY</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">AREA / CELL</label>
+                            <select id="area-select" onchange="onAreaChange()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">STATION</label>
+                            <input id="station-input" type="text" placeholder="e.g. Station 3, Sub-assembly A" oninput="onStationChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">DATE</label>
+                            <input id="study-date" type="date" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">OPERATION / JOB NAME</label>
+                            <input id="study-name" type="text" placeholder="e.g. Hardware Kits Assembly" oninput="onStudyNameChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">SHIFT</label>
+                            <select id="study-shift" onchange="onShiftChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                                <option value="Day">Day</option>
+                                <option value="Afternoon">Afternoon</option>
+                                <option value="Night">Night</option>
+                                <option value="Custom">Custom</option>
+                            </select>
+                        </div>
+                        <div id="study-shift-custom-wrap" class="hidden">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">CUSTOM SHIFT LABEL</label>
+                            <input id="study-shift-custom" type="text" placeholder="e.g. Weekend A, 12-hr Front Half" oninput="saveToStorage()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-3">PRODUCTION</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">OBSERVED OPERATOR</label>
+                            <input id="study-observed-operator" type="text" placeholder="e.g. J. Smith" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">PART NUMBER / SKU</label>
+                            <input id="study-part-number" type="text" placeholder="e.g. ASM-02-KIT-A" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">TARGET OUTPUT / LINE SPEED</label>
+                            <input id="study-target-output" type="number" min="0" step="1" placeholder="e.g. 240" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-3">STANDARDS</div>
+                    <div class="flex flex-col sm:flex-row sm:items-end gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1 flex items-center gap-1">ALLOWANCE %
+                                <button type="button" onclick="showMetricInfo('allowance')" class="metric-info-btn text-zinc-500" aria-label="What is allowance?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                            </label>
+                            <input id="allowance-input" type="number" value="12" min="0" max="50" step="1" onchange="updateStandardTimes()" class="w-28 bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-2.5 text-lg font-mono text-center min-h-[48px]">
+                        </div>
+                        <div class="text-xs text-zinc-500 pb-2">Standard Time = Avg × (1 + allowance%)</div>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-2 pt-1">
+                    <button id="link-studies-btn" type="button" onclick="openLinkStudiesModal()" class="hidden flex items-center justify-center gap-x-2 px-4 py-3 text-sm bg-zinc-800 hover:bg-zinc-700 text-violet-300 rounded-2xl border border-violet-800 w-full min-h-[44px]" title="Link atomic studies as sub-processes" aria-label="Link sub-process studies">
+                        <i class="fa-solid fa-link"></i> <span>Link Sub-Processes</span>
+                    </button>
+                    <button id="copy-template-btn" type="button" onclick="openCopyTemplateModal()" class="hidden flex items-center justify-center gap-x-2 px-4 py-3 text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl border border-zinc-700 w-full min-h-[44px]">
+                        <i class="fa-solid fa-copy"></i> <span>Copy / Import Elements</span>
+                    </button>
+                </div>
+            </div>
+            <div class="study-details-footer px-5 sm:px-6 py-4 border-t border-zinc-700 flex flex-col-reverse sm:flex-row justify-end gap-3 flex-shrink-0">
+                <button type="button" onclick="closeStudyDetailsPanel()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Cancel</button>
+                <button type="button" onclick="closeStudyDetailsPanel()" class="px-6 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold min-h-[48px]">Start Timing</button>
             </div>
         </div>
     </div>

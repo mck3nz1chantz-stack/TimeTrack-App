@@ -26,9 +26,18 @@ Never break existing timer, lap, observation, role permission, or export behavio
 - **Exports**: exportStudyCSV (Ignition-friendly columns, quoted names, SUMMARY rows) and exportStudyJSON. Must stay backward compatible.
 - **Mobile/Industrial UX**: Large tap targets (min-h-[52px]), responsive grids that stack on <400px, readable timer (text-[44px] sm:text-[76px] etc.), consistent zinc/amber/emerald palette, industrial shadows.
 
+## Companion Skill: Mobile UX Cross-Check
+
+**Any change that touches UI, layout, modals, tables, forms, navigation, or responsive classes** must also run the **`mobile-ux-crosscheck`** skill (`.grok/skills/mobile-ux-crosscheck/SKILL.md`, project copy: `mobile-ux-crosscheck.md`).
+
+- Pre-Change: run both skills' planning questions
+- Post-Edit: end with **Consistency Audit** + **Mobile UX Cross-Check** sections
+- Consistency reviewer owns timer/role/export invariants; mobile-ux-crosscheck owns tap targets, safe areas, scroll discipline, readability
+
 ## Pre-Change Audit (Run Every Time)
 1. Read the current full app file (NewStandardv*.html / newstandard-*.js or relevant large sections) with read_file to see exact current implementation and line numbers.
-2. Classify the intended change: Does it touch timer logic? Role checks? Rendering? Export format? Allowance calc? New UI control?
+2. If the change touches UI/layout: read and run **mobile-ux-crosscheck** Pre-Change questions in parallel.
+3. Classify the intended change: Does it touch timer logic? Role checks? Rendering? Export format? Allowance calc? New UI control?
 3. Confirm the edit is **surgical** — smallest possible diff that achieves the goal. Avoid rewriting large functions unless necessary for the feature.
 4. Check against invariants below. If any would be violated, redesign the approach or explicitly note the trade-off and get user confirmation.
 5. Plan the exact render/save calls that must follow the mutation.
@@ -41,7 +50,7 @@ Never break existing timer, lap, observation, role permission, or export behavio
 - **Standard Time Propagation**: Changing allowance-input must trigger updateStandardTimes() → renderLaps() + cycle summary. All places showing "Standard Time" or "Standard Cycle" use the same formula.
 - **Render After Mutate**: Any push/splice/edit to laps[] or cycleTimes[] or study data → immediate renderLaps() and/or renderCycleObservations() and saveToStorage(). Missing this is the #1 source of "forgotten" state bugs.
 - **Export Compatibility**: CSV header and row structure (StudyID,StudyName,Area,Date...,StandardTime_ms,StandardTime_formatted,Notes) must not change in breaking ways. JSON must include all pre-computed standardTime/obs* fields from finalizeAndSaveStudy.
-- **Mobile Usability & Output Quality**: New buttons/inputs get min-h-[52px] or equivalent large targets. Tables remain horizontally scrollable. The Standardization Document modal/preview and PDF export flow must be usable and reliable on phones (readable text, scrollable content, dependable download). No tiny tap areas on phone. PDF/download flows are preferred over in-app print for cross-device reliability.
+- **Mobile Usability & Output Quality**: New buttons/inputs get min-h-[52px] (primary) or min-h-[44px] min-w-[44px] (secondary/icon). Tables use contained overflow-x-auto — never page-level horizontal scroll on phone. The Standardization Document modal/preview and PDF export flow must be usable and reliable on phones (readable text, scrollable content, dependable download). No tap targets below 44×44px on mobile. Fixed bottom UI (toasts, banners) must respect safe-area insets. PDF/download flows are preferred over in-app print for cross-device reliability. Verify with **mobile-ux-crosscheck** Post-Edit checklist.
 - **localStorage Versioning**: If schema evolves (new fields in studies), either keep old keys working or add migration in loadFromStorage. Never silently corrupt existing user data on reload.
 - **No CDN Breakage for Portability**: Keep Tailwind script and FontAwesome link unless user explicitly asks to remove (acknowledge iOS local-file limitations honestly).
 - **Lean & DRY Codebase (Bloat/Duplication Guard)**: Changes must not introduce unnecessary duplication or bloat. Before coding, scan for existing similar logic (role checks, saveToStorage calls, time formatting, render patterns, button state toggles). Extend helpers instead of copying blocks. New code must reuse established patterns (industrial cards, min-h-[52px] targets, zinc/amber palette). Net LOC growth must be justified by user value; prefer minimal viable slices. Dead code or rarely-used paths should be flagged for removal or toggle-hiding.
@@ -65,7 +74,7 @@ After writing the edit:
 - Justify any net LOC increase >20 lines with clear user value for shop-floor use. Aim for minimal viable implementation.
 
 ## Response Discipline (When This Skill Is Active)
-Lead with the deliverable or the edit. Then include a short "Consistency Audit" section:
+Lead with the deliverable or the edit. Then include a short "Consistency Audit" section (and **Mobile UX Cross-Check** when UI was touched — see `mobile-ux-crosscheck` skill):
 - Preserved: list 3-5 key invariants (include Lean & DRY)
 - Risk mitigated: what could have broken but didn't
 - Bloat/Duplication: No new duplication introduced (or: consolidated X). Reused Y pattern. Net LOC: +Z (justified because...)

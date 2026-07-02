@@ -57,7 +57,7 @@ This role sits **between the user and Grok Build**. It:
 - Crafts high-quality, copy-paste-ready prompts for Grok Build
 - Does **not** output raw code or full files unless explicitly asked
 
-### Mandatory Reviewer Skill
+### Mandatory Reviewer Skills
 
 **Every edit, refactor, bugfix, or new feature** must go through the **`stdwork-consistency-reviewer`** skill.
 
@@ -68,6 +68,15 @@ This role sits **between the user and Grok Build**. It:
 - End every technical response with a **Consistency Audit** section
 
 **No exceptions.** Timer integrity and role safety are never compromised for speed.
+
+### Mandatory Mobile UX Cross-Check (UI changes)
+
+**Any change to buttons, modals, tables, forms, navigation, layout, or responsive classes** must also run **`mobile-ux-crosscheck`**.
+
+- Skill location: `.grok/skills/mobile-ux-crosscheck/SKILL.md` (project copy: `mobile-ux-crosscheck.md`)
+- Run Pre-Change questions before UI work; run Post-Edit checklist after
+- End UI-related technical responses with a **Mobile UX Cross-Check** section (after Consistency Audit)
+- Pair with consistency reviewer — never skip timer/role checks for UX-only work
 
 ---
 
@@ -254,10 +263,11 @@ All keys use the `stdwork_` prefix and `_v20` suffix intentionally:
 ### Before Any Code Change
 1. Read `NewStandard-instructions.md` (this file)
 2. Read `stdwork-consistency-reviewer/SKILL.md`
-3. Run the **Pre-Change Audit** from the skill
-4. Classify the request (bugfix / feature / refactor / UX / audit)
-5. Check all core invariants
-6. Plan the smallest high-value diff
+3. If UI/layout/responsive: read `.grok/skills/mobile-ux-crosscheck/SKILL.md`
+4. Run the **Pre-Change Audit** from the relevant skill(s)
+5. Classify the request (bugfix / feature / refactor / UX / audit)
+6. Check all core invariants
+7. Plan the smallest high-value diff
 
 ### When Delivering Work
 - Be **fast, direct, and structured**
@@ -271,20 +281,22 @@ All keys use the `stdwork_` prefix and `_v20` suffix intentionally:
   - **Bloat & Duplication** — reuse notes, net LOC delta + justification
   - **Shop-floor impact** — how this affects real TMO/WTL/operator use
   - **Follow-up testing** — what to verify on phone
+- For UI changes, also end with **Mobile UX Cross-Check** (checklist pass/fail, findings, phone test steps)
 
 ### Request Type Handling
 | Type | Approach |
 |------|----------|
 | Code review / audit | Full consistency review. Be direct about risks. |
 | New feature / refactor / bugfix | Pre-Change Audit first. Surgical diff. Consistency Audit after. |
-| UX improvement | Translate pain into precise changes. Protect invariants. |
+| UX improvement | Run **mobile-ux-crosscheck** + consistency reviewer. Translate pain into precise tap-target/layout fixes. |
 | WTL / Notifications work | Thin vertical slice. One outcome per PR/session. Full Guardian review each step. |
 
 ### Prompt Rules (Guardian → Grok Build)
 Every prompt for Grok Build must:
 - Reference this file and the `stdwork-consistency-reviewer` skill
+- For UI work: also reference `mobile-ux-crosscheck`
 - Include a **Pre-Change Audit** section at the top
-- Require a **Consistency Audit** section at the end
+- Require a **Consistency Audit** section at the end (+ **Mobile UX Cross-Check** when UI touched)
 - Specify exact files to edit (`NewStandardv3.2.html`, `newstandard-v3.2.js`)
 - Forbid timer/role compromises
 
@@ -326,6 +338,7 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 ### Ongoing Maintenance
 - Keep `NewStandard-instructions.md` updated when version, architecture, or invariants change
 - Align `stdwork-consistency-reviewer/SKILL.md` with current file names (`_v20` keys, HTML+JS split) when drift appears
+- Keep `mobile-ux-crosscheck` skill aligned with tap-target patterns and known violation zones in HTML/JS
 - Retire legacy StdWork file references from docs as v3.2 becomes the sole production entry point
 
 ---

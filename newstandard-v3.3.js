@@ -30,6 +30,7 @@
         let pendingDeleteStudyId = null;
         let captureStudyId = null;         // loaded study id for in-place edits
         let captureChildStudyRefs = [];    // linked sub-process refs while in capture view
+        let captureOpenStudyDetailsOnShow = false; // auto-open Study Details panel once on new study
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -795,7 +796,7 @@
             container.innerHTML = '';
             areas.forEach(area => {
                 const label = document.createElement('label');
-                label.className = 'flex items-center gap-2 px-2 py-1.5 bg-zinc-900 border border-zinc-700 rounded-xl text-xs min-h-[36px] cursor-pointer';
+                label.className = 'flex items-center gap-2 px-2 py-1.5 bg-zinc-900 border border-zinc-700 rounded-xl text-xs min-h-[44px] cursor-pointer';
                 label.innerHTML = `<input type="checkbox" id="${prefix}-${area}" value="${area}" class="rounded border-zinc-600 text-amber-500 focus:ring-amber-500"> <span class="font-mono">${area}</span>`;
                 container.appendChild(label);
             });
@@ -969,11 +970,13 @@
             updateCopyTemplateButtonVisibility();
             updateLinkStudiesButtonVisibility();
             updateOEEPerformanceCard();
+            updateCaptureContextChip();
         }
 
         function onStationChange() {
             if (isReadOnlyMode()) return;
             persistCaptureStudyFields();
+            updateCaptureContextChip();
         }
 
         function getCaptureMetaFields() {
@@ -988,17 +991,121 @@
         function onCaptureMetaChange() {
             if (isReadOnlyMode()) return;
             persistCaptureStudyFields();
+            updateCaptureContextChip();
+        }
+
+        function onStudyNameChange() {
+            updateCaptureContextChip();
+            if (!isReadOnlyMode()) persistCaptureStudyFields();
+        }
+
+        function updateCaptureContextChip() {
+            const textEl = document.getElementById('capture-context-text');
+            if (!textEl) return;
+            const area = document.getElementById('area-select')?.value?.trim() || '';
+            const station = document.getElementById('station-input')?.value?.trim() || '';
+            const job = document.getElementById('study-name')?.value?.trim() || '';
+            const areaLabel = area || 'No area';
+            const stationLabel = station || 'No station';
+            const jobLabel = job || 'Untitled study';
+            textEl.textContent = `${areaLabel} · ${stationLabel} · ${jobLabel}`;
+        }
+
+        function openStudyDetailsPanel() {
+            const panel = document.getElementById('study-details-panel');
+            if (!panel) return;
+            panel.classList.remove('hidden');
+            panel.classList.add('flex');
+            syncCaptureMetaReadOnly();
+            updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
+        }
+
+        function closeStudyDetailsPanel() {
+            const panel = document.getElementById('study-details-panel');
+            if (!panel) return;
+            panel.classList.remove('flex');
+            panel.classList.add('hidden');
+            updateCaptureContextChip();
+        }
+
+        function syncCaptureStatLabel() {
+            const label = document.getElementById('capture-stat-lap-label');
+            if (!label) return;
+            label.textContent = workflowMode === 'cycles' ? 'Cycles' : 'Elements';
+        }
+
+        function scrollToCaptureSection(sectionId) {
+            closeCaptureOverflowMenu();
+            const el = document.getElementById(sectionId);
+            if (!el) return;
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function openCaptureTaktTools() {
+            closeCaptureOverflowMenu();
+            scrollToCaptureSection('takt-calculator-section');
+        }
+
+        function openCapturePeriodicSection() {
+            closeCaptureOverflowMenu();
+            scrollToCaptureSection('periodic-work-section');
+        }
+
+        function openCaptureWorkInstructions() {
+            const body = document.getElementById('work-instructions-body');
+            if (body?.classList.contains('hidden')) toggleWorkInstructionsSection();
+            scrollToCaptureSection('work-instructions-section');
+        }
+
+        function toggleCaptureOverflowMenu() {
+            const menu = document.getElementById('capture-overflow-menu');
+            if (!menu) return;
+            const opening = menu.classList.contains('hidden');
+            closeCaptureOverflowMenu();
+            if (opening) menu.classList.remove('hidden');
+        }
+
+        function closeCaptureOverflowMenu() {
+            const menu = document.getElementById('capture-overflow-menu');
+            if (menu) menu.classList.add('hidden');
+        }
+
+        function bindCaptureOverflowMenu() {
+            if (document.body.dataset.captureOverflowBound) return;
+            document.body.dataset.captureOverflowBound = '1';
+            document.addEventListener('click', (e) => {
+                const wrap = document.getElementById('capture-overflow-wrap');
+                if (!wrap || wrap.contains(e.target)) return;
+                closeCaptureOverflowMenu();
+            });
+        }
+
+        function updateCapturePeriodicBadge() {
+            const badge = document.getElementById('capture-periodic-badge');
+            if (!badge) return;
+            const flagged = laps.filter(l => !isRegularElement(l)).length;
+            const count = periodicWorkItems.length + flagged;
+            badge.textContent = count > 9 ? '9+' : String(count);
+            badge.classList.toggle('hidden', count === 0);
         }
 
         function syncCaptureMetaReadOnly() {
             const readOnly = isReadOnlyMode();
-            ['station-input', 'study-observed-operator', 'study-part-number', 'study-target-output'].forEach(id => {
+            ['station-input', 'study-observed-operator', 'study-part-number', 'study-target-output',
+                'study-name', 'study-date', 'study-shift', 'study-shift-custom', 'allowance-input'].forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
                 el.disabled = readOnly;
                 el.classList.toggle('opacity-60', readOnly);
                 el.classList.toggle('cursor-not-allowed', readOnly);
             });
+            const areaSel = document.getElementById('area-select');
+            if (areaSel) {
+                areaSel.disabled = readOnly;
+                areaSel.classList.toggle('opacity-60', readOnly);
+                areaSel.classList.toggle('cursor-not-allowed', readOnly);
+            }
             updateLinkStudiesButtonVisibility();
             renderLinkedStudiesPanel();
         }
@@ -1042,10 +1149,11 @@
             }
             el.textContent = message;
             el.className = [
-                'fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] px-5 py-3 rounded-2xl text-sm font-semibold shadow-xl',
+                'fixed left-1/2 -translate-x-1/2 z-[200] px-5 py-3 rounded-2xl text-sm font-semibold shadow-xl',
                 'transition-all duration-300 max-w-[90vw] text-center',
                 type === 'success' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-zinc-950'
             ].join(' ');
+            el.style.bottom = 'max(1.5rem, env(safe-area-inset-bottom, 0px))';
             el.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
             clearTimeout(el._hideTimer);
             el._hideTimer = setTimeout(() => {
@@ -1380,18 +1488,18 @@
                 perfEl.textContent = performance + '%';
 
                 if (performance >= 95) {
-                    perfEl.className = 'text-3xl font-semibold font-mono text-emerald-400';
+                    perfEl.className = 'font-mono font-semibold text-base leading-tight text-emerald-400';
                     detailEl.textContent = 'Station meets Takt — good capability';
                 } else if (performance >= 85) {
-                    perfEl.className = 'text-3xl font-semibold font-mono text-amber-400';
+                    perfEl.className = 'font-mono font-semibold text-base leading-tight text-amber-400';
                     detailEl.textContent = 'Station close to Takt — monitor';
                 } else {
-                    perfEl.className = 'text-3xl font-semibold font-mono text-red-400';
+                    perfEl.className = 'font-mono font-semibold text-base leading-tight text-red-400';
                     detailEl.textContent = 'Station behind Takt — review elements';
                 }
             } else {
                 perfEl.textContent = '—';
-                perfEl.className = 'text-3xl font-semibold font-mono text-emerald-400';
+                perfEl.className = 'font-mono font-semibold text-base leading-tight text-emerald-400';
                 detailEl.textContent = 'This station vs Takt';
             }
         }
@@ -1542,7 +1650,7 @@
 
                 const canEditName = !readOnly;
                 const deleteButton = (readOnly || isCycleMode) ? '' :
-                    `<button onclick="deleteElement(${index})" class="text-xs px-2 py-1.5 text-red-400 hover:text-red-500" title="Delete element" aria-label="Delete element"><i class="fa-solid fa-trash"></i></button>`;
+                    `<button onclick="deleteElement(${index})" class="inline-flex items-center justify-center text-xs px-2 py-1.5 text-red-400 hover:text-red-500 min-h-[44px] min-w-[44px]" title="Delete element" aria-label="Delete element"><i class="fa-solid fa-trash"></i></button>`;
 
                 const typeSelect = (readOnly || isCycleMode) ?
                     `<span class="text-[10px] uppercase tracking-wide text-zinc-500">${workType === 'regular' ? '—' : workType}</span>` :
@@ -1574,7 +1682,7 @@
 
                 const hasStdWorkNotes = !!(lap.keyPoints?.trim() || lap.reasonsWhy?.trim());
                 const stdWorkBtn = isRegularElement(lap)
-                    ? `<button type="button" onclick="toggleLapStdWorkRow(${index})" class="text-xs px-2 py-1.5 rounded-xl border min-h-[36px] min-w-[36px] ${hasStdWorkNotes ? 'border-amber-500/50 text-amber-400 bg-amber-950/20' : 'border-zinc-700 text-zinc-400 bg-zinc-800 hover:bg-zinc-700'}" title="Key Points & Reasons Why" aria-label="Key Points and Reasons Why"><i class="fa-solid fa-list-check"></i></button>`
+                    ? `<button type="button" onclick="toggleLapStdWorkRow(${index})" class="inline-flex items-center justify-center text-xs px-2 py-1.5 rounded-xl border min-h-[44px] min-w-[44px] ${hasStdWorkNotes ? 'border-amber-500/50 text-amber-400 bg-amber-950/20' : 'border-zinc-700 text-zinc-400 bg-zinc-800 hover:bg-zinc-700'}" title="Key Points & Reasons Why" aria-label="Key Points and Reasons Why"><i class="fa-solid fa-list-check"></i></button>`
                     : '';
 
                 let contribHTML = '';
@@ -1591,7 +1699,7 @@
                 tr.innerHTML = `
                     <td class="py-2 px-2 sm:py-3 sm:px-5 font-mono text-amber-400 w-8 sm:w-10">${lap.number}</td>
                     <td class="py-2 px-2 sm:py-3 sm:px-5 min-w-0">
-                        <div contenteditable="${canEditName}" class="element-name px-2 sm:px-3 py-1 rounded-lg border border-transparent hover:border-zinc-700 focus:border-amber-500 min-h-[28px] outline-none text-xs sm:text-sm" data-index="${index}">${lap.name || ''}</div>
+                        <div contenteditable="${canEditName}" class="element-name px-2 sm:px-3 py-1 rounded-lg border border-transparent hover:border-zinc-700 focus:border-amber-500 min-h-[44px] sm:min-h-[28px] outline-none text-xs sm:text-sm" data-index="${index}">${lap.name || ''}</div>
                         ${contribHTML}
                         ${mobileSummary}
                     </td>
@@ -1601,9 +1709,9 @@
                     <td class="hidden md:table-cell py-2 px-2 sm:py-3 sm:px-5 font-mono text-xs text-zinc-400">${lowHigh}</td>
                     <td class="py-2 px-2 sm:py-3 sm:px-5 font-mono text-emerald-400">${hasObservations ? formatTime(standardTime) : '—'}</td>
                     <td class="hidden sm:table-cell py-2 px-2 sm:py-3 sm:px-5">${varianceHTML}</td>
-                    <td class="py-2 px-2 sm:py-3 sm:px-5 text-right w-14 sm:w-20">
+                    <td class="py-2 px-2 sm:py-3 sm:px-5 text-right whitespace-nowrap">
                         ${stdWorkBtn}
-                        <button onclick="openElementalModal(${index})" class="text-xs px-2 sm:px-3 py-1.5 bg-zinc-800 hover:bg-amber-500 hover:text-zinc-950 rounded-xl mr-1 min-h-[36px] min-w-[36px]" title="${readOnly ? 'View element details' : 'Time observations for this element'}" aria-label="${readOnly ? 'View element details' : 'Time observations'}"><i class="fa-solid fa-${readOnly ? 'eye' : 'clock'}"></i></button>
+                        <button onclick="openElementalModal(${index})" class="inline-flex items-center justify-center text-xs px-2 sm:px-3 py-1.5 bg-zinc-800 hover:bg-amber-500 hover:text-zinc-950 rounded-xl mr-1 min-h-[44px] min-w-[44px]" title="${readOnly ? 'View element details' : 'Time observations for this element'}" aria-label="${readOnly ? 'View element details' : 'Time observations'}"><i class="fa-solid fa-${readOnly ? 'eye' : 'clock'}"></i></button>
                         ${deleteButton}
                     </td>
                 `;
@@ -1759,20 +1867,13 @@
             const totalMs = elapsedTime || (isRunning ? Date.now() - startTime : 0);
             if (totalTimeEl) totalTimeEl.textContent = formatTime(totalMs);
 
-            if (workflowMode === 'cycles' && cycleTimes.length > 0) {
+            const wactMs = getCurrentWACT();
+            if (wactMs > 0 && avgCycleEl) {
+                avgCycleEl.textContent = formatTime(wactMs);
+            } else if (workflowMode === 'cycles' && cycleTimes.length > 0) {
                 const avg = cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length;
                 if (avgCycleEl) avgCycleEl.textContent = formatTime(Math.round(avg));
-                if (fluctEl && cycleTimes.length > 1) {
-                    const max = Math.max(...cycleTimes);
-                    const min = Math.min(...cycleTimes);
-                    fluctEl.textContent = formatTime(max - min);
-                    if (fluctPctEl) fluctPctEl.textContent = 'FLUCT % ' + formatFluctPctDisplay(min, max, Math.round(avg));
-                } else {
-                    if (fluctEl) fluctEl.textContent = '—';
-                    if (fluctPctEl) fluctPctEl.textContent = '';
-                }
             } else if (laps.length > 0) {
-                // Simple element-based avg for display
                 let total = 0;
                 let count = 0;
                 laps.forEach(l => {
@@ -1780,11 +1881,22 @@
                     if (st.count > 0) { total += st.avg; count++; }
                 });
                 if (count > 0 && avgCycleEl) avgCycleEl.textContent = formatTime(Math.round(total / count));
+            } else if (avgCycleEl) {
+                avgCycleEl.textContent = '—';
+            }
+
+            if (workflowMode === 'cycles' && cycleTimes.length > 1) {
+                const avg = cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length;
+                const max = Math.max(...cycleTimes);
+                const min = Math.min(...cycleTimes);
+                if (fluctEl) fluctEl.textContent = formatTime(max - min);
+                if (fluctPctEl) fluctPctEl.textContent = 'FLUCT % ' + formatFluctPctDisplay(min, max, Math.round(avg));
             } else {
-                if (avgCycleEl) avgCycleEl.textContent = '—';
                 if (fluctEl) fluctEl.textContent = '—';
                 if (fluctPctEl) fluctPctEl.textContent = '';
             }
+            syncCaptureStatLabel();
+            updateCapturePeriodicBadge();
         }
 
         function updateFinalizeSection() {
@@ -2303,8 +2415,8 @@
                                 <div class="text-xs text-amber-400 mt-1">Reason: ${entry.deleteReason}</div>
                             </div>
                             <div class="flex gap-2">
-                                <button onclick="recoverStudy(${index}); event.stopImmediatePropagation()" class="px-4 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-500 rounded-xl text-white">Recover</button>
-                                <button onclick="permanentDeleteFromAudit(${index}); event.stopImmediatePropagation()" class="px-4 py-1.5 text-xs bg-red-600 hover:bg-red-500 rounded-xl text-white">Delete Forever</button>
+                                <button onclick="recoverStudy(${index}); event.stopImmediatePropagation()" class="px-4 py-2 text-xs bg-emerald-600 hover:bg-emerald-500 rounded-xl text-white min-h-[44px]">Recover</button>
+                                <button onclick="permanentDeleteFromAudit(${index}); event.stopImmediatePropagation()" class="px-4 py-2 text-xs bg-red-600 hover:bg-red-500 rounded-xl text-white min-h-[44px]">Delete Forever</button>
                             </div>
                         </div>
                     `;
@@ -2520,11 +2632,11 @@
                             <button onclick="loadStudyIntoCapture(${study.id}, ${canEdit})" class="px-4 py-2 ${canEdit ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-zinc-800 hover:bg-zinc-700'} rounded-2xl text-sm whitespace-nowrap min-h-[44px]">
                                 ${canEdit ? 'Load & Edit' : 'View Only'}
                             </button>
-                            <div class="flex gap-1">
-                                ${canDelete ? `<button onclick="deleteStudy(${study.id}); event.stopImmediatePropagation()" class="px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs flex items-center gap-x-1" title="Delete study (moves to Audit Log for recovery)" aria-label="Delete study"><i class="fa-solid fa-trash"></i></button>` : ''}
-                                <button onclick="exportStudyJSON(${study.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs" title="Export this study as JSON" aria-label="Export study as JSON"><i class="fa-solid fa-file-code"></i></button>
-                                <button onclick="exportStudyCSV(${study.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs" title="Export this study as CSV (elements/cycles)" aria-label="Export study as CSV"><i class="fa-solid fa-file-csv"></i></button>
-                                <button onclick="openStandardizationDocumentFromStudy(${study.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-zinc-800 hover:bg-amber-500/20 hover:border-amber-500/50 rounded-2xl text-xs border border-transparent" title="Generate Standardization Document" aria-label="Generate Standardization Document"><i class="fa-solid fa-file-lines text-amber-400"></i></button>
+                            <div class="flex gap-2">
+                                ${canDelete ? `<button onclick="deleteStudy(${study.id}); event.stopImmediatePropagation()" class="inline-flex items-center justify-center px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Delete study (moves to Audit Log for recovery)" aria-label="Delete study"><i class="fa-solid fa-trash"></i></button>` : ''}
+                                <button onclick="exportStudyJSON(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export this study as JSON" aria-label="Export study as JSON"><i class="fa-solid fa-file-code"></i></button>
+                                <button onclick="exportStudyCSV(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export study as CSV (elements/cycles)" aria-label="Export study as CSV"><i class="fa-solid fa-file-csv"></i></button>
+                                <button onclick="openStandardizationDocumentFromStudy(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-amber-500/20 hover:border-amber-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Generate Standardization Document" aria-label="Generate Standardization Document"><i class="fa-solid fa-file-lines text-amber-400"></i></button>
                             </div>
                         </div>
                     </div>
@@ -2633,6 +2745,7 @@
             renderPeriodicWork();
             renderLinkedStudiesPanel();
             updateLinkStudiesButtonVisibility();
+            updateCaptureContextChip();
         }
 
         // ==================== 13. INITIALIZATION (ENHANCED) ====================
@@ -2653,6 +2766,7 @@
             }
 
             bindHeaderOverflowMenu();
+            bindCaptureOverflowMenu();
             bindLoginEnterKey();
             updateAppVersionBadge();
 
@@ -2728,6 +2842,14 @@
                 initTaktCalculatorCollapse();
                 initWorkInstructionsCollapse();
                 renderWorkInstructions();
+                updateCaptureContextChip();
+                syncCaptureStatLabel();
+                updateCapturePeriodicBadge();
+                closeCaptureOverflowMenu();
+                if (captureOpenStudyDetailsOnShow) {
+                    captureOpenStudyDetailsOnShow = false;
+                    openStudyDetailsPanel();
+                }
             }
         }
 
@@ -2761,6 +2883,7 @@
 
         function setWorkflowMode(mode) {
             workflowMode = mode;
+            syncCaptureStatLabel();
 
             const elBtn = document.getElementById('mode-elements');
             const cyBtn = document.getElementById('mode-cycles');
@@ -2819,12 +2942,14 @@
         // ---------- Entry points ----------
         function startNewStudyAsAdmin() {
             resetCaptureState();
+            captureOpenStudyDetailsOnShow = true;
             switchView('capture');
             setWorkflowMode('elements');
             populateCaptureAreas();
             renderLaps();
             updateCopyTemplateButtonVisibility();
             updateLinkStudiesButtonVisibility();
+            updateCaptureContextChip();
         }
 
         function startNewStudyAsTMO() {
@@ -2832,11 +2957,13 @@
             resetCaptureState();
             const sel = document.getElementById('area-select');
             if (sel && currentUser.assignedCell) sel.value = currentUser.assignedCell;
+            captureOpenStudyDetailsOnShow = true;
             switchView('capture');
             setWorkflowMode('elements');
             renderLaps();
             updateCopyTemplateButtonVisibility();
             updateLinkStudiesButtonVisibility();
+            updateCaptureContextChip();
         }
 
         function openManageModal() {
@@ -4122,7 +4249,7 @@
                 const row = document.createElement('div');
                 row.className = 'flex justify-between px-3 py-1 text-sm hover:bg-zinc-900 rounded items-center';
                 const deleteBtn = readOnly ? '' :
-                    `<button onclick="deleteModalObs(${idx}); event.stopImmediatePropagation()" class="text-red-400 hover:text-red-500 px-2 min-h-[36px] min-w-[36px]">×</button>`;
+                    `<button onclick="deleteModalObs(${idx}); event.stopImmediatePropagation()" class="inline-flex items-center justify-center text-red-400 hover:text-red-500 px-2 min-h-[44px] min-w-[44px]" aria-label="Delete observation">×</button>`;
                 row.innerHTML = `
                     <span>#${idx+1} — <span class="font-semibold">${formatTime(obs)}</span></span>
                     ${deleteBtn}
@@ -4373,6 +4500,8 @@
 
             renderLinkedStudiesPanel();
             updateLinkStudiesButtonVisibility();
+            syncCaptureMetaReadOnly();
+            updateCaptureContextChip();
 
             refreshTAKT();
             calculateTAKT();
@@ -4619,6 +4748,7 @@
             section.classList.toggle('hidden', readOnly && !hasItems);
             const addBtns = document.getElementById('periodic-add-btns');
             if (addBtns) addBtns.classList.toggle('hidden', readOnly);
+            updateCapturePeriodicBadge();
 
             list.innerHTML = '';
             periodicWorkItems.forEach((item, index) => {
