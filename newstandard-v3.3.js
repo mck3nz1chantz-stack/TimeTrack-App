@@ -3736,6 +3736,10 @@
             syncWactContributionToggleUI();
             registerServiceWorker();
             initPwaSupport();
+            if (!window.__guidedTourResizeBound) {
+                window.__guidedTourResizeBound = true;
+                window.addEventListener('resize', () => refreshGuidedTourIfActive());
+            }
         }
 
         window.onload = init;
