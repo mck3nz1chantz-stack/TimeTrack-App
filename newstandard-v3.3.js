@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.1 - Core Logic (external file)
-//  v3.6.1 – Capture haptic feedback on primary timing actions
+//  NewStandard v3.6.2 - Core Logic (external file)
+//  v3.6.2 – VA/NNVA/Waste tooltips + glossary cheat sheet
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.1';
+        const APP_VERSION = '3.6.2';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -149,6 +149,52 @@
                 'waste': 'Waste'
             };
             return labels[normalizeVaCategory(va)] || 'Value-Added';
+        }
+
+        function getVaMetricInfoKey(va) {
+            const keys = { 'value-added': 'va', 'necessary-nva': 'nnva', 'waste': 'waste' };
+            return keys[normalizeVaCategory(va)] || 'va';
+        }
+
+        function getVaShortTip(va) {
+            const tips = {
+                'value-added': 'Work the customer pays for — directly changes the product',
+                'necessary-nva': 'Required today but not value-added — a kaizen target',
+                'waste': 'Could be removed now — extra motion, rework, or waiting'
+            };
+            return tips[normalizeVaCategory(va)] || tips['value-added'];
+        }
+
+        function renderVaInfoButton(metricKey, ariaLabel) {
+            const label = ariaLabel || 'Learn more';
+            return `<button type="button" onclick="showMetricInfo('${metricKey}')" class="metric-info-btn text-zinc-500 shrink-0" aria-label="${label}"><i class="fa-solid fa-info-circle"></i></button>`;
+        }
+
+        function renderVaTermChip(vaCat) {
+            const cat = normalizeVaCategory(vaCat);
+            const label = getVaCategoryLabel(cat);
+            const key = getVaMetricInfoKey(cat);
+            const tip = getVaShortTip(cat);
+            const colorClass = cat === 'waste' ? 'va-term-chip--waste'
+                : (cat === 'necessary-nva' ? 'va-term-chip--nnva' : 'va-term-chip--va');
+            return `<button type="button" onclick="showMetricInfo('${key}')" class="va-term-chip ${colorClass}" title="${tip}" aria-label="${getVaCategoryFullLabel(cat)} — ${tip}">${label}</button>`;
+        }
+
+        function renderVaFieldControl(index, vaCat, readOnly, isCycleMode) {
+            const cat = normalizeVaCategory(vaCat);
+            const colorClass = cat === 'waste' ? 'text-red-400 border-red-800/60'
+                : (cat === 'necessary-nva' ? 'text-amber-400 border-amber-800/60' : 'text-emerald-400 border-emerald-800/60');
+            if (readOnly || isCycleMode) {
+                return renderVaTermChip(cat);
+            }
+            return `<div class="inline-flex items-center gap-0.5 max-w-full">
+                <select onchange="setLapVaCategory(${index}, this.value)" class="va-category-select flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-lg px-1.5 py-1 text-[10px] min-h-[44px] sm:min-h-[32px] max-w-[5.5rem] ${colorClass}" title="${getVaShortTip(cat)}">
+                    <option value="value-added" ${cat === 'value-added' ? 'selected' : ''}>VA</option>
+                    <option value="necessary-nva" ${cat === 'necessary-nva' ? 'selected' : ''}>NNVA</option>
+                    <option value="waste" ${cat === 'waste' ? 'selected' : ''}>Waste</option>
+                </select>
+                ${renderVaInfoButton('vaCategories', 'What are VA, NNVA, and Waste?')}
+            </div>`;
         }
 
         function normalizeLapFields(lap) {
@@ -1383,6 +1429,11 @@
                 helpBtn.classList.toggle('hidden', !showHelp);
                 helpBtn.classList.toggle('flex', showHelp);
             }
+            const glossaryBtn = document.getElementById('header-glossary-btn');
+            if (glossaryBtn) {
+                glossaryBtn.classList.remove('hidden');
+                glossaryBtn.classList.add('flex');
+            }
             syncHeaderOverflowToggle();
             syncNotificationBadge();
         }
@@ -1404,6 +1455,9 @@
             if (logoutBtn) logoutBtn.classList.add('hidden');
             if (notifBtn) notifBtn.classList.add('hidden');
             if (overflowToggle) overflowToggle.classList.add('hidden');
+            const glossaryBtn = document.getElementById('header-glossary-btn');
+            if (glossaryBtn) glossaryBtn.classList.add('hidden');
+            closeGlossaryModal();
             closeHeaderOverflowMenu();
 
             document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
@@ -1447,7 +1501,7 @@
             const overlays = [
                 'study-details-panel', 'takt-wact-modal', 'or-rate-modal', 'elemental-modal',
                 'std-doc-modal', 'manage-modal', 'notifications-modal', 'copy-template-modal',
-                'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'delete-reason-modal',
+                'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'glossary-modal', 'delete-reason-modal',
                 'audit-log-modal'
             ];
             for (const id of overlays) {
@@ -1472,6 +1526,7 @@
                 'link-studies-modal': closeLinkStudiesModal,
                 'line-report-modal': closeLineReportModal,
                 'metric-info-modal': closeMetricInfo,
+                'glossary-modal': closeGlossaryModal,
                 'delete-reason-modal': closeDeleteReasonModal,
                 'audit-log-modal': closeAuditLogModal
             };
@@ -2423,23 +2478,13 @@
 
                 const goalStatus = isRegularElement(lap) ? getLapGoalStatus(lap, allowance) : null;
                 const goalBadge = formatGoalBadgeHtml(goalStatus);
-                const mobileSummary = `<div class="sm:hidden text-[10px] text-zinc-500 font-mono mt-1 leading-snug flex flex-wrap items-center gap-1.5">Split ${formatTime(lap.split)} · Low/High ${lowHigh} · Std ${hasObservations ? formatTime(standardTime) : '—'}${goalBadge ? ` ${goalBadge}` : ''}</div>`;
-                const desktopGoalBadge = goalBadge ? `<div class="hidden sm:block mt-1">${goalBadge}</div>` : '';
-
                 const vaCat = normalizeVaCategory(lap.vaCategory);
-                const vaColorClass = vaCat === 'waste' ? 'text-red-400 border-red-800/60 bg-red-950/30'
-                    : (vaCat === 'necessary-nva' ? 'text-amber-400 border-amber-800/60 bg-amber-950/30' : 'text-emerald-400 border-emerald-800/60 bg-emerald-950/30');
+                const mobileVaChip = isRegularElement(lap) ? renderVaTermChip(vaCat) : '';
+                const mobileSummary = `<div class="sm:hidden text-[10px] text-zinc-500 font-mono mt-1 leading-snug flex flex-wrap items-center gap-1.5">${mobileVaChip ? `${mobileVaChip} · ` : ''}Split ${formatTime(lap.split)} · Low/High ${lowHigh} · Std ${hasObservations ? formatTime(standardTime) : '—'}${goalBadge ? ` ${goalBadge}` : ''}</div>`;
+                const desktopGoalBadge = goalBadge ? `<div class="hidden sm:block mt-1">${goalBadge}</div>` : '';
                 let vaHTML = '';
                 if (isRegularElement(lap)) {
-                    if (readOnly || isCycleMode) {
-                        vaHTML = `<span class="inline-flex text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border ${vaColorClass}">${getVaCategoryLabel(vaCat)}</span>`;
-                    } else {
-                        vaHTML = `<select onchange="setLapVaCategory(${index}, this.value)" class="va-category-select bg-zinc-950 border border-zinc-700 rounded-lg px-1.5 py-1 text-[10px] min-h-[32px] max-w-[6.5rem] ${vaColorClass}" title="Value-added classification for waste analysis">
-                            <option value="value-added" ${vaCat === 'value-added' ? 'selected' : ''}>VA</option>
-                            <option value="necessary-nva" ${vaCat === 'necessary-nva' ? 'selected' : ''}>NNVA</option>
-                            <option value="waste" ${vaCat === 'waste' ? 'selected' : ''}>Waste</option>
-                        </select>`;
-                    }
+                    vaHTML = renderVaFieldControl(index, vaCat, readOnly, isCycleMode);
                 } else {
                     vaHTML = `<span class="text-[10px] text-zinc-600">—</span>`;
                 }
@@ -4671,7 +4716,7 @@
                         <th class="text-right py-2 px-3">WACT (s)</th>
                         <th class="text-right py-2 px-3">Takt (s)</th>
                         <th class="text-right py-2 px-3">Headroom</th>
-                        <th class="text-right py-2 px-3">%VA</th>
+                        <th class="text-right py-2 px-3"><span class="inline-flex items-center justify-end gap-0.5">%VA ${renderVaInfoButton('pctVa', 'What is %VA?')}</span></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-zinc-800"></tbody>
@@ -5746,6 +5791,38 @@
         }
 
         const METRIC_INFO = {
+            va: {
+                title: 'VA — Value-Added',
+                body: 'Work the customer pays for — it directly changes the product or completes something they ordered. Examples: installing a part, tightening a fastener that finishes the assembly, testing a function the customer expects. VA time is what you want to maximize in a cycle.'
+            },
+            nnva: {
+                title: 'NNVA — Necessary Non-Value-Added',
+                body: 'Work that does not add value from the customer\'s view but is still required with today\'s layout or equipment. Examples: walking to a parts rack, opening a container, unavoidable machine wait. Tag these for kaizen — the goal is to reduce NNVA over time without hurting quality or safety.'
+            },
+            waste: {
+                title: 'Waste',
+                body: 'Activity that uses time without adding value and could be removed right now. Examples: searching for a tool, rework from a defect, extra motion, over-processing. Marking waste helps prioritize the fastest CI wins on the shop floor.'
+            },
+            vaCategories: {
+                title: 'VA, NNVA & Waste',
+                body: 'Every regular element is classified as Value-Added (VA), Necessary Non-Value-Added (NNVA), or Waste. VA is customer-paying work. NNVA is required today but not value-added — a kaizen target. Waste could be eliminated now. Together these drive %VA and kaizen focus without changing how standard times are calculated.'
+            },
+            pctVa: {
+                title: '%VA of WACT',
+                body: 'The share of this study\'s WACT that is value-added work. Higher %VA means less NNVA and waste in the cycle. Shown on the Standardization Document and in line reports — useful when comparing stations or tracking kaizen progress.'
+            },
+            lineTact: {
+                title: 'Line TACT',
+                body: 'The slowest station WACT on a line — the bottleneck pace. In Line Balance & Reporting, the longest bar in an area sets line TACT. Customer Takt is the demand target; line TACT is what the line can actually deliver today.'
+            },
+            standardTime: {
+                title: 'Standard Time',
+                body: 'The time budget for one element after observations: average observed time × (1 + allowance%). Used in WACT rollups, the elements table STD column, and the Standardization Document.'
+            },
+            elementLap: {
+                title: 'Element Lap',
+                body: 'In Define Elements mode, splits the main timer when one task ends and the next begins. In Time Cycles mode, records a split observation to the current element without resetting the cycle timer.'
+            },
             fluct: {
                 title: 'FLUCT (Max − Min) & FLUCT %',
                 body: 'FLUCT (Max − Min) is the time spread between your fastest and slowest observations — shown in mm:ss for full cycles or individual elements. FLUCT % expresses that same range as a percentage of the average: (Max − Min) ÷ Avg × 100. Example: if avg = 40s and spread = 8s, FLUCT = 00:08.00 and FLUCT % = 20%. Lower values mean more consistent work. High FLUCT % on a specific element pinpoints method variation — a strong Kaizen target.'
@@ -5803,6 +5880,54 @@
 
         function closeMetricInfo() {
             const modal = document.getElementById('metric-info-modal');
+            if (!modal) return;
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        const GLOSSARY_TERMS = [
+            { id: 'va', term: 'VA (Value-Added)', body: 'Work the customer pays for — directly changes the product. Maximize this time in every cycle.' },
+            { id: 'nnva', term: 'NNVA (Necessary Non-Value-Added)', body: 'Required today but not value-added — walking, opening containers, unavoidable waits. Kaizen target.' },
+            { id: 'waste', term: 'Waste', body: 'Could be removed now — searching, rework, extra motion, over-processing. Fastest CI wins.' },
+            { id: 'wact', term: 'WACT', body: 'Work Allowed Cycle Time — total standard time for this station (elements summed, or avg cycle + allowance). How the job runs today.' },
+            { id: 'takt', term: 'Takt / TAKT Time', body: 'Customer rhythm: available productive minutes ÷ units needed. The pace required to meet demand.' },
+            { id: 'lineTact', term: 'Line TACT', body: 'Slowest station WACT on a line — the bottleneck. Sets what the line can deliver.' },
+            { id: 'fluct', term: 'FLUCT / FLUCT %', body: 'Time spread on an element or cycle: (slowest − fastest) ÷ average. High FLUCT = inconsistent method.' },
+            { id: 'allowance', term: 'Allowance %', body: 'Adds normal fatigue, personal needs, and minor delays. Standard Time = avg × (1 + allowance%).' },
+            { id: 'standardTime', term: 'Standard Time', body: 'Observed average plus allowance — the time budget for one element in WACT and Std Doc.' },
+            { id: 'pctVa', term: '%VA', body: 'Share of WACT that is value-added. Higher is better — less NNVA and waste in the cycle.' },
+            { id: 'performance', term: 'Performance %', body: 'This station\'s WACT vs customer Takt. Under 100% means the station can keep up at measured pace.' },
+            { id: 'headroom', term: 'Headroom to Takt', body: 'Gap between Takt and WACT. Positive = faster than needed; negative = slower than Takt.' },
+            { id: 'elementLap', term: 'Element Lap', body: 'Splits or records element timing while the main timer runs — use per task in Define Elements, or per element inside a cycle.' },
+            { id: 'periodic', term: 'Periodic / Change-over', body: 'Tasks timed separately from regular elements — excluded from WACT rollup (e.g. tool changes every N units).' }
+        ];
+
+        function renderGlossaryBody() {
+            const el = document.getElementById('glossary-body');
+            if (!el) return;
+            el.innerHTML = GLOSSARY_TERMS.map((item) => {
+                const metricKey = METRIC_INFO[item.id] ? item.id : null;
+                const moreBtn = metricKey
+                    ? `<button type="button" onclick="closeGlossaryModal(); showMetricInfo('${metricKey}')" class="glossary-more-link">More detail</button>`
+                    : '';
+                return `<article class="glossary-term" id="glossary-term-${item.id}">
+                    <h3 class="glossary-term-title">${item.term}</h3>
+                    <p class="glossary-term-body">${item.body}</p>
+                    ${moreBtn}
+                </article>`;
+            }).join('');
+        }
+
+        function openGlossaryModal() {
+            const modal = document.getElementById('glossary-modal');
+            if (!modal) return;
+            renderGlossaryBody();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeGlossaryModal() {
+            const modal = document.getElementById('glossary-modal');
             if (!modal) return;
             modal.classList.remove('flex');
             modal.classList.add('hidden');
@@ -5935,7 +6060,7 @@
                 <p class="std-doc-note">Element observations recorded via Element Lap during cycle timing. Allowance: ${allowance}% &nbsp;·&nbsp; Standard Time = Avg × (1 + allowance%)</p>
                 <table class="std-doc-table std-doc-table-bordered">
                     <thead><tr>
-                        <th>#</th><th>Work Element</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th>VA</th><th>Remarks</th>
+                        <th>#</th><th>Work Element</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th title="VA = value-added · NNVA = necessary non-value-added · Waste = removable loss">VA</th><th>Remarks</th>
                     </tr></thead>
                     <tbody>${rows}
                         <tr class="std-doc-total">
@@ -5959,12 +6084,15 @@
             const nnvaTime = breakdown.nnvaMs > 0 ? formatTime(breakdown.nnvaMs) : '—';
             const wasteTime = breakdown.wasteMs > 0 ? formatTime(breakdown.wasteMs) : '—';
             const pctLabel = breakdown.pctVa != null ? `${breakdown.pctVa}%` : '—';
+            const pctTip = getVaShortTip('value-added').replace(/'/g, '&#39;');
+            const nnvaTip = getVaShortTip('necessary-nva').replace(/'/g, '&#39;');
+            const wasteTip = getVaShortTip('waste').replace(/'/g, '&#39;');
             return `
                 <div class="std-doc-va-summary">
-                    <span class="std-doc-va-pill va"><strong>%VA of WACT:</strong> ${pctLabel}</span>
-                    <span class="std-doc-va-pill"><strong>VA:</strong> ${vaTime}</span>
-                    <span class="std-doc-va-pill nnva"><strong>NNVA:</strong> ${nnvaTime}</span>
-                    <span class="std-doc-va-pill waste"><strong>Waste:</strong> ${wasteTime}</span>
+                    <span class="std-doc-va-pill va" title="%VA — share of WACT that is value-added work"><strong>%VA of WACT:</strong> ${pctLabel}</span>
+                    <span class="std-doc-va-pill va" title="${pctTip}"><strong>VA:</strong> ${vaTime}</span>
+                    <span class="std-doc-va-pill nnva" title="${nnvaTip}"><strong>NNVA:</strong> ${nnvaTime}</span>
+                    <span class="std-doc-va-pill waste" title="${wasteTip}"><strong>Waste:</strong> ${wasteTime}</span>
                 </div>`;
         }
 
@@ -5979,7 +6107,7 @@
                 ? `<span class="std-doc-type-tag">${lap.workType === 'changeover' ? 'C/O' : 'PER'}</span> `
                 : '';
             const vaTag = isRegularElement(lap)
-                ? `<span class="std-doc-va-tag ${normalizeVaCategory(lap.vaCategory).replace(/-/g, '_')}">${getVaCategoryLabel(lap.vaCategory)}</span> `
+                ? `<span class="std-doc-va-tag ${normalizeVaCategory(lap.vaCategory).replace(/-/g, '_')}" title="${getVaShortTip(lap.vaCategory).replace(/"/g, '&quot;')}">${getVaCategoryLabel(lap.vaCategory)}</span> `
                 : '';
             const keyPoints = lap.keyPoints?.trim() ? escapeStdDocHtml(lap.keyPoints.trim()) : '';
             const reasonsWhy = lap.reasonsWhy?.trim() ? escapeStdDocHtml(lap.reasonsWhy.trim()) : '';
@@ -5996,7 +6124,7 @@
                 <td class="mono">${st.count > 0 ? formatTime(st.std) : '—'}</td>
                 <td class="mono std-doc-std">${st.standardTime ? formatTime(st.standardTime) : '—'}</td>
                 <td class="mono">${st.count >= 2 ? formatFluctPctDisplay(st.min, st.max, st.avg) : '—'}</td>
-                <td class="mono std-doc-va-col">${isRegularElement(lap) ? getVaCategoryLabel(lap.vaCategory) : '—'}</td>
+                <td class="mono std-doc-va-col" title="${isRegularElement(lap) ? getVaShortTip(lap.vaCategory).replace(/"/g, '&quot;') : ''}">${isRegularElement(lap) ? getVaCategoryLabel(lap.vaCategory) : '—'}</td>
                 <td class="std-doc-remarks">${keyPoints || reasonsWhy ? 'See below' : ''}</td>
             </tr>${detailRows}`;
         }
@@ -6121,7 +6249,7 @@
                 <p class="std-doc-note">Allowance: ${allowance}% &nbsp;·&nbsp; Standard Time = Avg × (1 + allowance%) &nbsp;·&nbsp; Periodic / change-over items listed separately below</p>
                 <table class="std-doc-table std-doc-table-bordered">
                     <thead><tr>
-                        <th>#</th><th>Work Element</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th>VA</th><th>Remarks</th>
+                        <th>#</th><th>Work Element</th><th>Low</th><th>Avg</th><th>High</th><th>Std Dev</th><th>Std Time</th><th>FLUCT %</th><th title="VA = value-added · NNVA = necessary non-value-added · Waste = removable loss">VA</th><th>Remarks</th>
                     </tr></thead>
                     <tbody>${rows || `<tr><td colspan="10" style="color:#71717a;">No regular elements recorded.</td></tr>`}
                         <tr class="std-doc-total">

@@ -234,6 +234,46 @@
         .metric-info-btn:hover { opacity: 1; }
         @media (min-width: 640px) { .metric-info-btn { min-height: 32px; min-width: 32px; padding: 0.2rem; } }
 
+        .va-term-chip {
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.625rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+            padding: 0.35rem 0.55rem; border-radius: 0.375rem; border: 1px solid;
+            min-height: 44px; min-width: 44px; vertical-align: middle; cursor: pointer;
+            transition: opacity 0.15s;
+        }
+        .va-term-chip:hover, .va-term-chip:focus-visible { opacity: 0.9; outline: 2px solid rgba(245, 158, 11, 0.45); outline-offset: 1px; }
+        .va-term-chip--va { color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(6, 78, 59, 0.35); }
+        .va-term-chip--nnva { color: #fbbf24; border-color: rgba(245, 158, 11, 0.45); background: rgba(120, 53, 15, 0.35); }
+        .va-term-chip--waste { color: #f87171; border-color: rgba(239, 68, 68, 0.45); background: rgba(127, 29, 29, 0.35); }
+        @media (min-width: 640px) {
+            .va-term-chip { min-height: auto; min-width: auto; padding: 0.15rem 0.45rem; }
+        }
+
+        #glossary-modal > div {
+            max-width: min(100%, 36rem);
+            max-height: min(88dvh, 100%);
+            display: flex;
+            flex-direction: column;
+        }
+        #glossary-body {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 1rem 1.25rem 1.25rem;
+            flex: 1;
+            min-height: 0;
+        }
+        @media (min-width: 640px) { #glossary-body { padding: 1.25rem 2rem 1.5rem; } }
+        .glossary-term { padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid #3f3f46; }
+        .glossary-term:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .glossary-term-title { font-size: 0.9375rem; font-weight: 600; color: #fafafa; margin: 0 0 0.35rem; }
+        .glossary-term-body { font-size: 0.875rem; line-height: 1.6; color: #a1a1aa; margin: 0; }
+        .glossary-more-link {
+            display: inline-block; margin-top: 0.35rem; font-size: 0.75rem; font-weight: 600;
+            color: var(--accent-color); background: none; border: none; padding: 0.25rem 0;
+            min-height: 44px; line-height: 44px;
+        }
+        @media (min-width: 640px) { .glossary-more-link { min-height: auto; line-height: 1.4; } }
+
         #elements-table { min-width: 0; }
         @media (max-width: 639px) { #elements-table { font-size: 0.75rem; } }
         #takt-wact-modal .takt-input-grid > div { min-width: 0; }
@@ -546,10 +586,13 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.1</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.2</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+                <button id="header-glossary-btn" type="button" onclick="openGlossaryModal()" class="hidden shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Glossary — VA, WACT, Takt, and more" aria-label="Open glossary and cheat sheet">
+                    <i class="fa-solid fa-book-open"></i>
+                </button>
                 <button id="header-help-btn" type="button" onclick="replayGuidedTour()" class="hidden shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Quick tour and help" aria-label="Quick tour and help">
                     <i class="fa-solid fa-circle-question"></i>
                 </button>
@@ -886,7 +929,11 @@
                             <th class="text-left py-2 px-2 sm:py-3 sm:px-5 w-8 sm:w-10">#</th>
                             <th class="text-left py-2 px-2 sm:py-3 sm:px-5">ELEMENT</th>
                             <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5 w-24" title="Periodic or change-over elements are excluded from WACT">TYPE</th>
-                            <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5 w-20" title="Value-added classification — VA / NNVA / Waste">VA</th>
+                            <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5 w-24">
+                                <span class="inline-flex items-center gap-0.5">VA
+                                    <button type="button" onclick="showMetricInfo('vaCategories')" class="metric-info-btn text-zinc-500" aria-label="What are VA, NNVA, and Waste?"><i class="fa-solid fa-info-circle"></i></button>
+                                </span>
+                            </th>
                             <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5">SPLIT</th>
                             <th class="hidden md:table-cell text-left py-2 px-2 sm:py-3 sm:px-5">LOW / HIGH</th>
                             <th class="text-left py-2 px-2 sm:py-3 sm:px-5">STD</th>
@@ -1118,8 +1165,11 @@
                     </button>
                     <div id="modal-stdwork-body" class="hidden px-4 pb-4 pt-1 space-y-3 bg-zinc-950/50">
                         <div>
-                            <label class="text-[10px] text-zinc-500 block mb-1" for="modal-va-category">VA Classification</label>
-                            <select id="modal-va-category" onchange="onModalStdWorkFieldChange('vaCategory', this.value)" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm min-h-[44px]">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <label class="text-[10px] text-zinc-500" for="modal-va-category">VA Classification</label>
+                                <button type="button" onclick="showMetricInfo('vaCategories')" class="metric-info-btn text-zinc-500 shrink-0" aria-label="What are VA, NNVA, and Waste?"><i class="fa-solid fa-info-circle"></i></button>
+                            </div>
+                            <select id="modal-va-category" onchange="onModalStdWorkFieldChange('vaCategory', this.value)" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm min-h-[44px]" title="Tap the info icon for VA, NNVA, and Waste definitions">
                                 <option value="value-added">Value-Added (VA)</option>
                                 <option value="necessary-nva">Necessary NVA (NNVA)</option>
                                 <option value="waste">Waste</option>
@@ -1678,6 +1728,24 @@
                 <button type="button" onclick="downloadStandardizationDocumentPdf()" class="std-doc-download-action w-full flex items-center justify-center gap-x-2 px-5 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-base min-h-[52px] ring-2 ring-amber-400/50 shadow-lg shadow-amber-500/30" aria-label="Download PDF">
                     <i class="fa-solid fa-file-pdf text-lg"></i> <span>Download PDF</span>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== GLOSSARY / CHEAT SHEET (all roles) ========== -->
+    <div id="glossary-modal" onclick="if (event.target.id === 'glossary-modal') closeGlossaryModal()" class="hidden fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-[110] p-0 sm:p-6">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-t-3xl sm:rounded-3xl w-full sm:max-w-lg">
+            <div class="px-5 sm:px-8 py-4 sm:py-5 border-b border-zinc-700 flex justify-between items-start gap-3 shrink-0">
+                <div>
+                    <div class="text-emerald-400 text-xs tracking-widest">CHEAT SHEET</div>
+                    <div class="font-semibold text-lg sm:text-xl mt-0.5">Glossary</div>
+                    <p class="text-xs text-zinc-500 mt-1 leading-snug">Plain-language definitions for shop-floor timing terms.</p>
+                </div>
+                <button onclick="closeGlossaryModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Close glossary">×</button>
+            </div>
+            <div id="glossary-body" role="document"></div>
+            <div class="px-5 sm:px-8 py-4 border-t border-zinc-700 flex justify-end shrink-0" style="padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));">
+                <button onclick="closeGlossaryModal()" class="px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold min-h-[44px]">Done</button>
             </div>
         </div>
     </div>
