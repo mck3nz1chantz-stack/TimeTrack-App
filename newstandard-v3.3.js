@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.4 - Core Logic (external file)
-//  v3.6.4 – Guided tour step-5 fix (demo seed) + nav hardening
+//  NewStandard v3.6.5 - Core Logic (external file)
+//  v3.6.5 – Admin dashboard cleanup + mobile manage modal tabs
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.4';
+        const APP_VERSION = '3.6.5';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -989,15 +989,28 @@
 
         function replayGuidedTour() {
             if (!currentUser || !['TMO', 'ADMIN'].includes(currentUser.role)) return;
+            closeManageModal();
+            closeAdminHelpModal();
+            closeAdminSettingsModal();
             closeGuidedTour();
             guidedTourDemoCapture = false;
             guidedTourIndex = 0;
             localStorage.removeItem(GUIDED_TOUR_KEY);
             guidedTourActive = true;
-            if (!['tmo-home', 'admin-home'].includes(getCurrentView())) {
-                goToRoleHome();
-            }
-            setTimeout(() => renderGuidedTourStep(), 200);
+            const startTour = () => {
+                if (!['tmo-home', 'admin-home'].includes(getCurrentView())) {
+                    goToRoleHome();
+                }
+                setTimeout(() => renderGuidedTourStep(), 150);
+            };
+            setTimeout(startTour, 200);
+        }
+
+        function launchGuidedTourFromAdmin() {
+            closeAdminHelpModal();
+            closeManageModal();
+            closeAdminSettingsModal();
+            replayGuidedTour();
         }
 
         function nextGuidedTourStep() {
@@ -1780,7 +1793,7 @@
         function getOpenOverlayId() {
             const overlays = [
                 'study-details-panel', 'takt-wact-modal', 'or-rate-modal', 'elemental-modal',
-                'std-doc-modal', 'manage-modal', 'notifications-modal', 'copy-template-modal',
+                'std-doc-modal', 'manage-modal', 'admin-help-modal', 'admin-settings-modal', 'notifications-modal', 'copy-template-modal',
                 'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'glossary-modal', 'delete-reason-modal',
                 'audit-log-modal'
             ];
@@ -1801,6 +1814,8 @@
                 'elemental-modal': closeElementalModal,
                 'std-doc-modal': closeStandardizationDocument,
                 'manage-modal': closeManageModal,
+                'admin-help-modal': closeAdminHelpModal,
+                'admin-settings-modal': closeAdminSettingsModal,
                 'notifications-modal': closeNotificationsModal,
                 'copy-template-modal': closeCopyTemplateModal,
                 'link-studies-modal': closeLinkStudiesModal,
@@ -4276,6 +4291,10 @@
 
         function openManageModal(initialTab) {
             if (!currentUser || currentUser.role !== 'ADMIN') return;
+            if (initialTab === 'docs') {
+                openAdminHelpModal();
+                return;
+            }
             const modal = document.getElementById('manage-modal');
             if (!modal) return;
             modal.classList.remove('hidden');
@@ -4283,6 +4302,31 @@
             switchManageTab(initialTab || 'areas');
             if (!initialTab || initialTab === 'areas') renderManageAreas();
             if (!initialTab || initialTab === 'users') renderManageUsers();
+        }
+
+        function openAdminHelpModal() {
+            if (!currentUser || currentUser.role !== 'ADMIN') return;
+            const modal = document.getElementById('admin-help-modal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAdminHelpModal() {
+            const modal = document.getElementById('admin-help-modal');
+            if (!modal) return;
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function onManageTabSelectChange() {
+            const sel = document.getElementById('manage-tab-select');
+            if (sel) switchManageTab(sel.value);
+        }
+
+        function syncManageTabSelect(tab) {
+            const sel = document.getElementById('manage-tab-select');
+            if (sel && sel.value !== tab) sel.value = tab;
         }
 
         function closeManageModal() {
@@ -4309,38 +4353,37 @@
         }
 
         function switchManageTab(tab) {
+            if (tab === 'docs') {
+                openAdminHelpModal();
+                return;
+            }
             currentManageTab = tab;
             const areasTab = document.getElementById('manage-areas-tab');
             const usersTab = document.getElementById('manage-users-tab');
             const brandingTab = document.getElementById('manage-branding-tab');
-            const docsTab = document.getElementById('manage-docs-tab');
             const areasBtn = document.getElementById('manage-tab-areas');
             const usersBtn = document.getElementById('manage-tab-users');
             const brandingBtn = document.getElementById('manage-tab-branding');
-            const docsBtn = document.getElementById('manage-tab-docs');
-            const tabBtns = [areasBtn, usersBtn, brandingBtn, docsBtn];
-            const tabPanels = [areasTab, usersTab, brandingTab, docsTab];
+            const tabBtns = [areasBtn, usersBtn, brandingBtn];
+            const tabPanels = [areasTab, usersTab, brandingTab];
 
             tabPanels.forEach(panel => { if (panel) panel.classList.add('hidden'); });
             tabBtns.forEach(btn => {
                 if (!btn) return;
-                btn.classList.remove('border-b-2', 'border-emerald-500', 'text-emerald-400');
+                btn.classList.remove('is-active', 'text-emerald-400');
                 btn.classList.add('text-zinc-400');
             });
 
             if (tab === 'areas') {
                 if (areasTab) areasTab.classList.remove('hidden');
-                if (areasBtn) { areasBtn.classList.add('border-b-2', 'border-emerald-500', 'text-emerald-400'); areasBtn.classList.remove('text-zinc-400'); }
+                if (areasBtn) { areasBtn.classList.add('is-active', 'text-emerald-400'); areasBtn.classList.remove('text-zinc-400'); }
             } else if (tab === 'branding') {
                 if (brandingTab) brandingTab.classList.remove('hidden');
-                if (brandingBtn) { brandingBtn.classList.add('border-b-2', 'border-emerald-500', 'text-emerald-400'); brandingBtn.classList.remove('text-zinc-400'); }
+                if (brandingBtn) { brandingBtn.classList.add('is-active', 'text-emerald-400'); brandingBtn.classList.remove('text-zinc-400'); }
                 syncCompanyBrandingFormUI();
-            } else if (tab === 'docs') {
-                if (docsTab) docsTab.classList.remove('hidden');
-                if (docsBtn) { docsBtn.classList.add('border-b-2', 'border-emerald-500', 'text-emerald-400'); docsBtn.classList.remove('text-zinc-400'); }
             } else {
                 if (usersTab) usersTab.classList.remove('hidden');
-                if (usersBtn) { usersBtn.classList.add('border-b-2', 'border-emerald-500', 'text-emerald-400'); usersBtn.classList.remove('text-zinc-400'); }
+                if (usersBtn) { usersBtn.classList.add('is-active', 'text-emerald-400'); usersBtn.classList.remove('text-zinc-400'); }
                 const cellSel = document.getElementById('new-tmo-cell');
                 if (cellSel) {
                     cellSel.innerHTML = '';
@@ -4350,6 +4393,7 @@
                 }
                 renderManageUsers();
             }
+            syncManageTabSelect(tab);
         }
 
         function renderManageAreas() {

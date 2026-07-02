@@ -343,4 +343,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v3.6.4 (guided tour step-5+ navigation fix; console self-test: await selfTestGuidedTourSteps())*
+*Last updated: July 2026 — NewStandard v3.6.5 (Admin dashboard: Workspace Setup vs Help & Advanced modals; mobile manage tabs)*
