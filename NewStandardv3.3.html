@@ -356,6 +356,8 @@
             border-color: var(--border-color) !important;
         }
         .capture-stat-chip:active { transform: scale(0.98); }
+        button.capture-stat-chip--link { cursor: pointer; text-align: center; }
+        button.capture-stat-chip--link:hover { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important; }
         .capture-toolbar-chip {
             background-color: color-mix(in srgb, var(--border-color) 35%, var(--modal-outer-bg)) !important;
             border-color: var(--border-color) !important;
@@ -686,7 +688,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.9</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.10</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -947,10 +949,10 @@
             </div>
 
             <div id="capture-stats-strip" class="flex gap-2 mb-3 overflow-x-auto pb-0.5" role="group" aria-label="Live study statistics">
-                <div class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]">
+                <button type="button" id="capture-elements-stat-btn" onclick="scrollToElementsTable()" class="capture-stat-chip capture-stat-chip--link flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]" title="View Elements &amp; Times table" aria-label="View Elements and Times table">
                     <span id="capture-stat-lap-label" class="text-[10px] text-zinc-500 tracking-widest uppercase">Elements</span>
                     <span id="lap-count" class="font-mono font-semibold text-base leading-tight">0</span>
-                </div>
+                </button>
                 <div class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]" title="Weighted average cycle time" aria-label="WACT">
                     <span class="text-[10px] text-zinc-500 tracking-widest uppercase">WACT</span>
                     <span id="avg-cycle" class="font-mono font-semibold text-base leading-tight">—</span>
@@ -1244,7 +1246,7 @@
                 <div class="min-w-0">
                     <div id="modal-element-subtitle" class="text-amber-400 text-xs tracking-widest">ELEMENTAL TIME STUDY</div>
                     <div class="flex items-center gap-2 min-w-0">
-                        <button type="button" id="modal-element-index-link" onclick="scrollToElementDocumentationInModal()" class="hidden shrink-0 items-center justify-center font-mono text-lg font-semibold text-amber-400 hover:text-amber-300 min-h-[44px] min-w-[44px] rounded-xl hover:bg-zinc-800" aria-label="Center on element documentation" title="Center on Key Points &amp; Standard Work">#<span id="modal-element-index">1</span></button>
+                        <button type="button" id="modal-element-index-link" onclick="scrollToElementsTable()" class="hidden shrink-0 items-center justify-center font-mono text-lg font-semibold text-amber-400 hover:text-amber-300 min-h-[44px] min-w-[44px] rounded-xl hover:bg-zinc-800" aria-label="View Elements and Times table" title="View Elements &amp; Times table">#<span id="modal-element-index">1</span></button>
                         <div id="modal-element-name" class="font-semibold text-xl truncate"></div>
                     </div>
                 </div>

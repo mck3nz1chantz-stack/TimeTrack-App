@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.9 - Core Logic (external file)
-//  v3.6.9 – Element # link centers documentation section in elemental modal
+//  NewStandard v3.6.10 - Core Logic (external file)
+//  v3.6.10 – Elements/Cycles stat chip scrolls to Elements & Times table
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.9';
+        const APP_VERSION = '3.6.10';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -2349,8 +2349,16 @@
 
         function syncCaptureStatLabel() {
             const label = document.getElementById('capture-stat-lap-label');
+            const btn = document.getElementById('capture-elements-stat-btn');
             if (!label) return;
-            label.textContent = workflowMode === 'cycles' ? 'Cycles' : 'Elements';
+            const isCycles = workflowMode === 'cycles';
+            label.textContent = isCycles ? 'Cycles' : 'Elements';
+            if (btn) {
+                btn.title = 'View Elements & Times table';
+                btn.setAttribute('aria-label', isCycles
+                    ? 'View Elements and Times table (cycle count shown)'
+                    : 'View Elements and Times table');
+            }
         }
 
         function scrollToCaptureSection(sectionId) {
@@ -2358,6 +2366,17 @@
             const el = document.getElementById(sectionId);
             if (!el) return;
             el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function scrollToElementsTable() {
+            closeCaptureOverflowMenu();
+            const modal = document.getElementById('elemental-modal');
+            if (modal && !modal.classList.contains('hidden')) closeElementalModal();
+            const section = document.getElementById('tour-elements-section');
+            if (!section) return;
+            requestAnimationFrame(() => {
+                section.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+            });
         }
 
         function openCaptureTaktTools() {
@@ -5659,24 +5678,6 @@
                 icon.classList.toggle('fa-chevron-down', !shouldOpen);
                 icon.classList.toggle('fa-chevron-up', shouldOpen);
             }
-        }
-
-        function scrollToElementDocumentationInModal() {
-            const section = document.getElementById('element-documentation-section');
-            const modalPanel = document.querySelector('#elemental-modal > div');
-            if (!section || section.classList.contains('hidden')) return;
-            toggleModalStdWorkSection(true);
-            const centerSection = () => {
-                if (modalPanel) {
-                    const panelRect = modalPanel.getBoundingClientRect();
-                    const sectionRect = section.getBoundingClientRect();
-                    const delta = sectionRect.top - panelRect.top - (panelRect.height / 2) + (sectionRect.height / 2);
-                    modalPanel.scrollBy({ top: delta, behavior: 'smooth' });
-                } else {
-                    section.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-                }
-            };
-            requestAnimationFrame(() => requestAnimationFrame(centerSection));
         }
 
         function renderModalGoalFields() {
