@@ -1,5 +1,5 @@
 # NewStandard – Project Instructions & Consistency Guardrails
-Version: July 2026 (v3.4.3) – Post Rebrand
+Version: July 2026 (v4.0) – Post Rebrand
 
 ---
 
@@ -16,8 +16,8 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v3.4.3** |
-| **Primary files** | `NewStandardv3.3.html` (UI shell, styles, modals) + `newstandard-v3.3.js` (core logic) |
+| **Current version** | **v4.0** |
+| **Primary files** | `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
 
@@ -25,7 +25,11 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 - `StdWorkv3.1.html` + `stdwork-v3.1.js`
 - Older versions in `Old Version Std Work/`
 
-New features ship as **new versioned file pairs** (e.g. `NewStandardv3.3.html` + `newstandard-v3.3.js`). Previous versions are never overwritten.
+New features ship as **new versioned file pairs** (e.g. `NewStandardv4.html` + `newstandard-v4.js`). Previous versions are never overwritten.
+
+**Prior production pairs (frozen — do not overwrite):**
+- `NewStandardv3.3.html` + `newstandard-v3.3.js` (v3.6.x lineage)
+- `NewStandardv3.2.html` (redirect shell only; no paired JS in root)
 
 ---
 
@@ -80,9 +84,15 @@ This role sits **between the user and Grok Build**. It:
 
 ---
 
-## Current State (July 2026 — v3.2)
+## Current State (July 2026 — v4.0)
 
-### Shipped & Stable
+### Shipped in v4.0
+- **Major version alignment** — `APP_VERSION`, header badge, HTML title, `index.html` redirect, and `sw.js` cache names unified at **v4.0**
+- **Notifications panel** — first-class `view-notifications` nav destination with filter chips (All / Unread / Approvals / Reminders), mark-all-read, and approve-from-notification (modal removed to avoid duplicate UI)
+- **Draft reminders (TMO)** — age-based (`7` days) reminders for stale drafts in assigned cell; persisted in existing `notifications[]` with `type: 'draft_reminder'` (one per study per cell)
+- All v3.6.x features retained: composite study linking, hierarchical JSON export, line balance multi-area, PWA, guided tour, Standardization Document PDF, WTL approval workflow
+
+### Shipped & Stable (pre-v4 baseline)
 - **Permanent dark mode** with a documented **COLOR SCHEMA CUSTOMIZATION** section in the HTML `:root` block
 - **Mature Standardization Document** — print/PDF-ready, mobile-readable, professional deliverable
 - **Hybrid timing workflow**: Elements mode + Cycles mode with **Element Lap** for per-element splits inside cycle recording
@@ -95,18 +105,18 @@ This role sits **between the user and Grok Build**. It:
 - **Multi-area Line Balance & Reporting** (v3.4.2) — ADMIN modal supports up to 4 area checkboxes with side-by-side comparison table, combined WACT chart (shared scale), and multi-area CSV export; single-area behavior unchanged
 - **Documentation & version alignment** (v3.4.3) — unified version labels across README, redirects, SW cache constants, and project docs
 
-### In Progress (v3.2 — first vertical slices landed)
+### WTL + Notifications (landed through v4.0)
 - **Work Team Leader (WTL)** role between TMO and ADMIN
 - WTL area assignments (one or more cells)
 - Study **submit for approval** → notification to relevant WTL(s)
-- **Notifications modal** with badge, read/unread, approve-from-notification
+- **Notifications panel** with badge, read/unread, filters, approve-from-notification
 - WTL Dashboard and read-only WTL review mode in capture view
 - `stdwork_notifications_v20` persistence
+- TMO **draft reminders** after 7 days (automatic on TMO home)
 
 ### Not Yet Complete (planned — build in thin slices)
-- Full **Notifications tab/panel** as a first-class nav destination (not only a modal)
-- Reminder system for incomplete standards
-- WTL-configurable alerts and auto-alerts after X days
+- WTL **manual alerts** to assigned TMOs
+- WTL-configurable **auto-alerts after X days** for stale drafts/submitted studies
 - Deeper WTL workflow polish (filters, bulk actions, audit trail)
 - **Hierarchical / composable studies** (see direction below — not started; requires design slices)
 
@@ -164,7 +174,7 @@ This role sits **between the user and Grok Build**. It:
 
 ## Core Architecture (Memorize)
 
-- **Two-file deploy**: `NewStandardv3.2.html` + `newstandard-v3.2.js` (Tailwind CDN + FontAwesome)
+- **Two-file deploy**: `NewStandardv4.html` + `newstandard-v4.js` (Tailwind CDN + FontAwesome)
 - **Dual workflow** (`workflowMode`): `'elements'` (per-element laps + observations) vs `'cycles'` (full `cycleTimes[]`, auto-reset on lap, Element Lap for splits)
 - **State**: `laps[]`, `cycleTimes[]`, `elapsedTime`, `startTime`, modal timer vars, `studies[]`, `notifications[]`, `users[]`
 - **Persistence**: Every meaningful mutation → `renderLaps()` and/or `renderCycleObservations()` + `saveToStorage()`
@@ -201,7 +211,7 @@ This role sits **between the user and Grok Build**. It:
 
 ## Important Rules
 
-- **Read before write** — Always read the current `NewStandardv3.2.html` and `newstandard-v3.2.js` (or the active version pair) before editing. Use exact line numbers and existing patterns.
+- **Read before write** — Always read the current `NewStandardv4.html` and `newstandard-v4.js` (or the active version pair) before editing. Use exact line numbers and existing patterns.
 
 - **Surgical diffs only** — Smallest possible change that achieves the goal. No drive-by refactors, no unrelated cleanup, no scope creep.
 
@@ -320,14 +330,15 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ### Active Focus: WTL + Notifications (thin slices)
 
-**Slice 1 (landed in v3.2):** WTL role, area assignment, submit-for-approval, notification on submit, notifications modal + badge, approve-from-notification, WTL dashboard, read-only WTL review banner.
+**Landed in v4.0:**
+1. Notifications **dedicated panel** in main navigation (replaces modal-only flow)
+2. Incomplete-standard **draft reminders** for TMOs (7-day threshold, area-scoped)
 
 **Next slices (in order — each fully reviewed before the next):**
-1. Promote notifications to a **dedicated tab/panel** in main navigation (not modal-only)
-2. Incomplete-standard **reminders** for TMOs (age-based, area-scoped)
-3. WTL **manual alerts** to assigned TMOs
-4. WTL-configurable **auto-alerts after X days** for stale drafts/submitted studies
-5. Notification preferences, dismissal rules, and audit trail for approval events
+1. WTL **manual alerts** to assigned TMOs (compose + send from WTL dashboard)
+2. WTL-configurable **auto-alerts after X days** for stale drafts/submitted studies
+3. Notification preferences, dismissal rules, and audit trail for approval events
+4. Submitted-study **nudge** notifications for WTLs when approvals sit unread
 
 **Rules for WTL work:**
 - Extend existing `notifications[]` model and `saveToStorage()` — no parallel persistence layer
@@ -339,8 +350,8 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 - Keep `NewStandard-instructions.md` updated when version, architecture, or invariants change
 - Align `stdwork-consistency-reviewer/SKILL.md` with current file names (`_v20` keys, HTML+JS split) when drift appears
 - Keep `mobile-ux-crosscheck` skill aligned with tap-target patterns and known violation zones in HTML/JS
-- Retire legacy StdWork file references from docs as v3.2 becomes the sole production entry point
+- Retire legacy StdWork file references from docs as v4.0 becomes the sole production entry point
 
 ---
 
-*Last updated: July 2026 — NewStandard v3.6.5 (Admin dashboard: Workspace Setup vs Help & Advanced modals; mobile manage tabs)*
+*Last updated: July 2026 — NewStandard v4.0 (Notifications panel, draft reminders, version alignment)*

@@ -1,19 +1,21 @@
-/* NewStandard v3.4.8 — app-shell + offline data cache for GitHub Pages / home-screen install */
-const CACHE_NAME = 'newstandard-v3.4.8-cache';
+/* NewStandard v4.0 — app-shell + offline data cache for GitHub Pages / home-screen install */
+const CACHE_NAME = 'newstandard-v4.0-cache';
 const OFFLINE_DATA_PATH = './__offline-data__/snapshot.json';
 const SHELL_ASSETS = [
     './',
     './index.html',
     './NewStandardv3.2.html',
     './NewStandardv3.3.html',
+    './NewStandardv4.html',
     './newstandard-v3.3.js',
+    './newstandard-v4.js',
     './manifest.json',
     './sw.js',
     './icons/icon-192.svg',
     './icons/icon-512.svg',
     './assets/ns-logo.png'
 ];
-const CDN_CACHE = 'newstandard-v3.4.8-cdn-cache';
+const CDN_CACHE = 'newstandard-v4.0-cdn-cache';
 const CDN_HOSTS = new Set([
     'cdn.tailwindcss.com',
     'cdnjs.cloudflare.com',
@@ -76,7 +78,7 @@ async function staleWhileRevalidate(request) {
             return response;
         })
         .catch(() => null);
-    return cached || networkFetch || caches.match('./NewStandardv3.3.html');
+    return cached || networkFetch || caches.match('./NewStandardv4.html');
 }
 
 async function networkFirstWithCache(request, cacheName) {
@@ -130,7 +132,7 @@ self.addEventListener('fetch', (event) => {
                     return response;
                 })
                 .catch(() => caches.match(event.request).then((cached) =>
-                    cached || caches.match('./NewStandardv3.3.html') || caches.match('./index.html')
+                    cached || caches.match('./NewStandardv4.html') || caches.match('./index.html')
                 ))
         );
         return;

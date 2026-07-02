@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<!-- NewStandard v4.0 – Notifications panel, draft reminders, version alignment -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#18181b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="NewStandard">
+    <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icons/icon-192.svg">
+    <title>NewStandard • Standardized Work Studio v4.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
+        body { font-family: 'Inter', system_ui, sans-serif; }
+        .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; font-weight: 600; }
+        .timer-display { font-variant-numeric: tabular-nums; }
+        .industrial { box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); }
+        .linked-study-row.linked-study-dragging { opacity: 0.55; }
+        .linked-study-row.linked-study-drag-over { border-color: #7c3aed; box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.45); }
+        .dashboard-card:hover { transform: translateY(-3px); }
+
+        /* ============================================================
+           COLOR SCHEMA CUSTOMIZATION
+           NewStandard is permanently dark mode. Edit the :root block below
+           to change colors site-wide — no other files need changes.
+
+           --accent-color       Primary buttons, icons, highlights (#730000 default)
+           --header-bg          Top navigation bar background
+           --border-color       Card borders, dividers, input outlines
+           --modal-outer-bg     Modal shells, input backgrounds
+           --modal-content-bg   Cards, panels, inner surfaces (zinc-800 style)
+           --text-primary       Headings, values, primary labels
+           --text-secondary     Hints, metadata, secondary labels
+           --body-bg            Page background behind all views
+           ============================================================ */
+        :root {
+            --accent-color: #730000;
+            --header-bg: #18181b;
+            --border-color: #3f3f46;
+            --modal-outer-bg: #18181b;
+            --modal-content-bg: #27272a;
+            --text-primary: #e4e4e7;
+            --text-secondary: #a1a1aa;
+            --body-bg: #09090b;
+        }
+        body { background-color: var(--body-bg); color: var(--text-primary); }
+        html { color-scheme: dark; }
+        html, body {
+            overflow-x: hidden;
+            max-width: 100%;
+            width: 100%;
+        }
+        .view {
+            min-width: 0;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
+            box-sizing: border-box;
+        }
+
+        /* Login form — prevent OS accent (red/blue) bleed on native <select> options */
+        #view-login input, #view-login select {
+            background-color: var(--modal-outer-bg) !important;
+            border-color: var(--border-color) !important;
+            color: var(--text-primary) !important;
+        }
+        #view-login select option {
+            background-color: var(--modal-outer-bg);
+            color: var(--text-primary);
+        }
+
+        /* Accent + chrome */
+        #top-bar { background-color: var(--header-bg) !important; border-color: var(--border-color) !important; }
+        #top-bar .font-display { color: var(--text-primary); }
+        .bg-amber-500, .hover\:bg-amber-400 { background-color: var(--accent-color) !important; color: #fafafa !important; }
+        .hover\:bg-amber-500:hover { filter: brightness(0.9); }
+        .text-amber-400, .text-amber-300 { color: color-mix(in srgb, var(--accent-color) 55%, #f5d0d0) !important; }
+        .text-amber-500, .focus\:ring-amber-500:focus { color: var(--accent-color) !important; --tw-ring-color: var(--accent-color) !important; }
+        .border-amber-500, .border-amber-400, .border-amber-800, .focus\:border-amber-500:focus, .hover\:border-amber-500:hover { border-color: var(--accent-color) !important; }
+        .border-amber-500\/30, .border-amber-500\/40, .border-amber-500\/50, .border-amber-500\/70 { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important; }
+        .border-amber-800\/60 { border-color: color-mix(in srgb, var(--accent-color) 55%, var(--border-color)) !important; }
+        .bg-amber-950\/20, .bg-amber-950\/30, .bg-amber-950\/60 { background-color: color-mix(in srgb, var(--accent-color) 15%, var(--modal-content-bg)) !important; }
+        .bg-amber-500\/10 { background-color: color-mix(in srgb, var(--accent-color) 10%, transparent) !important; }
+        .bg-amber-900 { background-color: color-mix(in srgb, var(--accent-color) 35%, var(--modal-outer-bg)) !important; }
+        .hover\:bg-amber-500\/20:hover { background-color: color-mix(in srgb, var(--accent-color) 20%, var(--modal-content-bg)) !important; }
+        .ring-amber-500\/40, .ring-amber-400\/50 { --tw-ring-color: color-mix(in srgb, var(--accent-color) 50%, transparent) !important; }
+        .shadow-amber-500\/25, .shadow-amber-500\/30 { --tw-shadow-color: color-mix(in srgb, var(--accent-color) 30%, transparent) !important; }
+        .ns-brand-logo { object-fit: contain; }
+        #app-version-badge { font-variant-numeric: tabular-nums; }
+        #user-info .fa-user { color: var(--accent-color) !important; }
+        #notification-count { font-variant-numeric: tabular-nums; line-height: 1; }
+        .dashboard-card > i.fa-solid { color: var(--accent-color) !important; }
+        .dashboard-card { border-color: var(--border-color) !important; }
+        .dashboard-card:hover { border-color: var(--accent-color) !important; }
+        #view-admin-home .bg-emerald-600 { background-color: var(--accent-color) !important; color: #fafafa !important; }
+        #view-admin-home .bg-emerald-600:hover { filter: brightness(0.92); }
+
+        /* Labels + headings */
+        #view-login label, label.text-zinc-400 { color: var(--text-secondary) !important; }
+        #user-info-text, #view-login h1, .dashboard-card .font-semibold,
+        #view-admin-home h1, #view-tmo-home h1, #view-operator-home h1, #view-wtl-home h1 { color: var(--text-primary); }
+
+        /* Header mobile overflow */
+        #top-bar > div { width: 100%; max-width: 100%; overflow: hidden; }
+        #header-actions { min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
+        #user-info-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #header-mobile-menu-items { display: contents; }
+        .header-mobile-dropdown-btn {
+            width: 100%;
+            justify-content: flex-start;
+            gap: 0.65rem;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            border-radius: 0.75rem !important;
+        }
+        .header-mobile-dropdown-btn .header-mobile-menu-label { display: inline; }
+        #header-actions > .header-mobile-dropdown-btn .header-mobile-menu-label,
+        #header-actions > #logout-btn .header-mobile-menu-label { display: none; }
+        @media (max-width: 639px) {
+            #user-info { max-width: 6.5rem; }
+            #header-overflow-wrap { position: relative; flex-shrink: 0; }
+            #header-secondary.header-mobile-open {
+                display: flex !important; flex-direction: column; align-items: stretch;
+                position: absolute; right: 0; top: 100%; margin-top: 0.25rem;
+                min-width: 14rem; max-width: min(18rem, calc(100vw - 1.5rem));
+                padding: 0.5rem; border-radius: 1rem;
+                border: 1px solid var(--border-color); background-color: var(--modal-outer-bg);
+                box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.35); z-index: 60;
+            }
+            #header-secondary.header-mobile-open #header-mobile-menu-items {
+                display: flex; flex-direction: column; gap: 0.15rem; width: 100%;
+            }
+            #header-secondary.header-mobile-open .header-mobile-dropdown-btn,
+            #header-secondary.header-mobile-open .min-h-\[44px\] {
+                width: 100%; justify-content: flex-start;
+            }
+            #header-secondary.header-mobile-open #density-btn { margin-top: 0.25rem; }
+        }
+
+        /* Capture + TAKT surfaces */
+        #view-capture .bg-zinc-900, #view-capture .bg-zinc-950,
+        #takt-wact-modal .bg-zinc-900, #takt-wact-modal .bg-zinc-950,
+        #view-capture .bg-zinc-900.border-zinc-800, #view-capture .bg-zinc-900.border-zinc-700 {
+            background-color: var(--modal-content-bg) !important; border-color: var(--border-color) !important;
+        }
+        #view-capture label, #view-capture .text-zinc-400, #view-capture .text-zinc-500,
+        #takt-wact-modal label, #takt-wact-modal .text-zinc-400, #takt-wact-modal .text-zinc-500,
+        #view-capture .text-xs.text-zinc-400 { color: var(--text-secondary) !important; }
+        #view-capture .text-zinc-200, #view-capture .text-zinc-300, #view-capture .font-semibold,
+        #view-capture #timer-display, #view-capture #lap-count, #view-capture #total-time,
+        #view-capture #avg-cycle, #view-capture #oee-performance, #view-capture #fluct-display,
+        #takt-wact-modal .text-zinc-300 { color: var(--text-primary) !important; }
+        #view-capture input, #view-capture select, #takt-wact-modal input,
+        #study-details-panel input, #study-details-panel select {
+            background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important; color: var(--text-primary) !important;
+        }
+        #study-details-panel label, #study-details-panel .text-zinc-400, #study-details-panel .text-zinc-500 {
+            color: var(--text-secondary) !important;
+        }
+        #view-capture .text-emerald-400, #view-capture .text-emerald-300,
+        #takt-wact-modal .text-emerald-400, #metric-info-modal .text-emerald-400 { color: var(--accent-color) !important; }
+        #view-capture .border-emerald-800, #takt-wact-modal .border-emerald-800 {
+            border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important;
+        }
+        #view-capture .bg-emerald-950 {
+            background-color: color-mix(in srgb, var(--accent-color) 12%, var(--modal-content-bg)) !important;
+        }
+        #staffing-or-btn, #kaizen-export-btn, #add-work-instruction-btn, #std-doc-btn-capture {
+            background-color: color-mix(in srgb, var(--border-color) 40%, var(--modal-outer-bg)) !important;
+            border-color: var(--border-color) !important; color: var(--text-primary) !important;
+        }
+        #staffing-or-btn:hover, #kaizen-export-btn:hover, #add-work-instruction-btn:hover, #std-doc-btn-capture:hover {
+            background-color: color-mix(in srgb, var(--accent-color) 22%, var(--modal-content-bg)) !important;
+            border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important;
+        }
+
+        /* Work instructions */
+        #work-instructions-section .wi-editor {
+            color: var(--text-primary) !important; background-color: var(--modal-outer-bg) !important;
+            border-color: var(--border-color) !important; min-height: 4.5rem;
+        }
+        #work-instructions-section .wi-toolbar button { color: var(--text-secondary) !important; border-color: var(--border-color) !important; }
+        #work-instructions-section .wi-toolbar button:hover {
+            color: var(--text-primary) !important;
+            background-color: color-mix(in srgb, var(--border-color) 35%, var(--modal-content-bg)) !important;
+        }
+        #work-instructions-section .wi-image-preview { max-height: 8rem; max-width: 100%; border-radius: 0.75rem; border: 1px solid var(--border-color); }
+
+        /* Studies + role home cards */
+        #view-studies .studies-card, #view-studies .bg-zinc-900, #view-notifications .bg-zinc-900,
+        #view-admin-home .bg-zinc-900:not(.bg-emerald-600), #view-tmo-home .bg-zinc-900, #view-operator-home .bg-zinc-900, #view-wtl-home .bg-zinc-900 {
+            background-color: var(--modal-content-bg) !important; border-color: var(--border-color) !important;
+        }
+        #view-studies .studies-card .font-semibold, #view-studies h2 { color: var(--text-primary) !important; }
+        #view-studies label, #view-studies .text-zinc-400, #view-studies .text-zinc-500 { color: var(--text-secondary) !important; }
+        #view-studies input, #view-studies select {
+            background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important; color: var(--text-primary) !important;
+        }
+
+        /* Line report */
+        #line-report-modal .text-zinc-400, #line-report-modal .text-zinc-500, #line-report-modal label { color: var(--text-secondary) !important; }
+        #line-report-modal .font-semibold, #line-report-modal .line-bar-label, #line-report-modal .line-bar-value { color: var(--text-primary) !important; }
+        #line-report-modal .line-scope-note {
+            background-color: color-mix(in srgb, var(--accent-color) 8%, var(--modal-content-bg)) !important;
+            border-color: var(--border-color) !important; color: var(--text-secondary) !important;
+        }
+        #line-report-chart .line-station-header {
+            font-size: 0.65rem; font-weight: 600; letter-spacing: 0.08em; color: var(--accent-color) !important;
+            margin-top: 0.5rem; margin-bottom: 0.25rem; padding-top: 0.35rem; border-top: 1px solid var(--border-color);
+        }
+        #line-report-chart .line-station-header:first-child { border-top: none; margin-top: 0; padding-top: 0; }
+        #line-report-chart .line-bar-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+        #line-report-chart .line-bar-label { width: 7rem; font-size: 0.75rem; text-align: right; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #line-report-chart .line-bar-track { flex: 1; height: 1.25rem; background: var(--modal-outer-bg); border-radius: 0.5rem; overflow: hidden; border: 1px solid var(--border-color); position: relative; }
+        #line-report-chart .line-bar-fill { height: 100%; background: var(--accent-color); border-radius: 0.5rem; min-width: 2px; transition: width 0.2s ease; }
+        #line-report-chart .line-bar-fill.bottleneck { filter: brightness(0.82); }
+        #line-report-chart .line-takt-marker { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ef4444; z-index: 2; }
+        #line-report-chart .line-chart-legend { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; font-size: 0.65rem; color: var(--text-secondary); margin-bottom: 0.75rem; }
+        #line-report-chart .line-chart-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+        #line-report-chart .legend-swatch { width: 0.65rem; height: 0.65rem; border-radius: 2px; flex-shrink: 0; }
+        #line-report-summary .line-metric-pill { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 9999px; background: color-mix(in srgb, var(--accent-color) 12%, var(--modal-content-bg)); border: 1px solid var(--border-color); margin-right: 0.35rem; margin-bottom: 0.25rem; }
+        #line-report-areas { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+        #line-report-areas .line-report-area-chip {
+            display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.85rem; border-radius: 1rem;
+            background: var(--modal-content-bg); border: 1px solid var(--border-color); cursor: pointer; min-height: 44px;
+            font-size: 0.8rem; color: var(--text-primary); user-select: none;
+        }
+        #line-report-areas .line-report-area-chip:has(input:checked) { border-color: var(--accent-color); background: color-mix(in srgb, var(--accent-color) 10%, var(--modal-content-bg)); }
+        #line-report-areas .line-report-area-chip input { width: 1rem; height: 1rem; accent-color: var(--accent-color); flex-shrink: 0; }
+        #line-report-chart .line-area-header {
+            font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; color: var(--text-primary) !important;
+            margin-top: 0.75rem; margin-bottom: 0.35rem; padding: 0.35rem 0.5rem; border-radius: 0.5rem;
+            background: color-mix(in srgb, var(--accent-color) 8%, var(--modal-outer-bg)); border: 1px solid var(--border-color);
+        }
+        #line-report-chart .line-area-header:first-child { margin-top: 0; }
+        #line-report-comparison table { width: 100%; font-size: 0.75rem; }
+        #line-report-comparison th, #line-report-comparison td { padding: 0.5rem 0.75rem; }
+
+        /* Modals */
+        #manage-modal > div, #delete-reason-modal > div, #audit-log-modal > div, #elemental-modal > div,
+        #takt-wact-modal > div, #or-rate-modal > div, #line-report-modal > div, #copy-template-modal > div,
+        #admin-settings-modal > div, #metric-info-modal > div, #std-doc-modal > div, #study-details-panel > div {
+            background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important;
+        }
+        #manage-modal .bg-zinc-900, #manage-modal .bg-zinc-950, #elemental-modal .bg-zinc-900, #elemental-modal .bg-zinc-950,
+        #takt-wact-modal .bg-zinc-900, #takt-wact-modal .bg-zinc-950, #or-rate-modal .bg-zinc-900, #or-rate-modal .bg-zinc-950,
+        #line-report-modal .bg-zinc-900, #line-report-modal .bg-zinc-950, #copy-template-modal .bg-zinc-950 {
+            background-color: var(--modal-content-bg) !important; border-color: var(--border-color) !important;
+        }
+        #copy-template-modal .font-semibold, #elemental-modal .font-semibold,
+        #elemental-modal #modal-timer-display, #elemental-modal #modal-obs-count { color: var(--text-primary) !important; }
+        #metric-info-modal > div { max-width: min(100%, 36rem); }
+        #metric-info-body { font-size: 1rem; line-height: 1.65; color: var(--text-primary) !important; }
+        @media (min-width: 640px) { #metric-info-body { font-size: 0.9375rem; line-height: 1.7; } }
+
+        .metric-info-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-height: 44px; min-width: 44px; padding: 0.35rem;
+            color: inherit; opacity: 0.75; border-radius: 9999px; vertical-align: middle;
+        }
+        .metric-info-btn:hover { opacity: 1; }
+        @media (min-width: 640px) { .metric-info-btn { min-height: 32px; min-width: 32px; padding: 0.2rem; } }
+
+        .va-term-chip {
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.625rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+            padding: 0.35rem 0.55rem; border-radius: 0.375rem; border: 1px solid;
+            min-height: 44px; min-width: 44px; vertical-align: middle; cursor: pointer;
+            transition: opacity 0.15s;
+        }
+        .va-term-chip:hover, .va-term-chip:focus-visible { opacity: 0.9; outline: 2px solid rgba(245, 158, 11, 0.45); outline-offset: 1px; }
+        .va-term-chip--va { color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: rgba(6, 78, 59, 0.35); }
+        .va-term-chip--nnva { color: #fbbf24; border-color: rgba(245, 158, 11, 0.45); background: rgba(120, 53, 15, 0.35); }
+        .va-term-chip--waste { color: #f87171; border-color: rgba(239, 68, 68, 0.45); background: rgba(127, 29, 29, 0.35); }
+        @media (min-width: 640px) {
+            .va-term-chip { min-height: auto; min-width: auto; padding: 0.15rem 0.45rem; }
+        }
+
+        #glossary-modal > div {
+            max-width: min(100%, 36rem);
+            max-height: min(88dvh, 100%);
+            display: flex;
+            flex-direction: column;
+        }
+        #glossary-body {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 1rem 1.25rem 1.25rem;
+            flex: 1;
+            min-height: 0;
+        }
+        @media (min-width: 640px) { #glossary-body { padding: 1.25rem 2rem 1.5rem; } }
+        .glossary-term { padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid #3f3f46; }
+        .glossary-term:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .glossary-term-title { font-size: 0.9375rem; font-weight: 600; color: #fafafa; margin: 0 0 0.35rem; }
+        .glossary-term-body { font-size: 0.875rem; line-height: 1.6; color: #a1a1aa; margin: 0; }
+        .glossary-more-link {
+            display: inline-block; margin-top: 0.35rem; font-size: 0.75rem; font-weight: 600;
+            color: var(--accent-color); background: none; border: none; padding: 0.25rem 0;
+            min-height: 44px; line-height: 44px;
+        }
+        @media (min-width: 640px) { .glossary-more-link { min-height: auto; line-height: 1.4; } }
+
+        #elements-table { min-width: 0; }
+        @media (max-width: 639px) { #elements-table { font-size: 0.75rem; } }
+        #takt-wact-modal .takt-input-grid > div { min-width: 0; }
+        #takt-wact-modal label { word-break: break-word; }
+        #takt-wact-modal .takt-result-value { font-size: 1.5rem; }
+        @media (min-width: 640px) { #takt-wact-modal .takt-result-value { font-size: 1.875rem; } }
+        #takt-wact-modal > div {
+            max-height: min(92dvh, 100%);
+            border-radius: 1.5rem 1.5rem 0 0;
+        }
+        @media (min-width: 640px) {
+            #takt-wact-modal > div { border-radius: 1.5rem; max-height: 90vh; }
+        }
+        #takt-wact-modal .takt-wact-footer {
+            padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+        }
+
+        /* Time Cycles — Element Lap indicator */
+        #cycle-element-lap-indicator {
+            background-color: color-mix(in srgb, var(--accent-color) 10%, var(--modal-content-bg));
+            border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color)) !important;
+        }
+        #cycle-element-lap-indicator .cycle-next-label { color: var(--accent-color) !important; }
+
+        /* Study Details panel — bottom sheet on phone, centered modal on tablet+ */
+        #study-details-panel > div {
+            max-height: min(92dvh, 100%);
+            border-radius: 1.5rem 1.5rem 0 0;
+        }
+        @media (min-width: 640px) {
+            #study-details-panel > div { border-radius: 1.5rem; max-height: 90vh; }
+        }
+        #study-details-panel .study-details-footer {
+            padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+        }
+        #capture-context-chip:active { transform: scale(0.99); }
+
+        #capture-stats-strip { -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        #capture-stats-strip::-webkit-scrollbar { display: none; }
+        .capture-stat-chip {
+            background-color: var(--modal-content-bg) !important;
+            border-color: var(--border-color) !important;
+        }
+        .capture-stat-chip:active { transform: scale(0.98); }
+        .capture-toolbar-chip {
+            background-color: color-mix(in srgb, var(--border-color) 35%, var(--modal-outer-bg)) !important;
+            border-color: var(--border-color) !important;
+            color: var(--text-primary) !important;
+        }
+        .capture-toolbar-chip:hover { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important; }
+        #capture-overflow-menu {
+            background-color: var(--modal-outer-bg) !important;
+            border-color: var(--border-color) !important;
+        }
+
+        /* Mobile sticky finalize bar — Save / Submit / overflow */
+        #capture-finalize-bar {
+            background-color: color-mix(in srgb, var(--modal-outer-bg) 92%, transparent) !important;
+            border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color)) !important;
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
+        }
+        #capture-finalize-bar .capture-finalize-bar-inner {
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+        }
+        #capture-finalize-overflow-menu {
+            background-color: var(--modal-outer-bg) !important;
+            border-color: var(--border-color) !important;
+        }
+        #view-capture.capture-finalize-pad {
+            padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+        }
+        @media (min-width: 640px) {
+            #view-capture.capture-finalize-pad { padding-bottom: 1.5rem; }
+        }
+
+        #element-lap-btn:disabled { pointer-events: none; }
+
+        /* Time Cycles first-visit combo tip */
+        #cycles-combo-tip {
+            background-color: color-mix(in srgb, var(--accent-color) 8%, var(--modal-content-bg)) !important;
+            border-color: color-mix(in srgb, #10b981 40%, var(--border-color)) !important;
+        }
+        .density-compact .bg-zinc-900.rounded-3xl.p-5 { padding: 0.75rem 1rem; }
+        .density-compact table td, .density-compact table th { padding-top: 0.35rem; padding-bottom: 0.35rem; }
+        .variance-badge { font-size: 10px; padding: 1px 6px; border-radius: 9999px; }
+
+        /* Standardization Document — print-ready paper preview */
+        #std-doc-modal .std-doc-scroll {
+            background: #52525b;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+        }
+        .std-doc-paper {
+            max-width: 8.5in; margin: 0 auto; padding: 0.65in 0.75in;
+            background: #fff; color: #18181b; font-family: 'Inter', system-ui, sans-serif;
+            font-size: 11pt; line-height: 1.5;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+        }
+        @media (max-width: 639px) {
+            #std-doc-modal { padding: 0 !important; align-items: stretch !important; }
+            #std-doc-modal > div {
+                max-width: none !important; max-height: 100dvh !important; height: 100dvh !important;
+                border-radius: 0 !important; border-left: none !important; border-right: none !important;
+            }
+            #std-doc-scroll { padding: 0.65rem 0.5rem 1rem !important; }
+            .std-doc-paper {
+                max-width: 100%; width: 100%; margin: 0;
+                padding: 0.85rem 0.75rem; font-size: 9.5pt;
+                box-shadow: 0 2px 16px rgba(0, 0, 0, 0.2);
+                overflow-x: auto; -webkit-overflow-scrolling: touch;
+            }
+            .std-doc-title { font-size: 1.1rem; }
+            .std-doc-sheet-title { font-size: 0.9rem; }
+            .std-doc-header-grid, .std-doc-kpi-grid { font-size: 0.65rem; }
+            .std-doc-hdr-val { font-size: 0.72rem; }
+            .std-doc-table { min-width: 34rem; font-size: 0.68rem; }
+            .std-doc-signatures { grid-template-columns: 1fr; gap: 1rem; }
+            .std-doc-mobile-hint { display: block; }
+        }
+        .std-doc-mobile-hint {
+            display: none; font-size: 0.68rem; color: #d4d4d8; background: #3f3f46;
+            border: 1px solid #52525b; border-radius: 0.75rem; padding: 0.5rem 0.65rem;
+            margin: 0 auto 0.65rem; max-width: 8.5in; line-height: 1.45;
+        }
+        .std-doc-brand { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+            border-bottom: 3px solid var(--accent-color); padding-bottom: 0.75rem; margin-bottom: 0.75rem; }
+        .std-doc-sheet-title { font-family: 'Space Grotesk', sans-serif; font-size: 1rem; font-weight: 600;
+            text-align: center; margin: 0 0 0.35rem; letter-spacing: 0.02em; color: #09090b; }
+        .std-doc-header-grid, .std-doc-kpi-grid { width: 100%; border-collapse: collapse; margin-bottom: 0.75rem; font-size: 0.75rem; }
+        .std-doc-header-grid td, .std-doc-kpi-grid td { border: 1px solid #18181b; padding: 0.35rem 0.5rem; vertical-align: top; width: 33.33%; }
+        .std-doc-kpi-grid td { text-align: center; background: #fafafa; }
+        .std-doc-hdr-lbl { display: block; font-size: 0.55rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #52525b; margin-bottom: 0.15rem; }
+        .std-doc-hdr-val { display: block; font-size: 0.8rem; font-weight: 600; color: #18181b; }
+        .std-doc-note { font-size: 0.7rem; color: #71717a; margin: 0 0 0.5rem; }
+        .std-doc-type-tag { display: inline-block; font-size: 0.55rem; font-weight: 700; letter-spacing: 0.06em;
+            padding: 0.1rem 0.3rem; border-radius: 2px; background: #fce8e8; color: #5c0000; margin-right: 0.25rem; }
+        .std-doc-table-bordered th, .std-doc-table-bordered td { border: 1px solid #d4d4d8; }
+        .std-doc-table .std-doc-num { text-align: center; font-weight: 600; width: 2rem; }
+        .std-doc-table .std-doc-std { color: var(--accent-color); font-weight: 600; }
+        .std-doc-table .std-doc-remarks { font-size: 0.7rem; color: #71717a; text-align: left !important; min-width: 4rem; }
+        .std-doc-periodic-table thead th { background: #3f3f46; }
+        .std-doc-brand-mark { display: flex; align-items: center; gap: 0.5rem; }
+        .std-doc-brand--company { align-items: flex-end; }
+        .std-doc-brand-company { display: flex; align-items: center; gap: 0.65rem; min-width: 0; flex: 1; }
+        .std-doc-company-logo { height: 3rem; max-width: 10rem; width: auto; object-fit: contain; display: block;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .std-doc-company-name { font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; font-weight: 700;
+            color: #09090b; line-height: 1.2; word-break: break-word; }
+        .std-doc-brand-ns { text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 0.15rem; }
+        .std-doc-brand-logo-ns { height: 1.4rem !important; opacity: 0.85; }
+        .std-doc-powered-by { font-size: 0.5rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #a1a1aa; }
+        .std-doc-wi-company-bar { display: flex; align-items: center; gap: 0.4rem; font-size: 0.65rem; font-weight: 600;
+            color: #52525b; margin: 0 0 0.5rem; padding-bottom: 0.35rem; border-bottom: 1px solid #e4e4e7; }
+        .std-doc-wi-company-logo { height: 1.25rem; width: auto; object-fit: contain; }
+        .std-doc-brand-logo { height: 2.5rem; width: auto; object-fit: contain; display: block;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .std-doc-doc-type { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #71717a; }
+        .std-doc-title { font-family: 'Space Grotesk', sans-serif; font-size: 1.35rem; font-weight: 600;
+            margin: 0 0 1rem; line-height: 1.25; color: #09090b; }
+        .std-doc-meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem 1.5rem;
+            margin-bottom: 1.25rem; padding: 0.75rem 1rem; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 0.5rem; }
+        .std-doc-meta dt { font-size: 0.6rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #71717a; margin: 0; }
+        .std-doc-meta dd { font-size: 0.85rem; font-weight: 500; margin: 0.1rem 0 0.5rem; color: #18181b; }
+        .std-doc-section-title { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+            color: var(--accent-color); margin: 1.25rem 0 0.5rem; padding-bottom: 0.25rem; border-bottom: 1px solid #e4e4e7; }
+        .std-doc-subsection-title { font-size: 0.6rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+            color: #52525b; margin: 0.85rem 0 0.4rem; }
+        .std-doc-composite-badge { display: inline-block; font-size: 0.55rem; font-weight: 700; letter-spacing: 0.08em;
+            text-transform: uppercase; vertical-align: middle; margin-left: 0.35rem; padding: 0.15rem 0.45rem;
+            border-radius: 9999px; background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
+        .std-doc-process-block { margin: 1rem 0 1.25rem; padding: 0.85rem 0.9rem; border: 1px solid #e4e4e7;
+            border-left: 4px solid #7c3aed; border-radius: 0.35rem; background: #fafafa; page-break-inside: avoid; }
+        .std-doc-process-missing-block { border-left-color: #ef4444; background: #fef2f2; }
+        .std-doc-process-title { font-family: 'Space Grotesk', sans-serif; font-size: 0.95rem; font-weight: 600;
+            color: #18181b; margin: 0 0 0.35rem; line-height: 1.3; }
+        .std-doc-process-meta { font-size: 0.68rem; color: #71717a; margin: 0 0 0.65rem; line-height: 1.45; }
+        .std-doc-process-missing { color: #b91c1c; font-weight: 600; }
+        .std-doc-process-missing-row td { background: #fef2f2 !important; }
+        .std-doc-rollup-table th:last-child, .std-doc-rollup-table td:last-child { text-align: right; }
+        .std-doc-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-bottom: 0.5rem; }
+        .std-doc-table th { text-align: left; padding: 0.4rem 0.5rem; background: #18181b; color: #fafafa;
+            font-size: 0.6rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+        .std-doc-table th:last-child, .std-doc-table td:last-child { text-align: right; }
+        .std-doc-table td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #e4e4e7; vertical-align: top; }
+        .std-doc-table tr:nth-child(even) td { background: #fafafa; }
+        .std-doc-table .std-doc-total td { font-weight: 600; background: #fce8e8 !important; border-top: 2px solid var(--accent-color); }
+        .std-doc-table .mono { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+        .std-doc-wi-step { margin-bottom: 1rem; padding-left: 0.25rem; }
+        .std-doc-wi-num { display: inline-flex; align-items: center; justify-content: center;
+            width: 1.35rem; height: 1.35rem; background: var(--accent-color); color: #fafafa; font-size: 0.7rem;
+            font-weight: 700; border-radius: 0.25rem; margin-right: 0.5rem; vertical-align: top; }
+        .std-doc-wi-body { display: inline-block; width: calc(100% - 2rem); vertical-align: top; }
+        .std-doc-wi-body p { margin: 0 0 0.35rem; }
+        .std-doc-wi-img { max-width: 100%; max-height: 14rem; margin-top: 0.5rem; border-radius: 0.35rem; border: 1px solid #d4d4d8; }
+        .std-doc-signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-top: 2rem; padding-top: 1rem; }
+        .std-doc-sig-block { border-top: 1px solid #a1a1aa; padding-top: 0.35rem; }
+        .std-doc-sig-label { font-size: 0.6rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #71717a; }
+        .std-doc-sig-line { height: 2.5rem; }
+        .std-doc-footer { margin-top: 1.5rem; font-size: 0.6rem; color: #a1a1aa; text-align: center; line-height: 1.5; }
+        .std-doc-footer-meta { display: block; margin-top: 0.2rem; color: #71717a; font-size: 0.55rem; }
+        .std-doc-va-summary { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.5rem; }
+        .std-doc-va-pill { display: inline-block; font-size: 0.65rem; padding: 0.2rem 0.45rem; border-radius: 9999px;
+            border: 1px solid #d4d4d8; background: #fafafa; color: #3f3f46; }
+        .std-doc-va-pill.va { border-color: #86efac; background: #ecfdf5; color: #166534; }
+        .std-doc-va-pill.nnva { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+        .std-doc-va-pill.waste { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
+        .std-doc-va-tag { display: inline-block; font-size: 0.55rem; font-weight: 700; letter-spacing: 0.05em;
+            padding: 0.08rem 0.28rem; border-radius: 2px; margin-right: 0.2rem; vertical-align: middle; }
+        .std-doc-va-tag.value_added { background: #d1fae5; color: #065f46; }
+        .std-doc-va-tag.necessary_nva { background: #fef3c7; color: #92400e; }
+        .std-doc-va-tag.waste { background: #fee2e2; color: #991b1b; }
+        .std-doc-kp-row td { font-size: 0.68rem !important; color: #52525b !important; background: #f4f4f5 !important; padding-top: 0.2rem !important; padding-bottom: 0.35rem !important; }
+        .std-doc-kp-lbl { font-weight: 700; color: var(--accent-color); margin-right: 0.35rem; text-transform: uppercase; font-size: 0.58rem; letter-spacing: 0.06em; }
+        .std-doc-download-action:not(:disabled) {
+            box-shadow: 0 4px 20px rgba(245, 158, 11, 0.35), 0 0 0 2px rgba(245, 158, 11, 0.35);
+        }
+        .std-doc-download-action:not(:disabled):hover { box-shadow: 0 6px 24px rgba(245, 158, 11, 0.45), 0 0 0 2px rgba(245, 158, 11, 0.5); }
+        .std-doc-download-sticky {
+            display: none;
+            padding: 0.75rem 1rem;
+            border-top: 1px solid #3f3f46;
+            background: #18181b;
+            flex-shrink: 0;
+        }
+        @media (max-width: 639px) {
+            .std-doc-download-sticky { display: block; }
+            .std-doc-modal-chrome .std-doc-download-inline { display: none !important; }
+        }
+        @media print {
+            body > *:not(#std-doc-modal) { display: none !important; }
+            #std-doc-modal { position: static !important; display: block !important; background: #fff !important; }
+            #std-doc-modal > div { max-width: none !important; max-height: none !important; height: auto !important; border: none !important; box-shadow: none !important; }
+            .std-doc-modal-chrome, .std-doc-mobile-hint { display: none !important; }
+            .std-doc-scroll { overflow: visible !important; padding: 0 !important; background: #fff !important; }
+            .std-doc-paper { box-shadow: none; padding: 0.5in; font-size: 11pt !important; max-width: 8.5in !important; width: auto !important; }
+            .std-doc-paper { overflow: visible !important; }
+            .std-doc-table { min-width: 0 !important; font-size: 0.8rem !important; }
+            .std-doc-signatures { grid-template-columns: repeat(3, 1fr) !important; }
+        }
+        body.std-doc-printing > *:not(#std-doc-modal) { display: none !important; }
+        body.std-doc-printing #std-doc-modal { position: static !important; display: block !important; background: #fff !important; inset: auto !important; }
+        body.std-doc-printing #std-doc-modal > div { max-width: none !important; max-height: none !important; height: auto !important; border: none !important; box-shadow: none !important; }
+        body.std-doc-printing .std-doc-modal-chrome, body.std-doc-printing .std-doc-mobile-hint { display: none !important; }
+        body.std-doc-printing .std-doc-scroll { overflow: visible !important; padding: 0 !important; background: #fff !important; }
+        body.std-doc-printing .std-doc-paper { box-shadow: none; padding: 0.5in; font-size: 11pt !important; }
+
+        /* PWA — offline indicator + install banner */
+        #offline-indicator {
+            background-color: color-mix(in srgb, var(--accent-color) 18%, var(--modal-outer-bg));
+            border-bottom: 1px solid color-mix(in srgb, var(--accent-color) 35%, var(--border-color));
+            color: var(--text-primary);
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            padding: 0.4rem 1rem;
+            padding-top: max(0.4rem, env(safe-area-inset-top, 0px));
+            text-align: center;
+        }
+        #offline-indicator i { color: var(--accent-color); margin-right: 0.35rem; }
+        #pwa-install-banner {
+            background-color: var(--modal-content-bg);
+            border-bottom: 1px solid var(--border-color);
+            padding: 0.65rem 1rem;
+            padding-left: max(1rem, env(safe-area-inset-left, 0px));
+            padding-right: max(1rem, env(safe-area-inset-right, 0px));
+        }
+        #pwa-install-banner .pwa-install-title { color: var(--text-primary); font-size: 0.8rem; font-weight: 600; }
+        #pwa-install-banner .pwa-install-sub { color: var(--text-secondary); font-size: 0.7rem; margin-top: 0.15rem; line-height: 1.4; }
+        #top-bar { padding-top: env(safe-area-inset-top, 0px); }
+
+        /* Guided tour */
+        #guided-tour-overlay { position: fixed; inset: 0; z-index: 200; display: none; }
+        #guided-tour-overlay.active { display: block; }
+        #guided-tour-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.72); }
+        #guided-tour-spotlight {
+            position: absolute; border-radius: 1rem; border: 2px solid var(--accent-color);
+            box-shadow: 0 0 0 9999px rgba(0,0,0,0.72); pointer-events: none;
+            transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+            display: none;
+        }
+        #guided-tour-spotlight.visible { display: block; }
+        #guided-tour-card {
+            position: fixed; left: max(1rem, env(safe-area-inset-left, 0px)); right: max(1rem, env(safe-area-inset-right, 0px));
+            bottom: max(1rem, env(safe-area-inset-bottom, 0px)); z-index: 201;
+            background-color: var(--modal-outer-bg); border: 1px solid var(--border-color);
+            border-radius: 1.5rem; padding: 1.25rem; box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+            max-width: 28rem; margin: 0 auto;
+            max-height: min(85dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2rem));
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        #guided-tour-card.centered { top: 50%; bottom: auto; transform: translateY(-50%); }
+        #guided-tour-card.below-target { transform: none; }
+        #guided-tour-card.viewport-clamped { transform: none; }
+        #guided-tour-action-hint { font-size: 0.75rem; color: #fbbf24; margin-top: 0.75rem; line-height: 1.45; }
+        .guided-tour-progress { display: flex; gap: 0.35rem; margin-bottom: 0.75rem; }
+        .guided-tour-dot { width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: var(--border-color); }
+        .guided-tour-dot.active { background: var(--accent-color); }
+        .admin-docs-section { margin-bottom: 1.25rem; }
+        .admin-docs-section h3 { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #a1a1aa; margin: 0 0 0.5rem; }
+        .admin-docs-section p, .admin-docs-section li { font-size: 0.8125rem; color: #a1a1aa; line-height: 1.55; }
+        .admin-docs-section ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+
+        /* Admin manage modal — mobile-friendly tabs */
+        #manage-modal > div {
+            max-height: min(92dvh, 100%);
+        }
+        #manage-modal .manage-tab-select-wrap {
+            display: none;
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--border-color);
+            flex-shrink: 0;
+        }
+        #manage-modal .manage-tab-bar {
+            display: flex;
+            gap: 0.15rem;
+            padding: 0 1rem;
+            border-bottom: 1px solid var(--border-color);
+            flex-shrink: 0;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scroll-snap-type: x proximity;
+        }
+        #manage-modal .manage-tab-btn {
+            min-height: 48px;
+            padding: 0.65rem 1rem;
+            flex-shrink: 0;
+            scroll-snap-align: start;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+            font-size: 0.8125rem;
+            white-space: nowrap;
+        }
+        #manage-modal .manage-tab-btn.is-active {
+            border-bottom-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+        @media (max-width: 639px) {
+            #manage-modal .manage-tab-select-wrap { display: block; }
+            #manage-modal .manage-tab-bar { display: none; }
+            #manage-modal { align-items: flex-end; padding: 0; }
+            #manage-modal > div { border-radius: 1.5rem 1.5rem 0 0; max-height: 92dvh; }
+        }
+        #admin-help-modal > div {
+            max-height: min(92dvh, 100%);
+        }
+        @media (max-width: 639px) {
+            #admin-help-modal { align-items: flex-end; padding: 0; }
+            #admin-help-modal > div { border-radius: 1.5rem 1.5rem 0 0; }
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-200">
+
+    <!-- ========== TOP NAVIGATION BAR ========== -->
+    <div id="top-bar" class="border-b border-zinc-800 bg-zinc-900 sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 min-h-14 flex items-center justify-between gap-2 w-full min-w-0">
+            <div class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+                <button type="button" id="header-back-btn" onclick="navigateBack()" class="hidden items-center justify-center gap-x-1 px-2 sm:px-3 text-zinc-300 hover:text-white hover:bg-zinc-800 rounded-xl min-h-[44px] min-w-[44px] shrink-0" aria-label="Go back" title="Go back">
+                    <i class="fa-solid fa-chevron-left text-sm" aria-hidden="true"></i>
+                    <span id="header-back-label" class="text-sm font-medium hidden sm:inline">Back</span>
+                </button>
+                <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
+                <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
+                <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0</span>
+                </div>
+            </div>
+            <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
+                <button id="header-glossary-btn" type="button" onclick="openGlossaryModal()" class="hidden shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Glossary — VA, WACT, Takt, and more" aria-label="Open glossary and cheat sheet">
+                    <i class="fa-solid fa-book-open"></i>
+                </button>
+                <button id="header-help-btn" type="button" onclick="replayGuidedTour()" class="hidden shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Quick tour and help" aria-label="Quick tour and help">
+                    <i class="fa-solid fa-circle-question"></i>
+                </button>
+                <button id="notifications-btn" type="button" onclick="openNotificationsModal()" class="hidden relative shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Notifications" aria-label="Notifications">
+                    <i class="fa-solid fa-bell"></i>
+                    <span id="notification-count" class="hidden absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold"></span>
+                </button>
+                <div id="user-info" onclick="goToRoleHome()" class="hidden items-center gap-x-1.5 px-2 sm:px-3 py-1 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs sm:text-sm cursor-pointer min-w-0 min-h-[44px]">
+                    <i class="fa-solid fa-user text-amber-400 shrink-0"></i>
+                    <span id="user-info-text" class="min-w-0"></span>
+                </div>
+                <button id="logout-btn" onclick="logout()" class="hidden shrink-0 min-h-[44px] min-w-[44px] px-2 sm:px-3 text-zinc-400 hover:text-white flex items-center justify-center gap-x-1 rounded-xl hover:bg-zinc-800" title="Logout" aria-label="Logout">
+                    <i class="fa-solid fa-sign-out-alt"></i>
+                    <span class="hidden md:inline text-xs">Logout</span>
+                </button>
+                <div id="header-overflow-wrap" class="relative sm:contents shrink-0">
+                    <button id="header-overflow-toggle" type="button" onclick="toggleHeaderOverflowMenu()" class="hidden min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" aria-label="More options" title="More options">
+                        <i class="fa-solid fa-ellipsis-vertical"></i>
+                    </button>
+                    <div id="header-secondary" class="hidden sm:flex sm:items-center sm:gap-1">
+                        <div id="header-mobile-menu-items"></div>
+                        <button id="density-btn" onclick="toggleDensityMode()" class="hidden text-xs px-3 py-1.5 text-zinc-400 hover:text-white flex items-center gap-x-1.5 rounded-xl hover:bg-zinc-800 min-h-[44px]" title="Toggle compact density">
+                            <i class="fa-solid fa-compress-arrows-alt"></i>
+                            <span class="text-[10px] sm:inline" id="density-label">Compact</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="offline-indicator" class="hidden z-40" role="status" aria-live="polite">
+        <i class="fa-solid fa-wifi" aria-hidden="true"></i>Offline — viewing saved studies on this device
+    </div>
+
+    <div id="pwa-install-banner" class="hidden z-40" role="region" aria-label="Install NewStandard">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+            <div class="flex-1 min-w-0">
+                <div class="pwa-install-title">Install NewStandard for shop-floor access</div>
+                <div id="pwa-install-ios-hint" class="pwa-install-sub hidden">Tap <i class="fa-solid fa-arrow-up-from-bracket text-xs" aria-hidden="true"></i> Share, then <strong>Add to Home Screen</strong>.</div>
+                <div id="pwa-install-android-hint" class="pwa-install-sub hidden">Opens full-screen like an app — works offline with your saved studies.</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="pwa-install-android-btn" onclick="triggerPwaInstall()" class="hidden px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold rounded-2xl text-sm min-h-[44px]">Install</button>
+                <button type="button" onclick="dismissInstallBanner()" class="px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px]" aria-label="Dismiss install prompt">Not now</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== LOGIN VIEW ========== -->
+    <div id="view-login" class="view max-w-md mx-auto px-6 py-12">
+        <div class="text-center mb-10">
+            <img src="assets/ns-logo.png" alt="NewStandard" width="64" height="64" class="ns-brand-logo h-16 w-16 mx-auto mb-4">
+            <h1 class="text-4xl font-display tracking-tighter">NewStandard</h1>
+            <p class="text-zinc-400 mt-1">Standardized Work Studio</p>
+        </div>
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-8">
+            <div class="mb-6">
+                <label class="block text-xs font-medium text-zinc-400 mb-1.5">YOUR NAME</label>
+                <input id="login-name" type="text" value="TMO02" class="w-full bg-zinc-800 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg">
+            </div>
+            <div class="mb-6">
+                <label class="block text-xs font-medium text-zinc-400 mb-1.5">ROLE</label>
+                <select id="login-role" onchange="toggleAssignedCellField()" class="w-full bg-zinc-800 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg">
+                    <option value="TMO">TMO / Engineer</option>
+                    <option value="WTL">WTL / Work Team Leader</option>
+                    <option value="ADMIN">ADMIN / Supervisor</option>
+                    <option value="OPERATOR">OPERATOR</option>
+                </select>
+            </div>
+            <div id="assigned-cell-field" class="mb-6" style="display: none;">
+                <label class="block text-xs font-medium text-zinc-400 mb-1.5">ASSIGNED CELL (TMO only)</label>
+                <select id="login-assigned-cell" class="w-full bg-zinc-800 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg"></select>
+            </div>
+            <div id="assigned-wtl-areas-field" class="mb-6" style="display: none;">
+                <label class="block text-xs font-medium text-zinc-400 mb-1.5">ASSIGNED AREAS (WTL — select one or more)</label>
+                <div id="login-wtl-areas" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+            <button onclick="performLogin()" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-4 rounded-2xl text-lg min-h-[48px]">Sign In</button>
+        </div>
+    </div>
+
+    <!-- ========== ADMIN DASHBOARD ========== -->
+    <div id="view-admin-home" class="view hidden max-w-5xl mx-auto px-6 py-8">
+        <div class="mb-8">
+            <h1 class="text-3xl font-display">Admin Dashboard</h1>
+            <p class="text-zinc-400">Full system control • Audit Log &amp; Recovery</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div onclick="openManageModal()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-emerald-500 rounded-3xl p-5 cursor-pointer min-h-[44px]">
+                <i class="fa-solid fa-cogs text-emerald-400 text-2xl mb-3"></i>
+                <div class="font-semibold">Workspace Setup</div>
+                <p class="text-[10px] text-zinc-500 mt-1 leading-snug">Areas, TMO/WTL users, company branding</p>
+            </div>
+            <div onclick="showAuditLog()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-5 cursor-pointer">
+                <i class="fa-solid fa-history text-amber-400 text-2xl mb-3"></i>
+                <div class="font-semibold">Audit Log &amp; Recovery</div>
+            </div>
+            <div onclick="openNotificationsModal()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-5 cursor-pointer">
+                <i class="fa-solid fa-bell text-amber-400 text-2xl mb-3"></i>
+                <div class="font-semibold">Notifications</div>
+            </div>
+            <div onclick="switchView('studies')" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-emerald-500 rounded-3xl p-5 cursor-pointer">
+                <i class="fa-solid fa-folder-open text-emerald-400 text-2xl mb-3"></i>
+                <div class="font-semibold">All Studies</div>
+            </div>
+            <div onclick="showGlobalSettings()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-emerald-500 rounded-3xl p-5 cursor-pointer">
+                <i class="fa-solid fa-sliders-h text-emerald-400 text-2xl mb-3"></i>
+                <div class="font-semibold">Global Settings</div>
+            </div>
+            <div onclick="openAdminHelpModal()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-violet-500 rounded-3xl p-5 cursor-pointer min-h-[44px]">
+                <i class="fa-solid fa-book text-violet-400 text-2xl mb-3"></i>
+                <div class="font-semibold">Help &amp; Advanced</div>
+                <p class="text-[10px] text-zinc-500 mt-1 leading-snug">Workflow guide, exports, roadmap, replay tour</p>
+            </div>
+        </div>
+        <div class="flex flex-wrap gap-3 mb-6">
+            <button id="tour-new-study-admin" onclick="startNewStudyAsAdmin()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-8 py-4 rounded-2xl flex items-center gap-x-2 text-lg min-h-[52px]">
+                <i class="fa-solid fa-plus"></i> <span>Create New Study (Any Cell)</span>
+            </button>
+        </div>
+        <button type="button" onclick="launchGuidedTourFromAdmin()" class="text-sm text-zinc-500 hover:text-amber-400 flex items-center gap-x-2 min-h-[44px] px-1" aria-label="Replay quick tour">
+            <i class="fa-solid fa-circle-question" aria-hidden="true"></i> <span>Replay quick tour</span>
+        </button>
+    </div>
+
+    <!-- ========== TMO DASHBOARD ========== -->
+    <div id="view-tmo-home" class="view hidden max-w-5xl mx-auto px-6 py-8">
+        <div class="mb-8">
+            <h1 class="text-3xl font-display">TMO Dashboard</h1>
+            <p class="text-zinc-400">Logged in as <span id="tmo-name" class="font-medium text-white"></span> • Assigned to <span id="tmo-cell" class="font-medium text-amber-400"></span></p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
+            <div id="tour-new-study-tmo" onclick="startNewStudyAsTMO()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
+                <i class="fa-solid fa-plus text-amber-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-xl">Create New Std Work</div>
+            </div>
+            <div id="tour-my-studies-card" onclick="switchView('studies')" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
+                <i class="fa-solid fa-folder-open text-amber-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-xl">My Studies</div>
+            </div>
+            <div onclick="openNotificationsModal()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
+                <i class="fa-solid fa-bell text-amber-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-xl">Notifications</div>
+            </div>
+        </div>
+        <button type="button" onclick="replayGuidedTour()" class="text-sm text-zinc-500 hover:text-amber-400 flex items-center gap-x-2 min-h-[44px] px-1" aria-label="Replay quick tour">
+            <i class="fa-solid fa-circle-question" aria-hidden="true"></i> <span>Replay quick tour</span>
+        </button>
+    </div>
+
+    <!-- ========== WTL DASHBOARD ========== -->
+    <div id="view-wtl-home" class="view hidden max-w-5xl mx-auto px-6 py-8">
+        <div class="mb-8">
+            <h1 class="text-3xl font-display">WTL Dashboard</h1>
+            <p class="text-zinc-400">Areas: <span id="wtl-areas" class="font-medium text-amber-400"></span></p>
+            <p class="text-sm text-zinc-500 mt-1" id="wtl-pending-count"></p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
+            <div onclick="openNotificationsModal()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
+                <i class="fa-solid fa-bell text-amber-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-xl">Pending Approvals</div>
+                <p class="text-xs text-zinc-500 mt-2">Review submitted studies and approve standardized work.</p>
+            </div>
+            <div onclick="switchView('studies')" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
+                <i class="fa-solid fa-clipboard-check text-amber-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-xl">Area Studies</div>
+                <p class="text-xs text-zinc-500 mt-2">Browse studies in your assigned areas (read-only review).</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== OPERATOR DASHBOARD ========== -->
+    <div id="view-operator-home" class="view hidden max-w-5xl mx-auto px-6 py-8">
+        <div class="mb-8">
+            <h1 class="text-3xl font-display">Operator View</h1>
+            <p class="text-zinc-400">Read-only access</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div onclick="switchView('studies')" class="dashboard-card bg-zinc-900 border border-blue-500/70 hover:border-blue-500 rounded-3xl p-6 cursor-pointer">
+                <i class="fa-solid fa-book text-blue-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-xl">Browse All Standards (Read-only)</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== CAPTURE / STUDY VIEW ========== -->
+    <div id="view-capture" class="view hidden max-w-6xl mx-auto px-4 sm:px-6 py-6">
+        <div id="role-warning-banner" class="hidden mb-4 px-4 py-2.5 rounded-2xl text-sm border"></div>
+        
+        <!-- Zone 1: Timer hero (timer-first — metadata in Study Details panel) -->
+        <div id="capture-hero-zone" class="mb-5">
+            <div class="mb-4" id="tour-mode-toggle">
+                <div class="inline-flex bg-zinc-900 border border-zinc-700 rounded-2xl p-1 text-sm w-full max-w-xl mx-auto">
+                    <button onclick="setWorkflowMode('elements')" id="mode-elements" class="flex-1 px-5 py-2.5 rounded-xl font-semibold bg-amber-500 text-zinc-950 flex items-center justify-center gap-x-2 min-h-[48px]">
+                        <i class="fa-solid fa-list-check"></i> <span>Define Elements</span>
+                    </button>
+                    <button onclick="setWorkflowMode('cycles')" id="mode-cycles" class="flex-1 px-5 py-2.5 rounded-xl font-semibold flex items-center justify-center gap-x-2 bg-emerald-700 text-white min-h-[48px]">
+                        <i class="fa-solid fa-sync-alt"></i> <span>Time Cycles</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="cycles-combo-tip" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-emerald-700/50 bg-emerald-950/50 text-emerald-100 flex flex-col sm:flex-row gap-3 sm:items-start sm:justify-between" role="note">
+                <div class="flex gap-2.5 min-w-0">
+                    <i class="fa-solid fa-lightbulb text-amber-400 shrink-0 mt-0.5 text-base" aria-hidden="true"></i>
+                    <p id="cycles-combo-tip-text" class="leading-relaxed text-sm"></p>
+                </div>
+                <button type="button" onclick="dismissCyclesComboTip()" class="shrink-0 self-end sm:self-start px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold min-h-[44px] min-w-[44px]" title="Dismiss this tip — it won't show again" aria-label="Got it — dismiss Time Cycles tip">Got it</button>
+            </div>
+
+            <div id="tour-timer-block" class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5 sm:p-8 mb-4 industrial">
+                <div class="text-center">
+                    <div id="timer-display" class="timer-display font-mono text-[44px] sm:text-[76px] md:text-[100px] font-semibold tracking-[-2px] text-white leading-none">00:00.00</div>
+                    <div class="text-zinc-500 text-xs sm:text-sm tracking-[3px] mt-1">MIN : SEC . 1/100s</div>
+                </div>
+            </div>
+
+            <div id="cycle-element-lap-indicator" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-amber-500/40 bg-amber-950/30 text-zinc-300" role="status" aria-live="polite">
+                <span class="cycle-next-label text-amber-400 font-semibold">Next:</span>
+                Element <span id="cycle-next-element-num">1</span> of <span id="cycle-next-element-total">0</span>
+                — <span id="cycle-next-element-name" class="font-medium text-white">—</span>.
+                <span id="cycle-next-element-status" class="block sm:inline sm:ml-1 text-xs text-zinc-400 mt-1 sm:mt-0">Element Lap records a split observation to this element.</span>
+            </div>
+
+            <div id="tour-capture-controls" class="control-row grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <button id="start-pause-btn" onclick="toggleStartPause()" class="sm:col-span-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xl py-4 px-8 rounded-2xl flex items-center justify-center gap-x-3 min-h-[52px]" title="Start or pause the main stopwatch" aria-label="Start or pause main timer">
+                    <i class="fa-solid fa-play mr-2" aria-hidden="true"></i> <span id="start-pause-text">START</span>
+                </button>
+                <button id="element-lap-btn" onclick="handleElementLapInCycles()" class="hidden bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Record split time to the next element (does not reset the cycle timer)" aria-label="Element Lap — record observation for next element">
+                    <i class="fa-solid fa-stopwatch" aria-hidden="true"></i> <span>ELEMENT LAP</span>
+                </button>
+                <button id="lap-btn" onclick="handleLapButton()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Split and define the next work element" aria-label="Element Lap — split next element">
+                    <i class="fa-solid fa-flag mr-1" aria-hidden="true"></i> <span id="lap-btn-text">ELEMENT LAP</span>
+                </button>
+                <button id="cycle-reset-btn" onclick="cycleReset()" class="bg-zinc-700 hover:bg-zinc-600 text-white font-semibold py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 text-lg border border-zinc-600 min-h-[52px]" title="Reset main timer to zero without deleting saved cycles or observations" aria-label="Cycle Reset — clear main timer">
+                    <i class="fa-solid fa-redo" aria-hidden="true"></i> <span>Cycle Reset</span>
+                </button>
+                <button type="button" id="finalize-elements-btn" onclick="finalizeElementsTiming()" class="hidden sm:col-span-2 w-full bg-violet-600 hover:bg-violet-500 active:bg-violet-400 text-white font-bold text-lg py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px] border border-violet-400/40" title="Record the last element and finish defining elements" aria-label="Finalize Elements — record last element and pause">
+                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i> <span>FINALIZE ELEMENTS</span>
+                </button>
+            </div>
+
+            <div id="elements-complete-banner" class="hidden mb-4 px-4 py-3 rounded-2xl text-sm border border-violet-700/50 bg-violet-950/40 text-violet-100" role="status">
+                <i class="fa-solid fa-circle-check text-violet-400 mr-2" aria-hidden="true"></i>
+                <span id="elements-complete-banner-text"></span>
+            </div>
+
+            <button type="button" id="capture-context-chip" onclick="openStudyDetailsPanel()" class="w-full flex items-center gap-2 mb-3 px-4 py-3 bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 rounded-2xl text-left min-h-[44px] transition-colors" aria-label="Open study details" title="Edit area, station, job name, and other study metadata">
+                <i class="fa-solid fa-sliders text-amber-400 shrink-0" aria-hidden="true"></i>
+                <span id="capture-context-text" class="truncate flex-1 text-sm text-zinc-300">No area · No station · Untitled study</span>
+                <i class="fa-solid fa-chevron-right text-zinc-500 shrink-0 text-xs" aria-hidden="true"></i>
+            </button>
+
+            <div id="capture-stats-strip" class="flex gap-2 mb-3 overflow-x-auto pb-0.5" role="group" aria-label="Live study statistics">
+                <div class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]">
+                    <span id="capture-stat-lap-label" class="text-[10px] text-zinc-500 tracking-widest uppercase">Elements</span>
+                    <span id="lap-count" class="font-mono font-semibold text-base leading-tight">0</span>
+                </div>
+                <button type="button" onclick="openTaktWactModal()" class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-zinc-800 min-h-[44px]" title="View TAKT and WACT comparison" aria-label="WACT — open TAKT calculator">
+                    <span class="text-[10px] text-zinc-500 tracking-widest uppercase">WACT</span>
+                    <span id="avg-cycle" class="font-mono font-semibold text-base leading-tight">—</span>
+                </button>
+                <button type="button" onclick="openTaktWactModal()" class="capture-stat-chip flex-1 min-w-[5.5rem] shrink-0 flex flex-col items-center justify-center px-3 py-2.5 rounded-2xl border border-emerald-800/60 min-h-[44px]" title="Performance vs Takt" aria-label="Performance percent — open TAKT calculator">
+                    <span class="text-[10px] text-emerald-400 tracking-widest uppercase">Perf</span>
+                    <span id="oee-performance" class="font-mono font-semibold text-base leading-tight text-emerald-400">—</span>
+                </button>
+            </div>
+
+            <div id="capture-goals-status" class="hidden mb-3 px-3 py-2.5 rounded-2xl border border-zinc-800 bg-zinc-900/80 text-xs text-zinc-400 leading-snug" role="status" aria-live="polite"></div>
+
+            <div id="capture-secondary-toolbar" class="flex flex-wrap gap-2">
+                <button type="button" id="tour-study-setup" onclick="openStudyDetailsPanel()" class="capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Study setup — area, station, allowance" aria-label="Study setup">
+                    <i class="fa-solid fa-sliders text-amber-400" aria-hidden="true"></i><span>Setup</span>
+                </button>
+                <button type="button" onclick="openCaptureTaktTools()" class="capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="TAKT time calculator and station capability" aria-label="TAKT tools">
+                    <i class="fa-solid fa-tachometer-alt text-emerald-400" aria-hidden="true"></i><span>TAKT</span>
+                </button>
+                <button type="button" onclick="openCapturePeriodicSection()" class="capture-toolbar-chip relative flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Periodic and change-over work" aria-label="Periodic work">
+                    <i class="fa-solid fa-arrows-rotate text-amber-400" aria-hidden="true"></i><span>Periodic</span>
+                    <span id="capture-periodic-badge" class="hidden absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold"></span>
+                </button>
+                <button type="button" onclick="openCaptureWorkInstructions()" class="capture-toolbar-chip relative flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Work instructions for operators" aria-label="Work instructions">
+                    <i class="fa-solid fa-list-check text-emerald-400" aria-hidden="true"></i><span>Instructions</span>
+                    <span id="capture-wi-badge" class="hidden absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-emerald-500 text-zinc-950 text-[10px] font-bold"></span>
+                </button>
+                <div id="capture-overflow-wrap" class="relative shrink-0">
+                    <button type="button" id="capture-overflow-toggle" onclick="toggleCaptureOverflowMenu()" class="capture-toolbar-chip flex items-center justify-center px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] min-w-[44px]" aria-label="More capture options" title="More options">
+                        <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                    </button>
+                    <div id="capture-overflow-menu" class="hidden absolute right-0 top-full mt-2 z-40 w-56 rounded-2xl border border-zinc-700 bg-zinc-900 shadow-xl py-2">
+                        <div class="px-4 py-2 text-xs text-zinc-400 border-b border-zinc-800 space-y-1">
+                            <div class="flex justify-between gap-2"><span>Total observed</span><span id="total-time" class="font-mono text-zinc-200 shrink-0">00:00.00</span></div>
+                            <div class="flex justify-between gap-2 items-start"><span>FLUCT</span><span class="text-right shrink-0"><span id="fluct-display" class="font-mono text-emerald-400">—</span> <span id="fluct-pct" class="text-[10px] text-zinc-500"></span></span></div>
+                            <div id="oee-detail" class="text-[10px] text-zinc-500 pt-0.5">This station vs Takt</div>
+                        </div>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openTaktWactModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">TAKT &amp; WACT Calculator</button>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openORRateModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Staffing &amp; OR%</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="mode-instructions" class="mb-4 px-4 py-3 rounded-2xl text-sm border bg-zinc-900 border-zinc-700 text-zinc-300"></div>
+
+        <button type="button" id="linked-studies-chip" onclick="toggleLinkedStudiesSection()" class="hidden w-full mb-4 flex items-center gap-2 px-4 py-3 bg-zinc-900 border border-violet-800/60 hover:border-violet-600/80 rounded-2xl text-left min-h-[44px] transition-colors" aria-label="Linked sub-processes" title="Expand linked sub-processes">
+            <i class="fa-solid fa-link text-violet-400 shrink-0" aria-hidden="true"></i>
+            <span id="linked-studies-chip-text" class="truncate flex-1 text-sm text-zinc-300"></span>
+            <span id="linked-studies-collapse-icon" class="text-zinc-500 shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center"><i class="fa-solid fa-chevron-down text-xs"></i></span>
+        </button>
+        <div id="linked-studies-section" class="hidden mb-4 bg-zinc-900 border border-zinc-800 rounded-3xl p-4 sm:p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+                <div class="text-xs font-medium text-zinc-400 tracking-widest">LINKED SUB-PROCESSES</div>
+                <button type="button" onclick="openLinkStudiesModal()" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-zinc-700 text-violet-300 rounded-xl border border-violet-800 min-h-[44px]" title="Add or manage linked studies">
+                    <i class="fa-solid fa-plus"></i> Manage links
+                </button>
+            </div>
+            <div id="linked-studies-list" class="space-y-2"></div>
+            <p class="text-[10px] text-zinc-500 mt-3 leading-snug">Rollup WACT = local elements + linked sub-processes. Reorder with ↑↓ or drag on desktop. All linked studies must be <strong class="text-zinc-400">APPROVED</strong> before this composite can be submitted. JSON export includes nested child studies.</p>
+        </div>
+
+        <!-- ========== ELEMENTS TABLE + KAIZEN EXPORT ========== -->
+        <div id="tour-elements-section" class="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden mb-5">
+            <div class="px-5 py-3 border-b border-zinc-800 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+                <div class="font-semibold flex items-center gap-x-2">Elements &amp; Times</div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="wact-contrib-toggle" onclick="toggleWactContribution()" class="flex items-center gap-x-1.5 px-3 py-2 text-xs font-semibold bg-amber-500 text-zinc-950 rounded-xl border border-amber-400 min-h-[44px] shadow-md shadow-amber-500/25" title="Show each regular element's share of total WACT" aria-label="Toggle WACT contribution bars" aria-pressed="true">
+                        <i class="fa-solid fa-chart-bar"></i> <span>WACT %</span>
+                    </button>
+                    <button id="kaizen-export-btn" onclick="exportKaizenReport()" class="flex items-center gap-x-2 px-3 py-1.5 text-xs bg-zinc-800 hover:bg-emerald-600 hover:text-white rounded-xl border border-zinc-700 min-h-[44px]" title="Download Kaizen CSV with element times and variability" aria-label="Kaizen export CSV">
+                        <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">Kaizen Export</span>
+                    </button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table id="elements-table" class="w-full text-xs sm:text-sm">
+                    <thead class="bg-zinc-950 text-[10px] sm:text-xs text-zinc-400">
+                        <tr>
+                            <th class="text-left py-2 px-2 sm:py-3 sm:px-5 w-8 sm:w-10">#</th>
+                            <th class="text-left py-2 px-2 sm:py-3 sm:px-5">ELEMENT</th>
+                            <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5 w-24" title="Periodic or change-over elements are excluded from WACT">TYPE</th>
+                            <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5 w-24">
+                                <span class="inline-flex items-center gap-0.5">VA
+                                    <button type="button" onclick="showMetricInfo('vaCategories')" class="metric-info-btn text-zinc-500" aria-label="What are VA, NNVA, and Waste?"><i class="fa-solid fa-info-circle"></i></button>
+                                </span>
+                            </th>
+                            <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5">SPLIT</th>
+                            <th class="hidden md:table-cell text-left py-2 px-2 sm:py-3 sm:px-5">LOW / HIGH</th>
+                            <th class="text-left py-2 px-2 sm:py-3 sm:px-5">STD</th>
+                            <th class="hidden sm:table-cell text-left py-2 px-2 sm:py-3 sm:px-5 w-28">
+                                <span class="inline-flex items-center gap-0.5">FLUCT %
+                                    <button type="button" onclick="showMetricInfo('variance')" class="metric-info-btn text-zinc-500" aria-label="What is FLUCT %?"><i class="fa-solid fa-info-circle"></i></button>
+                                </span>
+                            </th>
+                            <th class="text-left py-2 px-2 sm:py-3 sm:px-5 w-14 sm:w-20"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="laps-body" class="divide-y divide-zinc-800"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Periodic & Change-over Work (collapsed by default — open via toolbar) -->
+        <div id="periodic-work-section" class="hidden bg-zinc-900 border border-amber-500/30 rounded-3xl mb-5 overflow-hidden">
+            <button type="button" id="periodic-work-header" onclick="togglePeriodicWorkSection()" class="w-full flex justify-between items-center px-5 py-3 border-b border-zinc-800 min-h-[52px] text-left">
+                <div>
+                    <div class="font-semibold flex items-center gap-x-2">
+                        <i class="fa-solid fa-arrows-rotate text-amber-400"></i>
+                        <span>Periodic &amp; Change-over Work</span>
+                    </div>
+                    <div class="text-[10px] text-zinc-500 mt-0.5">Timed separately — excluded from WACT</div>
+                </div>
+                <span id="periodic-work-collapse-icon" class="text-zinc-400 min-h-[44px] min-w-[44px] flex items-center justify-center"><i class="fa-solid fa-chevron-down text-sm"></i></span>
+            </button>
+            <div id="periodic-work-body" class="hidden">
+                <div class="px-5 py-3 border-b border-zinc-800 flex flex-wrap gap-2">
+                    <div id="periodic-add-btns" class="flex gap-2">
+                        <button type="button" onclick="addPeriodicWorkItem('periodic')" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 rounded-xl min-h-[44px]" title="Add periodic / non-regular work item" aria-label="Add periodic work">
+                            <i class="fa-solid fa-plus"></i> Periodic
+                        </button>
+                        <button type="button" onclick="addPeriodicWorkItem('changeover')" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 rounded-xl min-h-[44px]" title="Add tool change or change-over item" aria-label="Add change-over">
+                            <i class="fa-solid fa-plus"></i> Change-over
+                        </button>
+                    </div>
+                </div>
+                <div id="periodic-work-list" class="px-5 py-3 text-sm"></div>
+            </div>
+        </div>
+
+        <!-- Full Cycle Observations (Time Cycles documentation) -->
+        <div id="cycle-observations-section" class="hidden bg-zinc-900 border border-zinc-800 rounded-3xl p-5 mb-5">
+            <div class="flex justify-between items-center mb-3">
+                <div class="font-semibold">Full Cycle Observations</div>
+                <div class="text-xs text-zinc-400" id="cycle-count">0 cycles</div>
+            </div>
+            <div id="cycle-list" class="text-sm font-mono max-h-[160px] overflow-auto mb-3"></div>
+            <div id="cycle-standard-summary" class="text-xs bg-zinc-950 border border-emerald-800 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                    <span class="text-emerald-400">Avg Cycle:</span> <span id="cycle-avg-time" class="font-mono font-semibold"></span>
+                </div>
+                <div>
+                    <span class="text-emerald-400">WACT / Standard Cycle (with allowance):</span>
+                    <span id="cycle-standard-time" class="font-mono font-semibold text-emerald-400"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Work Instructions (collapsed by default — open via toolbar) -->
+        <div id="work-instructions-section" class="hidden bg-zinc-900 border border-zinc-800 rounded-3xl mb-5 overflow-hidden">
+            <button type="button" id="work-instructions-header" onclick="toggleWorkInstructionsSection()" class="w-full flex justify-between items-center px-5 py-3 border-b border-zinc-800 min-h-[52px] text-left">
+                <div class="font-semibold flex items-center gap-x-2">
+                    <i class="fa-solid fa-list-check text-emerald-400"></i>
+                    <span>Work Instructions</span>
+                    <span class="text-xs text-zinc-500 font-normal">(optional)</span>
+                </div>
+                <span id="work-instructions-collapse-icon" class="text-zinc-400 min-h-[44px] min-w-[44px] flex items-center justify-center"><i class="fa-solid fa-chevron-down text-sm"></i></span>
+            </button>
+            <div id="work-instructions-body" class="hidden p-5">
+                <p class="text-[10px] text-zinc-500 mb-3 leading-snug">Step-by-step operator instructions with optional images. Images are stored as base64 in browser storage — keep photos small to avoid filling local storage.</p>
+                <div id="work-instructions-list" class="space-y-4 mb-4"></div>
+                <button type="button" id="add-work-instruction-btn" onclick="addWorkInstruction()" class="flex items-center justify-center gap-x-2 px-4 py-2.5 text-sm bg-zinc-800 hover:bg-zinc-700 rounded-2xl border border-zinc-700 min-h-[44px] w-full sm:w-auto">
+                    <i class="fa-solid fa-plus"></i> Add Instruction
+                </button>
+            </div>
+        </div>
+
+        <div id="finalize-section" class="hidden max-sm:hidden sm:block bg-zinc-900 border border-amber-500/30 rounded-3xl p-5">
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-4">
+                <div>
+                    <div class="font-semibold">Ready to save this study?</div>
+                    <div class="text-xs text-zinc-400">Standard times + history will be saved.</div>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                    <button id="std-doc-btn-capture" type="button" onclick="openStandardizationDocumentFromCapture()" class="flex items-center justify-center gap-x-2 px-5 py-3 text-sm rounded-2xl border border-zinc-700 min-h-[44px]" title="Preview printable Standardization Document (Process Capacity + Work Instructions)" aria-label="Generate Standardization Document">
+                        <i class="fa-solid fa-file-lines"></i> Generate Standardization Document
+                    </button>
+                    <button onclick="finalizeAndSaveStudy()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold px-8 py-3 rounded-2xl min-h-[44px]">SAVE DRAFT</button>
+                    <button id="submit-approval-btn" onclick="submitStudyForApproval()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8 py-3 rounded-2xl min-h-[44px]">SUBMIT FOR APPROVAL</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile sticky finalize bar (capture view only) -->
+    <div id="capture-finalize-bar" class="hidden fixed bottom-0 left-0 right-0 z-50 sm:hidden border-t border-amber-500/30 shadow-[0_-4px_24px_rgba(0,0,0,0.35)]" role="region" aria-label="Save study actions">
+        <div class="capture-finalize-bar-inner max-w-6xl mx-auto px-4 pt-3 flex items-center gap-2">
+            <button type="button" id="capture-finalize-save-btn" onclick="finalizeAndSaveStudy()" class="flex-1 bg-amber-500 hover:bg-amber-400 active:bg-amber-300 text-zinc-950 font-bold px-4 py-3 rounded-2xl min-h-[48px] text-sm">SAVE DRAFT</button>
+            <button type="button" id="capture-finalize-submit-btn" onclick="submitStudyForApproval()" class="hidden flex-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-400 text-white font-bold px-4 py-3 rounded-2xl min-h-[48px] text-sm">SUBMIT</button>
+            <div id="capture-finalize-overflow-wrap" class="relative shrink-0">
+                <button type="button" id="capture-finalize-overflow-toggle" onclick="toggleCaptureFinalizeOverflowMenu()" class="capture-toolbar-chip flex items-center justify-center px-3 py-3 text-sm font-semibold rounded-2xl border min-h-[48px] min-w-[48px]" aria-label="More save options" title="More options">
+                    <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                </button>
+                <div id="capture-finalize-overflow-menu" class="hidden absolute right-0 bottom-full mb-2 z-40 w-56 rounded-2xl border border-zinc-700 bg-zinc-900 shadow-xl py-2">
+                    <button type="button" onclick="closeCaptureFinalizeOverflowMenu(); openStandardizationDocumentFromCapture()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px] flex items-center gap-x-2">
+                        <i class="fa-solid fa-file-lines text-amber-400" aria-hidden="true"></i> Standardization Document
+                    </button>
+                    <button type="button" onclick="closeCaptureFinalizeOverflowMenu(); exportKaizenReport()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px] flex items-center gap-x-2">
+                        <i class="fa-solid fa-download text-emerald-400" aria-hidden="true"></i> Kaizen Export CSV
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== STUDIES LIST VIEW ========== -->
+    <div id="view-studies" class="view hidden max-w-6xl mx-auto px-4 sm:px-6 py-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <div class="flex flex-col sm:flex-row sm:items-end gap-3 flex-1 min-w-0">
+                <h2 id="tour-studies-header" class="text-2xl font-display shrink-0">Saved Studies</h2>
+                <div class="flex flex-col sm:flex-row gap-2 flex-1 max-w-xl">
+                    <div class="flex-1 min-w-[10rem]">
+                        <label class="block text-[10px] text-zinc-500 mb-1 tracking-widest">FILTER BY AREA</label>
+                        <select id="studies-area-filter" onchange="filterStudiesList()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-2.5 text-sm min-h-[44px]">
+                            <option value="">All Areas</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 min-w-[10rem]">
+                        <label class="block text-[10px] text-zinc-500 mb-1 tracking-widest">SEARCH</label>
+                        <div class="relative">
+                            <input id="studies-search" type="text" placeholder="Search..." oninput="filterStudiesList()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl pl-10 pr-4 py-2.5 text-sm min-h-[44px]">
+                            <i class="fa-solid fa-search absolute left-4 top-3 text-zinc-500"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2 shrink-0">
+                <button onclick="exportVisibleStudiesJSON()" class="bg-zinc-700 hover:bg-zinc-600 text-white font-semibold px-5 py-2.5 rounded-2xl flex items-center gap-x-2 border border-zinc-600 min-h-[44px]" title="Export all studies currently visible in this list (respects area filter and search)">
+                    <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">Export All (JSON)</span>
+                </button>
+                <button id="studies-line-report-btn" onclick="openLineReportModal()" class="hidden bg-zinc-800 hover:bg-zinc-700 text-white font-semibold px-5 py-2.5 rounded-2xl flex items-center gap-x-2 border border-zinc-600 min-h-[44px]">
+                    <i class="fa-solid fa-chart-bar"></i> <span class="hidden sm:inline">Line Balance &amp; Reporting</span>
+                </button>
+            </div>
+        </div>
+        <div id="studies-list"></div>
+    </div>
+
+    <!-- ========== NOTIFICATIONS PANEL (first-class nav) ========== -->
+    <div id="view-notifications" class="view hidden max-w-6xl mx-auto px-4 sm:px-6 py-6">
+        <div class="flex flex-col gap-4 mb-6">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-display">Notifications</h2>
+                    <p id="notifications-panel-summary" class="text-sm text-zinc-400 mt-1">Approval requests, reminders, and status updates for your role.</p>
+                </div>
+                <button type="button" onclick="markAllNotificationsRead()" id="notifications-mark-all-btn" class="shrink-0 px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px]">Mark all read</button>
+            </div>
+            <div id="notifications-filter-bar" class="flex flex-wrap gap-2" role="tablist" aria-label="Filter notifications">
+                <button type="button" role="tab" id="notif-filter-all" onclick="setNotificationFilter('all')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-amber-500 text-zinc-950">All</button>
+                <button type="button" role="tab" id="notif-filter-unread" onclick="setNotificationFilter('unread')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">Unread</button>
+                <button type="button" role="tab" id="notif-filter-approvals" onclick="setNotificationFilter('approvals')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">Approvals</button>
+                <button type="button" role="tab" id="notif-filter-reminders" onclick="setNotificationFilter('reminders')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">Reminders</button>
+            </div>
+        </div>
+        <div id="notifications-panel-list"></div>
+    </div>
+
+    <!-- ========== MODALS (Delete Reason, Audit Log, etc.) ========== -->
+    <!-- Delete Reason Modal -->
+    <div id="delete-reason-modal" onclick="if (event.target.id === 'delete-reason-modal') closeDeleteReasonModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[420px]">
+            <div class="px-6 py-4 border-b border-zinc-700">
+                <div class="font-semibold text-xl">Delete Study</div>
+                <div class="text-xs text-zinc-400">This will move the study to the Admin Audit Log for recovery.</div>
+            </div>
+            <div class="p-6">
+                <label class="block text-xs font-medium text-zinc-400 mb-1.5">REASON FOR DELETION (required)</label>
+                <textarea id="delete-reason-input" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-sm h-24" placeholder="e.g. Duplicate entry, study superseded by ASM05-042..."></textarea>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end gap-3">
+                <button onclick="closeDeleteReasonModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700">Cancel</button>
+                <button onclick="confirmDeleteWithReason()" class="px-6 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold">Delete Study</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Audit Log Modal -->
+    <div id="audit-log-modal" onclick="if (event.target.id === 'audit-log-modal') closeAuditLogModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[820px] max-h-[85vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-center flex-shrink-0">
+                <div>
+                    <div class="text-amber-400 text-xs tracking-widest">ADMIN AUDIT LOG</div>
+                    <div class="font-semibold text-xl">Deleted Studies &amp; Recovery</div>
+                </div>
+                <button onclick="closeAuditLogModal()" class="text-3xl text-zinc-400 hover:text-white">×</button>
+            </div>
+            <div class="p-6 overflow-auto flex-1" id="audit-log-content"></div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0">
+                <button onclick="closeAuditLogModal()" class="px-8 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== ELEMENTAL OBSERVATION MODAL ========== -->
+    <div id="elemental-modal" onclick="if (event.target.id === 'elemental-modal') closeElementalModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[680px]">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-center">
+                <div>
+                    <div id="modal-element-subtitle" class="text-amber-400 text-xs tracking-widest">ELEMENTAL TIME STUDY</div>
+                    <div id="modal-element-name" class="font-semibold text-xl"></div>
+                </div>
+                <button onclick="closeElementalModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" title="Close elemental timer" aria-label="Close elemental timer">×</button>
+            </div>
+            <div class="p-6">
+                <div id="modal-goal-row" class="mb-4 border border-zinc-800 rounded-2xl px-4 py-3 bg-zinc-950/50">
+                    <label class="text-xs font-medium text-zinc-400 block mb-1" for="modal-element-goal">Element goal (seconds, optional)</label>
+                    <div class="flex items-center gap-2">
+                        <input id="modal-element-goal" type="number" min="0" step="0.1" placeholder="e.g. 12" oninput="onModalGoalChange()" class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-base font-mono min-h-[48px]" title="Target time for this element">
+                        <span class="text-xs text-zinc-500 shrink-0">≤ sec</span>
+                    </div>
+                    <div id="modal-goal-status" class="text-xs mt-2 text-zinc-500"></div>
+                </div>
+
+                <div id="modal-stdwork-section" class="mb-5 border border-zinc-800 rounded-2xl overflow-hidden hidden">
+                    <button type="button" id="modal-stdwork-toggle" onclick="toggleModalStdWorkSection()" class="w-full flex justify-between items-center px-4 py-3 min-h-[52px] bg-zinc-950 text-left" title="Key Points and Reasons Why" aria-expanded="false">
+                        <span class="text-xs font-semibold tracking-widest text-amber-400">KEY POINTS &amp; STANDARD WORK</span>
+                        <i id="modal-stdwork-chevron" class="fa-solid fa-chevron-down text-zinc-500"></i>
+                    </button>
+                    <div id="modal-stdwork-body" class="hidden px-4 pb-4 pt-1 space-y-3 bg-zinc-950/50">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <label class="text-[10px] text-zinc-500" for="modal-va-category">VA Classification</label>
+                                <button type="button" onclick="showMetricInfo('vaCategories')" class="metric-info-btn text-zinc-500 shrink-0" aria-label="What are VA, NNVA, and Waste?"><i class="fa-solid fa-info-circle"></i></button>
+                            </div>
+                            <select id="modal-va-category" onchange="onModalStdWorkFieldChange('vaCategory', this.value)" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm min-h-[44px]" title="Tap the info icon for VA, NNVA, and Waste definitions">
+                                <option value="value-added">Value-Added (VA)</option>
+                                <option value="necessary-nva">Necessary NVA (NNVA)</option>
+                                <option value="waste">Waste</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500 block mb-1" for="modal-key-points">Key Points (method / safety / quality)</label>
+                            <div class="flex gap-2">
+                                <textarea id="modal-key-points" rows="2" onchange="onModalStdWorkFieldChange('keyPoints', this.value)" class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm min-h-[52px] resize-y" placeholder="Grip here, verify torque, PPE…"></textarea>
+                                <button type="button" onclick="startVoiceToField('modal-key-points')" class="modal-voice-btn min-h-[52px] min-w-[52px] px-3 rounded-xl bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 text-zinc-400" title="Voice input" aria-label="Voice input for key points"><i class="fa-solid fa-microphone"></i></button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500 block mb-1" for="modal-reasons-why">Reasons Why (why this exact method)</label>
+                            <div class="flex gap-2">
+                                <textarea id="modal-reasons-why" rows="2" onchange="onModalStdWorkFieldChange('reasonsWhy', this.value)" class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm min-h-[52px] resize-y" placeholder="Prevents misassembly, reduces rework…"></textarea>
+                                <button type="button" onclick="startVoiceToField('modal-reasons-why')" class="modal-voice-btn min-h-[52px] min-w-[52px] px-3 rounded-xl bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 text-zinc-400" title="Voice input" aria-label="Voice input for reasons why"><i class="fa-solid fa-microphone"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="modal-timer-controls">
+                <div id="modal-how-to-use" class="text-xs text-zinc-400 mb-4 px-1"><strong>How to use:</strong> START when element begins → RECORD OBSERVATION when complete. Multiple observations = reliable avg &amp; std dev.</div>
+                
+                <div class="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 mb-4 text-center">
+                    <div id="modal-timer-display" class="timer-display font-mono text-[64px] sm:text-[80px] font-semibold tracking-[-3px]">00:00.00</div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 text-center">
+                        <div class="text-[10px] text-zinc-500 tracking-widest">OBS</div>
+                        <div id="modal-obs-count" class="font-mono text-2xl font-semibold text-white">0</div>
+                    </div>
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 text-center">
+                        <div class="text-[10px] text-zinc-500 tracking-widest">AVG</div>
+                        <div id="modal-avg" class="font-mono text-2xl font-semibold text-emerald-400">—</div>
+                    </div>
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 text-center">
+                        <div class="text-[10px] text-zinc-500 tracking-widest">STD DEV</div>
+                        <div id="modal-stddev" class="font-mono text-2xl font-semibold text-amber-400">—</div>
+                    </div>
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 text-center">
+                        <div class="text-[10px] text-zinc-500 tracking-widest">MIN / MAX</div>
+                        <div id="modal-minmax" class="font-mono text-sm font-semibold text-zinc-300 leading-tight">— / —</div>
+                    </div>
+                </div>
+
+                <div id="modal-standard-row" class="hidden mb-4 px-1">
+                    <div class="text-xs text-emerald-400">STANDARD TIME (Avg + Allowance)</div>
+                    <div id="modal-standard-time" class="font-mono text-3xl font-semibold text-emerald-400"></div>
+                </div>
+
+                <div class="flex gap-3 mb-5">
+                    <button onclick="toggleModalTimer()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-4 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Start or pause elemental timer" aria-label="Start or pause elemental timer">
+                        <i class="fa-solid fa-play mr-2" id="modal-play-icon" aria-hidden="true"></i> <span id="modal-start-pause-text">START</span>
+                    </button>
+                    <button type="button" onclick="recordElementalObservation()" class="flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-4 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Save current elemental time as an observation" aria-label="Record elemental observation">
+                        <span>RECORD OBSERVATION</span>
+                    </button>
+                </div>
+
+                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <div class="text-xs text-zinc-400 mb-2 px-1">OBSERVATIONS</div>
+                    <div id="modal-obs-list" class="max-h-[180px] overflow-auto text-sm font-mono"></div>
+                </div>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
+                <button onclick="closeElementalModal()" class="px-8 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]" title="Close and return to study" aria-label="Done — close elemental timer">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== STUDY DETAILS PANEL (capture metadata) ========== -->
+    <div id="study-details-panel" onclick="if (event.target.id === 'study-details-panel') closeStudyDetailsPanel()" class="hidden fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-[100] p-0 sm:p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 sm:rounded-3xl w-full max-w-lg max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col">
+            <div class="px-5 sm:px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3 flex-shrink-0">
+                <div class="min-w-0">
+                    <div class="text-amber-400 text-xs tracking-widest">STUDY SETUP</div>
+                    <div class="font-semibold text-xl">Study Details</div>
+                    <div class="text-xs text-zinc-500 mt-1">Area, station, shift, and standards — set once before timing.</div>
+                </div>
+                <button type="button" onclick="closeStudyDetailsPanel()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" title="Close study details" aria-label="Close study details">×</button>
+            </div>
+            <div class="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5">
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-3">IDENTITY</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">AREA / CELL</label>
+                            <select id="area-select" onchange="onAreaChange()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">STATION</label>
+                            <input id="station-input" type="text" placeholder="e.g. Station 3, Sub-assembly A" oninput="onStationChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">DATE</label>
+                            <input id="study-date" type="date" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">OPERATION / JOB NAME</label>
+                            <input id="study-name" type="text" placeholder="e.g. Hardware Kits Assembly" oninput="onStudyNameChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">SHIFT</label>
+                            <select id="study-shift" onchange="onShiftChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[48px]">
+                                <option value="Day">Day</option>
+                                <option value="Afternoon">Afternoon</option>
+                                <option value="Night">Night</option>
+                                <option value="Custom">Custom</option>
+                            </select>
+                        </div>
+                        <div id="study-shift-custom-wrap" class="hidden">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">CUSTOM SHIFT LABEL</label>
+                            <input id="study-shift-custom" type="text" placeholder="e.g. Weekend A, 12-hr Front Half" oninput="saveToStorage()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-3">PRODUCTION</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">OBSERVED OPERATOR</label>
+                            <input id="study-observed-operator" type="text" placeholder="e.g. J. Smith" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">PART NUMBER / SKU</label>
+                            <input id="study-part-number" type="text" placeholder="e.g. ASM-02-KIT-A" oninput="onCaptureMetaChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-1">GOALS</div>
+                    <p class="text-xs text-zinc-500 mb-3 leading-snug">Optional improvement targets — separate from customer Takt in the <strong class="text-zinc-400">TAKT</strong> calculator.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">STUDY / LINE GOAL (seconds)</label>
+                            <input id="study-goal-study-sec" type="number" min="0" step="0.1" placeholder="e.g. 45" oninput="onStudyGoalsChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                            <p class="text-[10px] text-zinc-500 mt-1">Overall cycle or line target for this study.</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1">PROCESS GOAL (seconds)</label>
+                            <input id="study-goal-process-sec" type="number" min="0" step="0.1" placeholder="e.g. 38" oninput="onStudyGoalsChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                            <p class="text-[10px] text-zinc-500 mt-1">WACT target for this station or process.</p>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[10px] font-medium text-zinc-500 tracking-widest mb-3">STANDARDS</div>
+                    <div class="flex flex-col sm:flex-row sm:items-end gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1 flex items-center gap-1">ALLOWANCE %
+                                <button type="button" onclick="showMetricInfo('allowance')" class="metric-info-btn text-zinc-500" aria-label="What is allowance?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                            </label>
+                            <input id="allowance-input" type="number" value="12" min="0" max="50" step="1" onchange="updateStandardTimes()" class="w-28 bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-2.5 text-lg font-mono text-center min-h-[48px]">
+                        </div>
+                        <div class="text-xs text-zinc-500 pb-2">Standard Time = Avg × (1 + allowance%)</div>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-2 pt-1">
+                    <button id="link-studies-btn" type="button" onclick="openLinkStudiesModal()" class="hidden flex items-center justify-center gap-x-2 px-4 py-3 text-sm bg-zinc-800 hover:bg-zinc-700 text-violet-300 rounded-2xl border border-violet-800 w-full min-h-[44px]" title="Link atomic studies as sub-processes" aria-label="Link sub-process studies">
+                        <i class="fa-solid fa-link"></i> <span>Link Sub-Processes</span>
+                    </button>
+                    <button id="copy-template-btn" type="button" onclick="openCopyTemplateModal()" class="hidden flex items-center justify-center gap-x-2 px-4 py-3 text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl border border-zinc-700 w-full min-h-[44px]">
+                        <i class="fa-solid fa-copy"></i> <span>Copy / Import Elements</span>
+                    </button>
+                </div>
+            </div>
+            <div class="study-details-footer px-5 sm:px-6 py-4 border-t border-zinc-700 flex flex-col-reverse sm:flex-row justify-end gap-3 flex-shrink-0">
+                <button type="button" onclick="closeStudyDetailsPanel()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Cancel</button>
+                <button type="button" onclick="closeStudyDetailsPanel()" class="px-6 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold min-h-[48px]">Start Timing</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== TAKT & WACT CALCULATOR (unified sheet) ========== -->
+    <div id="takt-wact-modal" onclick="if (event.target.id === 'takt-wact-modal') closeTaktWactModal()" class="hidden fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-[100] p-0 sm:p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 sm:rounded-3xl w-full max-w-lg max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col">
+            <div class="px-5 sm:px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3 flex-shrink-0">
+                <div class="min-w-0">
+                    <div class="text-emerald-400 text-xs tracking-widest">STATION CAPABILITY</div>
+                    <div class="font-semibold text-xl flex items-center gap-x-2 flex-wrap">
+                        <i class="fa-solid fa-tachometer-alt text-emerald-400"></i> TAKT &amp; WACT
+                        <button type="button" onclick="showMetricInfo('takt')" class="metric-info-btn text-emerald-400" aria-label="What is Takt?"><i class="fa-solid fa-info-circle"></i></button>
+                    </div>
+                    <div class="text-xs text-zinc-500 mt-1">Compare this station&rsquo;s WACT to customer Takt target.</div>
+                </div>
+                <button type="button" onclick="closeTaktWactModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" title="Close TAKT calculator" aria-label="Close TAKT calculator">×</button>
+            </div>
+            <div class="p-5 sm:p-6 overflow-y-auto flex-1">
+                <p class="text-xs text-zinc-500 mb-4 leading-relaxed border-l-2 border-emerald-800/60 pl-3">
+                    <strong class="text-zinc-400">Station process capability</strong> — TAKT = available productive minutes ÷ customer demand. Staffing performance (OR%) is calculated separately.
+                </p>
+                <div class="takt-input-grid grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">CUSTOMER DEMAND / LINE SPEED (units per shift)</label>
+                        <div class="flex items-center gap-x-2 min-w-0">
+                            <input id="takt-demand" type="number" value="240" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="calculateTAKT()">
+                            <span class="text-xs text-zinc-500 shrink-0 w-10">units</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">SHIFT LENGTH (hours)</label>
+                        <div class="flex items-center gap-x-2 min-w-0">
+                            <input id="takt-shift-hours" type="number" value="8" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="calculateTAKT()">
+                            <span class="text-xs text-zinc-500 shrink-0 w-10">hrs</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">BREAKS + NVA (minutes)</label>
+                        <div class="flex items-center gap-x-2 min-w-0">
+                            <input id="takt-breaks-min" type="number" value="45" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="calculateTAKT()">
+                            <span class="text-xs text-zinc-500 shrink-0 w-10">min</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-zinc-950/60 border border-zinc-800 rounded-2xl px-4 py-3 mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-sm">
+                    <div class="text-zinc-400 flex flex-wrap items-center gap-1">
+                        <span class="text-zinc-300 font-medium">Available Work Time:</span>
+                        <button type="button" onclick="showMetricInfo('availableWorkTime')" class="metric-info-btn text-zinc-500 -ml-1" aria-label="What is available work time?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                        <span id="takt-available-min" class="font-mono font-semibold text-emerald-400">—</span> min
+                    </div>
+                    <div id="takt-available-formula" class="text-xs text-zinc-500 font-mono break-words">= (shift hours × 60) – breaks/NVA</div>
+                </div>
+                <p class="text-[10px] text-zinc-500 mb-3 leading-snug">Per-station signals only. Use <strong class="text-zinc-400">Line Balance &amp; Reporting</strong> for multi-station line metrics.</p>
+                <div id="takt-metrics-row" class="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3">
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 sm:p-4 text-center min-w-0">
+                        <div class="text-[10px] text-zinc-500 tracking-widest flex items-center justify-center gap-0.5">TAKT TIME
+                            <button type="button" onclick="showMetricInfo('takt')" class="metric-info-btn text-zinc-500" aria-label="What is Takt time?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                        </div>
+                        <div id="takt-time-display" class="takt-result-value font-mono font-semibold text-emerald-400 mt-1 break-words">—</div>
+                        <div class="text-[10px] sm:text-xs text-zinc-500 leading-snug">sec/unit</div>
+                    </div>
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 sm:p-4 text-center min-w-0">
+                        <div class="text-[10px] text-zinc-500 tracking-widest flex items-center justify-center gap-0.5">CURRENT WACT
+                            <button type="button" onclick="showMetricInfo('wactResult')" class="metric-info-btn text-zinc-500" aria-label="What is current WACT?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                        </div>
+                        <div id="wact-display" class="takt-result-value font-mono font-semibold mt-1 break-words">—</div>
+                        <div class="text-[10px] sm:text-xs text-zinc-500 leading-snug">from your study</div>
+                    </div>
+                    <div class="bg-zinc-950 border border-emerald-800 rounded-2xl p-3 sm:p-4 text-center min-w-0 min-[360px]:col-span-1 col-span-1">
+                        <div class="text-[10px] text-emerald-400 tracking-widest flex items-center justify-center gap-0.5">HEADROOM TO TAKT
+                            <button type="button" onclick="showMetricInfo('headroom')" class="metric-info-btn" aria-label="What is headroom?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                        </div>
+                        <div id="takt-headroom" class="takt-result-value font-mono font-semibold mt-1 text-emerald-400 break-words">—</div>
+                        <div id="takt-status-text" class="text-[10px] sm:text-xs mt-0.5 font-medium leading-snug"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="takt-wact-footer px-5 sm:px-6 py-4 border-t border-zinc-700 flex flex-col-reverse sm:flex-row justify-between gap-3 flex-shrink-0">
+                <button type="button" id="staffing-or-btn" onclick="closeTaktWactModal(); openORRateModal()" class="flex items-center justify-center gap-x-2 px-4 py-2.5 text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl border border-zinc-700 min-h-[44px] w-full sm:w-auto">
+                    <i class="fa-solid fa-users"></i> <span>Staffing &amp; OR%</span>
+                </button>
+                <button type="button" onclick="closeTaktWactModal()" class="px-6 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold min-h-[48px] w-full sm:w-auto">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== STAFFING & OR% CALCULATOR (separate from time study) ========== -->
+    <div id="or-rate-modal" onclick="if (event.target.id === 'or-rate-modal') closeORRateModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[520px] max-h-[90vh] overflow-y-auto">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3">
+                <div>
+                    <div class="text-amber-400 text-xs tracking-widest">STAFFING ANALYSIS</div>
+                    <div class="font-semibold text-xl">Staffing &amp; Operating Rate (OR%)</div>
+                </div>
+                <button onclick="closeORRateModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Close">×</button>
+            </div>
+            <div class="p-6">
+                <p class="text-xs text-zinc-400 mb-4 leading-relaxed">
+                    Compare actual output to what your staffing level should have produced. Use this after a shift or period for staffing analysis — not during operator time study.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">TARGET RATE (per 1 operator)</label>
+                        <div class="flex items-center gap-x-2 min-w-0">
+                            <input id="or-target-rate" type="number" value="6" min="0.01" step="0.1" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="calculateORRate()">
+                            <select id="or-rate-unit" onchange="calculateORRate()" class="bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-3 py-3 text-sm min-h-[48px]">
+                                <option value="hour">units / hr</option>
+                                <option value="shift">units / shift</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="or-period-wrap">
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">PERIOD LENGTH (hours)</label>
+                        <input id="or-period-hours" type="number" value="8" min="0.1" step="0.25" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="calculateORRate()">
+                        <p class="text-[10px] text-zinc-500 mt-1">Used when rate is per hour</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">ACTUAL OPERATORS USED</label>
+                        <input id="or-actual-operators" type="number" value="3" min="1" step="1" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="calculateORRate()">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-medium text-zinc-400 mb-1">ACTUAL OUTPUT (units in period)</label>
+                        <input id="or-actual-output" type="number" value="150" min="0" step="1" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="calculateORRate()">
+                    </div>
+                </div>
+                <div class="bg-zinc-950 border border-amber-800/60 rounded-2xl p-5 text-center mb-4">
+                    <div class="text-xs text-amber-400 tracking-widest">OPERATING RATE (OR%)</div>
+                    <div id="or-rate-result" class="font-mono text-5xl font-semibold text-amber-400 mt-1">—</div>
+                    <div id="or-rate-interpretation" class="text-sm text-zinc-400 mt-2 leading-relaxed"></div>
+                </div>
+                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 text-sm space-y-2">
+                    <div class="flex justify-between items-center gap-2">
+                        <span class="text-zinc-400">Expected output:</span>
+                        <span id="or-expected-output" class="font-mono font-semibold">—</span>
+                    </div>
+                    <div class="flex justify-between items-center gap-2">
+                        <span class="text-zinc-400">Actual output:</span>
+                        <span id="or-actual-output-display" class="font-mono font-semibold">—</span>
+                    </div>
+                    <div id="or-rate-formula" class="text-xs text-zinc-500 font-mono pt-2 border-t border-zinc-800 leading-relaxed"></div>
+                </div>
+                <p class="text-[10px] text-zinc-500 mt-4 leading-relaxed">
+                    Example: 1 operator at 6 units/hr → 5 operators expect 30 units/hr. If 3 operators produce 150 units when expected was 112, OR% = 150 ÷ 112 × 100 ≈ 134%.
+                </p>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
+                <button onclick="closeORRateModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== LINK STUDIES MODAL ========== -->
+    <div id="link-studies-modal" onclick="if (event.target.id === 'link-studies-modal') closeLinkStudiesModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[520px]">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-center">
+                <div>
+                    <div class="text-violet-400 text-xs tracking-widest">STUDY COMPOSITION</div>
+                    <div class="font-semibold text-xl">Link Sub-Process Studies</div>
+                </div>
+                <button onclick="closeLinkStudiesModal()" class="text-3xl text-zinc-400 hover:text-white">×</button>
+            </div>
+            <div class="p-6">
+                <div class="text-xs text-zinc-400 mb-4">Reference completed atomic studies as sub-processes. Timing data is not copied — each study keeps its own observations and audit trail.</div>
+                <div id="link-studies-candidates-list" class="max-h-[320px] overflow-auto space-y-2 text-sm"></div>
+                <div class="mt-4 text-[10px] text-zinc-500">Only atomic studies shown. Same area prioritized. Composite nesting is not supported in this release.</div>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
+                <button onclick="closeLinkStudiesModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== COPY TEMPLATE MODAL ========== -->
+    <div id="copy-template-modal" onclick="if (event.target.id === 'copy-template-modal') closeCopyTemplateModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[520px]">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-center">
+                <div>
+                    <div class="text-amber-400 text-xs tracking-widest">ELEMENT TEMPLATES</div>
+                    <div class="font-semibold text-xl">Copy or Import Elements</div>
+                </div>
+                <button onclick="closeCopyTemplateModal()" class="text-3xl text-zinc-400 hover:text-white">×</button>
+            </div>
+            <div class="p-6">
+                <div class="text-xs text-zinc-400 mb-4"><strong class="text-zinc-300">Replace</strong> swaps your full element list. <strong class="text-zinc-300">Add block</strong> appends names prefixed with <code class="text-violet-300">[Process]</code>. Observations and times are never copied.</div>
+                <div id="template-studies-list" class="max-h-[320px] overflow-auto space-y-2 text-sm"></div>
+                <div class="mt-4 text-[10px] text-zinc-500">Only element-based studies shown. Current area prioritized.</div>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
+                <button onclick="closeCopyTemplateModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== MANAGE CELLS & TMOs MODAL (ADMIN) ========== -->
+    <div id="manage-modal" onmousedown="onManageModalBackdropMouseDown(event)" onclick="onManageModalBackdropClick(event)" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" onmousedown="event.stopPropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[820px] overflow-hidden flex flex-col">
+            <div class="px-5 sm:px-6 py-4 border-b border-zinc-700 flex justify-between items-center flex-shrink-0 gap-3">
+                <div class="min-w-0">
+                    <div class="text-emerald-400 text-xs tracking-widest">ADMIN ONLY</div>
+                    <div class="font-semibold text-lg sm:text-xl">Workspace Setup</div>
+                    <p class="text-[10px] text-zinc-500 mt-0.5 hidden sm:block">Areas, user assignments, and Std Doc branding</p>
+                </div>
+                <button type="button" onclick="closeManageModal()" class="text-3xl text-zinc-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Close workspace setup">×</button>
+            </div>
+
+            <div class="manage-tab-select-wrap">
+                <label class="text-[10px] text-zinc-500 tracking-widest block mb-1.5" for="manage-tab-select">SECTION</label>
+                <select id="manage-tab-select" onchange="onManageTabSelectChange()" class="w-full bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-sm min-h-[48px]">
+                    <option value="areas">Areas / Cells</option>
+                    <option value="users">Users &amp; WTL Assignments</option>
+                    <option value="branding">Company Branding</option>
+                </select>
+            </div>
+            
+            <div class="manage-tab-bar" role="tablist" aria-label="Workspace setup sections">
+                <button type="button" role="tab" onclick="switchManageTab('areas')" id="manage-tab-areas" class="manage-tab-btn is-active font-semibold text-zinc-400 hover:text-white">Areas / Cells</button>
+                <button type="button" role="tab" onclick="switchManageTab('users')" id="manage-tab-users" class="manage-tab-btn font-semibold text-zinc-400 hover:text-white">Users &amp; WTL</button>
+                <button type="button" role="tab" onclick="switchManageTab('branding')" id="manage-tab-branding" class="manage-tab-btn font-semibold text-zinc-400 hover:text-white">Branding</button>
+            </div>
+            
+            <div id="manage-areas-tab" class="p-6 overflow-auto flex-1">
+                <div class="flex justify-between items-center mb-4">
+                    <div class="font-semibold">Current Areas / Cells</div>
+                    <div class="text-xs text-zinc-500">Studies are linked to these areas. To delete studies, use the Studies page.</div>
+                </div>
+                <div id="manage-areas-list" class="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                
+                <div class="bg-zinc-950 border border-zinc-700 rounded-2xl p-4">
+                    <div class="text-xs text-zinc-400 mb-2">ADD NEW AREA</div>
+                    <div class="flex gap-2">
+                        <input id="new-area-input" type="text" placeholder="e.g. ASM12" class="flex-1 bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-2.5 text-lg font-mono">
+                        <button onclick="addNewArea()" class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-2xl">Add</button>
+                    </div>
+                    <div class="text-[10px] text-zinc-500 mt-1.5">New area lets you assign TMOs and start studies for it.</div>
+                </div>
+            </div>
+            
+            <div id="manage-branding-tab" class="p-6 overflow-auto flex-1 hidden">
+                <div class="text-xs text-emerald-400 tracking-widest mb-2">COMPANY BRANDING</div>
+                <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Sets header/footer branding on Standardization Documents and PDF exports. Saved on this device.</p>
+                <div class="bg-zinc-950 border border-zinc-700 rounded-2xl p-4 space-y-4">
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="manage-company-branding-name">COMPANY NAME</label>
+                        <input id="manage-company-branding-name" type="text" placeholder="e.g. Acme Manufacturing" oninput="onCompanyBrandingNameChange('manage-company-branding-name')" class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1.5">COMPANY LOGO</label>
+                        <div class="flex flex-col sm:flex-row gap-3 items-start">
+                            <div id="manage-company-branding-logo-preview" class="hidden shrink-0 w-20 h-20 rounded-xl border border-zinc-700 bg-white flex items-center justify-center overflow-hidden p-1">
+                                <img id="manage-company-branding-logo-img" src="" alt="Company logo preview" class="max-w-full max-h-full object-contain">
+                            </div>
+                            <div class="flex-1 w-full space-y-2">
+                                <label class="flex items-center justify-center gap-x-2 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl border border-zinc-700 cursor-pointer min-h-[48px] text-sm font-semibold">
+                                    <i class="fa-solid fa-image text-emerald-400" aria-hidden="true"></i>
+                                    <span>Upload logo image</span>
+                                    <input id="manage-company-branding-logo-input" type="file" accept="image/*" class="hidden" onchange="onCompanyLogoUpload(event)">
+                                </label>
+                                <button type="button" id="manage-company-branding-logo-remove" onclick="removeCompanyLogo()" class="hidden w-full px-4 py-2.5 text-sm text-red-400 hover:text-red-300 bg-zinc-900 hover:bg-zinc-800 rounded-2xl border border-zinc-700 min-h-[44px]">Remove logo</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="manage-users-tab" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" class="p-6 overflow-auto flex-1 hidden">
+                <div class="flex justify-between items-center mb-4">
+                    <div class="font-semibold">Users &amp; Area Assignments</div>
+                    <div class="text-xs text-zinc-500">TMO: one cell · WTL: one or more areas</div>
+                </div>
+                <div id="manage-users-list" class="mb-6"></div>
+                
+                <div class="bg-zinc-950 border border-zinc-700 rounded-2xl p-4 mb-4" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
+                    <div class="text-xs text-zinc-400 mb-3">ADD / ASSIGN NEW TMO</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="text-[10px] text-zinc-500">TMO Name</label>
+                            <input id="new-tmo-name" type="text" placeholder="TMO12" value="TMO12" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 py-2 text-sm font-mono">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500">Assign to Cell</label>
+                            <select id="new-tmo-cell" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 py-2 text-sm"></select>
+                        </div>
+                        <div class="flex items-end">
+                            <button type="button" onclick="addNewTMO(event)" class="w-full px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-2xl text-sm min-h-[44px]">Add TMO Assignment</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-zinc-950 border border-zinc-700 rounded-2xl p-4" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
+                    <div class="text-xs text-zinc-400 mb-3">ADD NEW WTL</div>
+                    <div class="grid grid-cols-1 gap-3">
+                        <div>
+                            <label class="text-[10px] text-zinc-500">WTL Name</label>
+                            <input id="new-wtl-name" type="text" placeholder="WTL01" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 py-2 text-sm font-mono min-h-[44px]">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500 mb-1 block">Assigned Areas (one or more)</label>
+                            <div id="new-wtl-areas" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+                        </div>
+                        <div>
+                            <button type="button" onclick="addNewWTL()" class="w-full px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-zinc-950 font-bold rounded-2xl text-sm min-h-[44px]">Add WTL</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 sm:px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0" style="padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));">
+                <button type="button" onclick="closeManageModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== ADMIN HELP & ADVANCED (dedicated docs modal) ========== -->
+    <div id="admin-help-modal" onclick="if (event.target.id === 'admin-help-modal') closeAdminHelpModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[680px] overflow-hidden flex flex-col">
+            <div class="px-5 sm:px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3 flex-shrink-0">
+                <div class="min-w-0">
+                    <div class="text-violet-400 text-xs tracking-widest">ADMIN REFERENCE</div>
+                    <div class="font-semibold text-lg sm:text-xl">Help &amp; Advanced</div>
+                    <p class="text-xs text-zinc-500 mt-1 leading-snug">Workflow tips, power tools, and roadmap — separate from workspace setup.</p>
+                </div>
+                <button type="button" onclick="closeAdminHelpModal()" class="text-3xl text-zinc-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Close help">×</button>
+            </div>
+            <div class="p-5 sm:p-6 overflow-auto flex-1 text-zinc-300">
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4 mb-4">
+                    <h3>Core workflow (happy path)</h3>
+                    <ul>
+                        <li>Sign in → Create study → <strong class="text-zinc-300">Setup</strong> (area, station, allowance)</li>
+                        <li><strong class="text-zinc-300">Define Elements</strong> — START timer, ELEMENT LAP per task, FINALIZE ELEMENTS on last task</li>
+                        <li><strong class="text-zinc-300">Time Cycles</strong> — record full cycles; optional Element Lap splits inside a cycle</li>
+                        <li>SAVE DRAFT or SUBMIT → generate <strong class="text-zinc-300">Standardization Document</strong> (PDF) from Studies list</li>
+                    </ul>
+                    <button type="button" onclick="launchGuidedTourFromAdmin()" class="mt-3 w-full sm:w-auto px-5 py-3 bg-violet-700 hover:bg-violet-600 text-white rounded-2xl text-sm font-semibold min-h-[48px]">Launch guided tour</button>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4 mb-4">
+                    <h3>Advanced capture tools</h3>
+                    <ul>
+                        <li><strong class="text-zinc-300">TAKT &amp; WACT</strong> — customer demand, shift length, headroom</li>
+                        <li><strong class="text-zinc-300">Goals</strong> — optional study/process/element targets</li>
+                        <li><strong class="text-zinc-300">Periodic work</strong>, <strong class="text-zinc-300">Work instructions</strong>, <strong class="text-zinc-300">Linked sub-processes</strong></li>
+                        <li><strong class="text-zinc-300">Copy / Import Elements</strong> — names only, no observations</li>
+                    </ul>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4 mb-4">
+                    <h3>Reporting &amp; exports</h3>
+                    <p>Line balance compares station WACT across areas. Per-study exports: CSV, JSON, Kaizen CSV, Std Doc PDF.</p>
+                    <div class="flex flex-col sm:flex-row flex-wrap gap-2 mt-3">
+                        <button type="button" onclick="closeAdminHelpModal(); openLineReportModal();" class="px-4 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-sm min-h-[48px] border border-zinc-700"><i class="fa-solid fa-chart-bar text-emerald-400 mr-1"></i> Line Balance</button>
+                        <button type="button" onclick="exportAllStudiesJSON()" class="px-4 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-sm min-h-[48px] border border-zinc-700"><i class="fa-solid fa-download mr-1"></i> Export all JSON</button>
+                    </div>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4 mb-4">
+                    <h3>Data &amp; roles</h3>
+                    <ul>
+                        <li>Data lives in <strong class="text-zinc-300">browser localStorage</strong> on this device</li>
+                        <li>TMO: edit own cell · WTL: read + approve · Operator: read-only · Admin: full access</li>
+                        <li>PWA install — offline read of saved studies via service worker</li>
+                    </ul>
+                </div>
+
+                <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <h3>Known limitations &amp; roadmap</h3>
+                    <ul>
+                        <li>Large WI photos can fill storage — keep images under 800 KB</li>
+                        <li>PDF export uses html2pdf.js; fallback is browser print</li>
+                        <li>Planned: cloud sync, multi-language Std Doc templates</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="px-5 sm:px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0" style="padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));">
+                <button type="button" onclick="closeAdminHelpModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== STANDARDIZATION DOCUMENT MODAL ========== -->
+    <div id="std-doc-modal" onclick="if (event.target.id === 'std-doc-modal') closeStandardizationDocument()" class="hidden fixed inset-0 bg-black/70 flex items-stretch sm:items-center justify-stretch sm:justify-center z-[100] p-0 sm:p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-none sm:rounded-3xl w-full max-w-none sm:max-w-[920px] max-h-[100dvh] sm:max-h-[92vh] h-[100dvh] sm:h-auto flex flex-col overflow-hidden">
+            <div class="std-doc-modal-chrome px-4 sm:px-6 py-3 sm:py-4 border-b border-zinc-700 flex flex-col sm:flex-row sm:justify-between sm:items-center flex-shrink-0 gap-3">
+                <div class="min-w-0">
+                    <div class="text-amber-400 text-xs tracking-widest">STANDARDIZATION</div>
+                    <div class="font-semibold text-lg sm:text-xl">Standardization Document</div>
+                    <p class="text-[11px] text-zinc-500 mt-1 leading-snug">Downloads a clean PDF you can save to your phone and print from anywhere.</p>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <button type="button" id="std-doc-download-btn" onclick="downloadStandardizationDocumentPdf()" class="std-doc-download-action std-doc-download-inline flex-1 sm:flex-none flex items-center justify-center gap-x-2 px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm sm:text-base min-h-[52px] ring-2 ring-amber-400/50" title="Download PDF to your phone or computer" aria-label="Download PDF">
+                        <i class="fa-solid fa-file-pdf text-lg"></i> <span>Download PDF</span>
+                    </button>
+                    <button type="button" onclick="closeStandardizationDocument()" class="text-3xl text-zinc-400 hover:text-white min-h-[48px] min-w-[48px] flex items-center justify-center shrink-0" title="Close document preview" aria-label="Close document preview">×</button>
+                </div>
+            </div>
+            <div id="std-doc-scroll" class="std-doc-scroll overflow-auto flex-1 p-3 sm:p-5">
+                <div id="std-doc-mobile-hint" class="std-doc-mobile-hint" role="note">
+                    <i class="fa-solid fa-mobile-screen-button text-amber-400 mr-1"></i>
+                    Mobile preview — scroll to read wide tables. Tap <strong class="text-zinc-200">Download PDF</strong> for the full print-ready file.
+                </div>
+                <div id="std-doc-content"></div>
+            </div>
+            <div class="std-doc-download-sticky">
+                <button type="button" onclick="downloadStandardizationDocumentPdf()" class="std-doc-download-action w-full flex items-center justify-center gap-x-2 px-5 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-base min-h-[52px] ring-2 ring-amber-400/50 shadow-lg shadow-amber-500/30" aria-label="Download PDF">
+                    <i class="fa-solid fa-file-pdf text-lg"></i> <span>Download PDF</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== GLOSSARY / CHEAT SHEET (all roles) ========== -->
+    <div id="glossary-modal" onclick="if (event.target.id === 'glossary-modal') closeGlossaryModal()" class="hidden fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-[110] p-0 sm:p-6">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-t-3xl sm:rounded-3xl w-full sm:max-w-lg">
+            <div class="px-5 sm:px-8 py-4 sm:py-5 border-b border-zinc-700 flex justify-between items-start gap-3 shrink-0">
+                <div>
+                    <div class="text-emerald-400 text-xs tracking-widest">CHEAT SHEET</div>
+                    <div class="font-semibold text-lg sm:text-xl mt-0.5">Glossary</div>
+                    <p class="text-xs text-zinc-500 mt-1 leading-snug">Plain-language definitions for shop-floor timing terms.</p>
+                </div>
+                <button onclick="closeGlossaryModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Close glossary">×</button>
+            </div>
+            <div id="glossary-body" role="document"></div>
+            <div class="px-5 sm:px-8 py-4 border-t border-zinc-700 flex justify-end shrink-0" style="padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));">
+                <button onclick="closeGlossaryModal()" class="px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold min-h-[44px]">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== METRIC INFO MODAL (shared helper) ========== -->
+    <div id="metric-info-modal" onclick="if (event.target.id === 'metric-info-modal') closeMetricInfo()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[110] p-4 sm:p-6">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-lg">
+            <div class="px-5 sm:px-8 py-4 sm:py-5 border-b border-zinc-700 flex justify-between items-start gap-3">
+                <div>
+                    <div class="text-emerald-400 text-xs tracking-widest">QUICK GUIDE</div>
+                    <div id="metric-info-title" class="font-semibold text-lg sm:text-xl mt-0.5"></div>
+                </div>
+                <button onclick="closeMetricInfo()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Close">×</button>
+            </div>
+            <div class="px-5 sm:px-8 py-5 sm:py-7">
+                <p id="metric-info-body"></p>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
+                <button onclick="closeMetricInfo()" class="px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold min-h-[44px]">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== LINE BALANCE & REPORTING MODAL (ADMIN) ========== -->
+    <div id="line-report-modal" onclick="if (event.target.id === 'line-report-modal') closeLineReportModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[900px] max-h-[90vh] overflow-hidden flex flex-col">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3 flex-shrink-0">
+                <div>
+                    <div class="text-emerald-400 text-xs tracking-widest">LINE-LEVEL VIEW</div>
+                    <div class="font-semibold text-xl">Line Balance &amp; Reporting</div>
+                </div>
+                <button onclick="closeLineReportModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Close">×</button>
+            </div>
+            <div class="p-6 overflow-auto flex-1">
+                <div class="line-scope-note mb-4 px-4 py-3 bg-zinc-950 border border-zinc-800 rounded-2xl text-xs leading-relaxed">
+                    <i class="fa-solid fa-info-circle text-emerald-400 mr-1"></i>
+                    Individual studies capture timing at one station or element. Line-level TACT, balance, and performance metrics are calculated when multiple station studies are viewed together here.
+                </div>
+                <div class="mb-4">
+                    <label class="block text-xs font-medium text-zinc-400 mb-1">SELECT AREAS / LINES <span class="text-zinc-600 font-normal">(max 4)</span></label>
+                    <div id="line-report-areas"></div>
+                    <div class="text-[10px] text-zinc-500 mt-1.5">Check one area for the classic view, or up to four to compare line balance side-by-side.</div>
+                </div>
+                <div id="line-report-comparison" class="mb-4 hidden"></div>
+                <div id="line-report-summary" class="text-xs text-zinc-500 mb-4"></div>
+                <div class="mb-5">
+                    <div class="text-xs font-medium text-zinc-400 mb-1 tracking-widest">WACT COMPARISON (sec/unit)</div>
+                    <div class="text-[10px] text-zinc-500 mb-2">Grouped by Station field from each study. Bars show WACT per study; longest bar in the area is line TACT. Red marker = customer Takt target.</div>
+                    <div id="line-report-chart" class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4"></div>
+                </div>
+                <div class="mb-4">
+                    <div class="text-xs font-medium text-zinc-400 mb-2 tracking-widest">STUDIES BY STATION</div>
+                    <div id="line-report-table" class="overflow-x-auto bg-zinc-950 border border-zinc-800 rounded-2xl"></div>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex flex-wrap gap-2 justify-end flex-shrink-0">
+                <button onclick="exportLineReportCSV()" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold min-h-[44px] flex items-center gap-x-2">
+                    <i class="fa-solid fa-file-csv"></i> Export Line Summary (CSV)
+                </button>
+                <button onclick="closeLineReportModal()" class="px-5 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== ADMIN SETTINGS MODAL ========== -->
+    <div id="admin-settings-modal" onclick="if (event.target.id === 'admin-settings-modal') closeAdminSettingsModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" onmousedown="event.stopPropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[680px] max-h-[90vh] overflow-hidden flex flex-col">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-center flex-shrink-0">
+                <div>
+                    <div class="text-amber-400 text-xs tracking-widest">ADMIN ONLY • DATA MAINTENANCE</div>
+                    <div class="font-semibold text-xl">Settings &amp; Reset Options</div>
+                </div>
+                <button onclick="closeAdminSettingsModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Close settings">×</button>
+            </div>
+            <div class="p-6 overflow-auto flex-1 space-y-5">
+                <section class="bg-zinc-950 border border-violet-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-violet-400 tracking-widest mb-2">ONBOARDING</div>
+                    <p class="text-sm text-zinc-400 mb-3 leading-relaxed">Replay the 10-step shop-floor tour for TMO and Admin users.</p>
+                    <button type="button" onclick="launchGuidedTourFromAdmin()" class="w-full px-5 py-3 bg-violet-700 hover:bg-violet-600 text-white font-semibold rounded-2xl min-h-[48px]">Replay Guided Tour</button>
+                </section>
+                <section class="bg-zinc-950 border border-emerald-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-emerald-400 tracking-widest mb-2">COMPANY BRANDING</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Company name and logo appear on <strong class="text-zinc-300">Standardization Documents</strong> and work instruction sheets (PDF). NewStandard branding remains visible as &ldquo;Powered by NewStandard.&rdquo;</p>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="company-branding-name">COMPANY NAME</label>
+                            <input id="company-branding-name" type="text" placeholder="e.g. Acme Manufacturing" oninput="onCompanyBrandingNameChange('company-branding-name')" class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1.5">COMPANY LOGO</label>
+                            <div class="flex flex-col sm:flex-row gap-3 items-start">
+                                <div id="company-branding-logo-preview" class="hidden shrink-0 w-20 h-20 rounded-xl border border-zinc-700 bg-white flex items-center justify-center overflow-hidden p-1">
+                                    <img id="company-branding-logo-img" src="" alt="Company logo preview" class="max-w-full max-h-full object-contain">
+                                </div>
+                                <div class="flex-1 w-full space-y-2">
+                                    <label class="flex items-center justify-center gap-x-2 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl border border-zinc-700 cursor-pointer min-h-[48px] text-sm font-semibold">
+                                        <i class="fa-solid fa-image text-emerald-400" aria-hidden="true"></i>
+                                        <span>Upload logo image</span>
+                                        <input id="company-branding-logo-input" type="file" accept="image/*" class="hidden" onchange="onCompanyLogoUpload(event)">
+                                    </label>
+                                    <button type="button" id="company-branding-logo-remove" onclick="removeCompanyLogo()" class="hidden w-full px-4 py-2.5 text-sm text-red-400 hover:text-red-300 bg-zinc-900 hover:bg-zinc-800 rounded-2xl border border-zinc-700 min-h-[44px]">Remove logo</button>
+                                    <p class="text-[10px] text-zinc-500 leading-snug">PNG or JPG, under 800 KB. Stored as base64 in browser storage (same as work instruction photos).</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <section class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <div class="text-xs text-amber-400 tracking-widest mb-2">STUDIES</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Individual study delete and recovery lives in <strong class="text-zinc-300">All Studies</strong> (soft-delete + Admin Audit Log). Use this only to wipe everything.</p>
+                    <button type="button" onclick="permanentlyDeleteAllStudies()" class="w-full px-5 py-3 bg-red-900/70 hover:bg-red-800/80 text-white font-semibold rounded-2xl min-h-[52px]" aria-label="Permanently delete all studies">Permanently Delete ALL Studies</button>
+                </section>
+                <section class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <div class="text-xs text-amber-400 tracking-widest mb-2">TMO / WTL ASSIGNMENTS</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Clears all custom TMO and WTL assignments and re-seeds one default TMO per area.</p>
+                    <button type="button" onclick="resetAllTMOAssignments()" class="w-full px-5 py-3 bg-red-900/70 hover:bg-red-800/80 text-white font-semibold rounded-2xl min-h-[52px]" aria-label="Reset all TMO and WTL assignments">Reset All TMO/WTL to Default Assignments</button>
+                </section>
+                <section class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
+                    <div class="text-xs text-amber-400 tracking-widest mb-2">NOTIFICATIONS</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Clears the notification inbox without affecting studies or users.</p>
+                    <button type="button" onclick="clearAllNotifications()" class="w-full px-5 py-3 bg-zinc-800 hover:bg-zinc-700 text-white font-semibold rounded-2xl min-h-[52px]" aria-label="Clear all notifications">Clear All Notifications</button>
+                </section>
+                <section class="border-2 border-red-900/60 rounded-2xl p-4">
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Erases all local data and reloads the app. Use only for a complete factory reset.</p>
+                    <button type="button" onclick="fullFactoryReset()" class="w-full px-5 py-3 bg-red-900/70 hover:bg-red-800/80 text-white font-semibold rounded-2xl min-h-[52px]" aria-label="Full factory reset everything">Full Factory Reset (Everything)</button>
+                </section>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0">
+                <button onclick="closeAdminSettingsModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== GUIDED TOUR ========== -->
+    <div id="guided-tour-overlay" role="dialog" aria-modal="true" aria-labelledby="guided-tour-title">
+        <div id="guided-tour-backdrop" onclick="skipGuidedTour()"></div>
+        <div id="guided-tour-spotlight" aria-hidden="true"></div>
+        <div id="guided-tour-card" class="centered">
+            <div id="guided-tour-progress" class="guided-tour-progress" aria-hidden="true"></div>
+            <div class="flex items-start gap-3 mb-3">
+                <div id="guided-tour-icon" class="shrink-0 w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 text-lg"></div>
+                <div class="min-w-0 flex-1">
+                    <div id="guided-tour-step-label" class="text-[10px] text-zinc-500 tracking-widest mb-0.5"></div>
+                    <h2 id="guided-tour-title" class="font-semibold text-lg leading-snug"></h2>
+                </div>
+            </div>
+            <p id="guided-tour-body" class="text-sm text-zinc-400 leading-relaxed mb-4"></p>
+            <p id="guided-tour-action-hint" class="hidden"></p>
+            <div class="flex flex-col-reverse sm:flex-row gap-2 sm:justify-between sm:items-center">
+                <button type="button" onclick="skipGuidedTour()" class="px-4 py-2.5 text-sm text-zinc-500 hover:text-zinc-300 min-h-[44px]">Skip tour</button>
+                <div class="flex gap-2">
+                    <button type="button" id="guided-tour-prev-btn" onclick="prevGuidedTourStep()" class="hidden px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-sm font-semibold min-h-[48px] min-w-[44px]">Back</button>
+                    <button type="button" id="guided-tour-next-btn" onclick="nextGuidedTourStep()" class="flex-1 sm:flex-none px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold rounded-2xl text-sm min-h-[48px]">Next</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== SCRIPT (external for maintainability) ========== -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="newstandard-v4.js"></script>
+</body>
+</html>

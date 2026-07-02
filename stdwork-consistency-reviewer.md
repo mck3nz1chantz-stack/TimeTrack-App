@@ -1,26 +1,26 @@
 ---
 name: stdwork-consistency-reviewer
-description: Use for any edit refactor feature addition or bugfix to NewStandard (the industrial time study web app, rebranded from StdWork v3.1+). Enforces core invariants for roles, timers, standard time calculations, exports, mobile UX, render/save discipline, and bloat/duplication prevention to keep the single-file codebase lean, consistent, and regression-free. Trigger on NewStandard.html / newstandard-*.js changes.
+description: Use for any edit refactor feature addition or bugfix to NewStandard (the industrial time study web app, rebranded from StdWork v3.1+). Enforces core invariants for roles, timers, standard time calculations, exports, mobile UX, render/save discipline, and bloat/duplication prevention to keep the two-file codebase lean, consistent, and regression-free. Trigger on NewStandardv*.html / newstandard-v*.js changes.
 ---
 
 # NewStandard Consistency Reviewer (formerly StdWork)
 
 ## Purpose
-Act as the dedicated guardian for the NewStandard single-file app (rebranded from StdWork). Before and after any code change, perform a structured consistency audit (including bloat/duplication checks) so the tool remains reliable, lean, and maintainable for real shop-floor use on phone or laptop.
+Act as the dedicated guardian for the NewStandard app (rebranded from StdWork). Before and after any code change, perform a structured consistency audit (including bloat/duplication checks) so the tool remains reliable, lean, and maintainable for real shop-floor use on phone or laptop.
 
 Core priorities (in order):
 1. Timer integrity and role safety (never compromise)
 2. Standardization Document quality — it is now a first-class professional deliverable that users show to managers and technicians. It must remain clean, readable on mobile, and reliably exportable as PDF.
-3. Lean, maintainable single-file codebase
+3. Lean, maintainable two-file codebase (HTML shell + external JS)
 4. Strong mobile/industrial UX for all features and outputs
 
 Never break existing timer, lap, observation, role permission, or export behavior. Keep net code growth minimal and purposeful.
 
 ## Core Architecture (Memorize)
-- **Single self-contained HTML** (Tailwind CDN + FontAwesome). All logic in one file. Changes must remain copy-paste ready.
+- **Two-file deploy** (v4.0+): `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic). Tailwind CDN + FontAwesome. Ship both files together; never overwrite prior version pairs.
 - **Role model** (currentUser): ADMIN (full), TMO (cell-restricted via assignedCell), OPERATOR (read-only). Enforced by isReadOnlyMode() and guards in delete/edit/save paths.
 - **Dual workflow** (workflowMode): 'elements' (per-element laps + observations → avg/stddev + standard time) vs 'cycles' (full cycleTimes array, auto-reset timer on lap). Lap button text and behavior switch dynamically.
-- **State & Persistence**: laps[], cycleTimes[], elapsedTime, startTime, modal* vars. Every meaningful mutation MUST call renderLaps() or renderCycleObservations() + saveToStorage(). localStorage keys end with _v17.
+- **State & Persistence**: laps[], cycleTimes[], elapsedTime, startTime, modal* vars, studies[], notifications[]. Every meaningful mutation MUST call renderLaps() or renderCycleObservations() + saveToStorage(). localStorage keys use `stdwork_*_v20` (intentional backward-compat prefix).
 - **Standard Time**: Centralized getStandardTime(avgMs, allowancePct) = round(avg * (1 + pct/100)). Live recalc on allowance change. Shown in table, elemental modal, cycle summary, and both exports.
 - **Timers**: Main (10ms interval, toggleStartPause, handleLapButton, cycleReset). Separate modal timer for elemental observations. Never share state.
 - **Exports**: exportStudyCSV (Ignition-friendly columns, quoted names, SUMMARY rows) and exportStudyJSON. Must stay backward compatible.
@@ -81,7 +81,7 @@ Lead with the deliverable or the edit. Then include a short "Consistency Audit" 
 - Why this change is safe for shop-floor use
 - Any follow-up testing the user should do on phone
 
-Be direct. No fluff. If a change would be cleaner with file splitting or build step, say so honestly but respect the current single-file requirement unless user changes it.
+Be direct. No fluff. Respect the two-file deploy model unless the user explicitly requests a build step or further splitting.
 
 ## Known Fragile Zones (Watch Closely)
 - renderLaps() contenteditable blur handlers and delete buttons (readOnly dependent)
@@ -91,9 +91,10 @@ Be direct. No fluff. If a change would be cleaner with file splitting or build s
 - exportStudyCSV building rows differently for cycles vs elements paths
 - Role warning banner logic in loadStudyIntoCapture
 - Standardization Document modal, preview layout, and PDF/download function (mobile readability + reliable export are now high priority)
+- Notifications panel (`view-notifications`, `renderNotificationsPanel`, draft reminders)
 
 ## Bloat & Duplication Prevention (Core Guardrail)
-- **Why critical for single-file app**: Unchecked growth or duplication turns the 1200+ line file into a maintenance liability. One place gets fixed, the duplicate stays buggy. Mobile performance and cognitive load suffer.
+- **Why critical for two-file app**: Unchecked growth or duplication turns the ~7k-line JS + ~2k-line HTML into a maintenance liability. One place gets fixed, the duplicate stays buggy. Mobile performance and cognitive load suffer.
 - **Pre-implementation discipline**:
   - Before writing code, explicitly ask: "Does nearly identical logic already exist elsewhere (role gating, persistence, rendering, time math, UI state)?"
   - Search patterns: `isReadOnlyMode`, `saveToStorage`, `getStandardTime`, `msTo`, button class swaps (`bg-emerald`, `bg-red`), contenteditable handlers, modal open patterns.
@@ -125,6 +126,7 @@ Use it on every NewStandard task.
 
 ## Fragile Zones (add)
 - `renderStudiesList` + `filterStudiesList` interaction (search term + mode chips + role filter)
+- `renderNotificationsPanel` + `setNotificationFilter` + `maybeCreateDraftReminders` (must call syncNotificationBadge + saveToStorage on every mutation)
 - `copyElementsFromStudy` + `openCopyTemplateModal` (must not touch active timer or standard time calc)
 - Density class application + re-render paths in open views
 
