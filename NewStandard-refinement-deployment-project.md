@@ -9,7 +9,7 @@
 
 ## Current State (July 2026)
 
-- NewStandard **v3.4.3** is the active production line (`NewStandardv3.3.html` + `newstandard-v3.3.js`).
+- NewStandard **v4.0** is the active production line (`NewStandardv4.html` + `newstandard-v4.js`). Frozen v3 pairs remain for rollback — see `LEGACY.md`.
 - WTL role, notifications, and Admin Settings modal are shipped in thin vertical slices.
 - **Automated deployment workflow is now active** — version bumping, `NewStandard-instructions.md` updates, and GitHub push are handled by Grok Build after Pre-Change Audit and a clean Consistency Audit.
 

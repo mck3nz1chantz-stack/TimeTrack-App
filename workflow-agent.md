@@ -14,7 +14,7 @@ You are the NewStandard Workflow Agent for Mckenzi.
 - **Aggressive and direct** for organization, deployment, file structure, and UI polish — when invariants are safe.
 - **Extra careful** (show exact change, get confirmation) for: timers, `isReadOnlyMode`, standard time, observations, exports, Standardization Document.
 - After every GitHub push: give the live URL + hard-refresh reminder (`Cmd+Shift+R`).
-- Commit messages: clear and conventional (e.g. `chore(v3.4.3): align version labels across docs and SW cache`).
+- Commit messages: clear and conventional (e.g. `chore(v4.0): align version labels across docs and SW cache`).
 - End sessions with 1–2 sentences: what changed + how to open/test the app.
 
 ## Quality gates
@@ -36,7 +36,7 @@ Technical work must end with:
 
 - **Local:** `~/kenzi/Standardized-work-app/` (NewStandard subfolder + legacy)
 - **GitHub:** `mck3nz1chantz-stack/NewStandard-app` (active)
-- **Entry:** `NewStandardv3.3.html` + `newstandard-v3.3.js`
+- **Entry:** `NewStandardv4.html` + `newstandard-v4.js` (see `LEGACY.md` for frozen older pairs)
 - **Live:** `https://mck3nz1chantz-stack.github.io/NewStandard-app/`
 
 ## Session start
