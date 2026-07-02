@@ -746,6 +746,10 @@
                     <i class="fa-solid fa-arrows-rotate text-amber-400" aria-hidden="true"></i><span>Periodic</span>
                     <span id="capture-periodic-badge" class="hidden absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold"></span>
                 </button>
+                <button type="button" onclick="openCaptureWorkInstructions()" class="capture-toolbar-chip relative flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Work instructions for operators" aria-label="Work instructions">
+                    <i class="fa-solid fa-list-check text-emerald-400" aria-hidden="true"></i><span>Instructions</span>
+                    <span id="capture-wi-badge" class="hidden absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-emerald-500 text-zinc-950 text-[10px] font-bold"></span>
+                </button>
                 <div id="capture-overflow-wrap" class="relative shrink-0">
                     <button type="button" id="capture-overflow-toggle" onclick="toggleCaptureOverflowMenu()" class="capture-toolbar-chip flex items-center justify-center px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] min-w-[44px]" aria-label="More capture options" title="More options">
                         <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
@@ -757,7 +761,6 @@
                             <div id="oee-detail" class="text-[10px] text-zinc-500 pt-0.5">This station vs Takt</div>
                         </div>
                         <button type="button" onclick="closeCaptureOverflowMenu(); openTaktWactModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">TAKT &amp; WACT Calculator</button>
-                        <button type="button" onclick="closeCaptureOverflowMenu(); openCaptureWorkInstructions()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Work Instructions</button>
                         <button type="button" onclick="closeCaptureOverflowMenu(); openORRateModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Staffing &amp; OR%</button>
                     </div>
                 </div>
@@ -766,10 +769,17 @@
 
         <div id="mode-instructions" class="mb-4 px-4 py-3 rounded-2xl text-sm border bg-zinc-900 border-zinc-700 text-zinc-300"></div>
 
+        <button type="button" id="linked-studies-chip" onclick="toggleLinkedStudiesSection()" class="hidden w-full mb-4 flex items-center gap-2 px-4 py-3 bg-zinc-900 border border-violet-800/60 hover:border-violet-600/80 rounded-2xl text-left min-h-[44px] transition-colors" aria-label="Linked sub-processes" title="Expand linked sub-processes">
+            <i class="fa-solid fa-link text-violet-400 shrink-0" aria-hidden="true"></i>
+            <span id="linked-studies-chip-text" class="truncate flex-1 text-sm text-zinc-300"></span>
+            <span id="linked-studies-collapse-icon" class="text-zinc-500 shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center"><i class="fa-solid fa-chevron-down text-xs"></i></span>
+        </button>
         <div id="linked-studies-section" class="hidden mb-4 bg-zinc-900 border border-zinc-800 rounded-3xl p-4 sm:p-5">
-            <div class="flex justify-between items-center mb-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
                 <div class="text-xs font-medium text-zinc-400 tracking-widest">LINKED SUB-PROCESSES</div>
-                <span id="linked-studies-count" class="text-xs text-zinc-500"></span>
+                <button type="button" onclick="openLinkStudiesModal()" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-zinc-700 text-violet-300 rounded-xl border border-violet-800 min-h-[44px]" title="Add or manage linked studies">
+                    <i class="fa-solid fa-plus"></i> Manage links
+                </button>
             </div>
             <div id="linked-studies-list" class="space-y-2"></div>
             <p class="text-[10px] text-zinc-500 mt-3 leading-snug">Rollup WACT = local elements + linked sub-processes. Reorder with ↑↓ or drag on desktop. All linked studies must be <strong class="text-zinc-400">APPROVED</strong> before this composite can be submitted. JSON export includes nested child studies.</p>
@@ -812,26 +822,31 @@
             </div>
         </div>
 
-        <!-- Periodic & Change-over Work (separate from WACT) -->
-        <div id="periodic-work-section" class="bg-zinc-900 border border-amber-500/30 rounded-3xl mb-5 overflow-hidden">
-            <div class="px-5 py-3 border-b border-zinc-800 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+        <!-- Periodic & Change-over Work (collapsed by default — open via toolbar) -->
+        <div id="periodic-work-section" class="hidden bg-zinc-900 border border-amber-500/30 rounded-3xl mb-5 overflow-hidden">
+            <button type="button" id="periodic-work-header" onclick="togglePeriodicWorkSection()" class="w-full flex justify-between items-center px-5 py-3 border-b border-zinc-800 min-h-[52px] text-left">
                 <div>
                     <div class="font-semibold flex items-center gap-x-2">
                         <i class="fa-solid fa-arrows-rotate text-amber-400"></i>
                         <span>Periodic &amp; Change-over Work</span>
                     </div>
-                    <div class="text-[10px] text-zinc-500 mt-0.5">Timed separately from regular elements — excluded from WACT</div>
+                    <div class="text-[10px] text-zinc-500 mt-0.5">Timed separately — excluded from WACT</div>
                 </div>
-                <div id="periodic-add-btns" class="flex gap-2">
-                    <button type="button" onclick="addPeriodicWorkItem('periodic')" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 rounded-xl min-h-[44px]" title="Add periodic / non-regular work item" aria-label="Add periodic work">
-                        <i class="fa-solid fa-plus"></i> Periodic
-                    </button>
-                    <button type="button" onclick="addPeriodicWorkItem('changeover')" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 rounded-xl min-h-[44px]" title="Add tool change or change-over item" aria-label="Add change-over">
-                        <i class="fa-solid fa-plus"></i> Change-over
-                    </button>
+                <span id="periodic-work-collapse-icon" class="text-zinc-400 min-h-[44px] min-w-[44px] flex items-center justify-center"><i class="fa-solid fa-chevron-down text-sm"></i></span>
+            </button>
+            <div id="periodic-work-body" class="hidden">
+                <div class="px-5 py-3 border-b border-zinc-800 flex flex-wrap gap-2">
+                    <div id="periodic-add-btns" class="flex gap-2">
+                        <button type="button" onclick="addPeriodicWorkItem('periodic')" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 rounded-xl min-h-[44px]" title="Add periodic / non-regular work item" aria-label="Add periodic work">
+                            <i class="fa-solid fa-plus"></i> Periodic
+                        </button>
+                        <button type="button" onclick="addPeriodicWorkItem('changeover')" class="flex items-center gap-x-1.5 px-3 py-2 text-xs bg-zinc-800 hover:bg-amber-500/20 border border-zinc-700 rounded-xl min-h-[44px]" title="Add tool change or change-over item" aria-label="Add change-over">
+                            <i class="fa-solid fa-plus"></i> Change-over
+                        </button>
+                    </div>
                 </div>
+                <div id="periodic-work-list" class="px-5 py-3 text-sm"></div>
             </div>
-            <div id="periodic-work-list" class="px-5 py-3 text-sm"></div>
         </div>
 
         <!-- Full Cycle Observations (Time Cycles documentation) -->
@@ -852,8 +867,8 @@
             </div>
         </div>
 
-        <!-- Work Instructions (optional, below timing data) -->
-        <div id="work-instructions-section" class="bg-zinc-900 border border-zinc-800 rounded-3xl mb-5 overflow-hidden">
+        <!-- Work Instructions (collapsed by default — open via toolbar) -->
+        <div id="work-instructions-section" class="hidden bg-zinc-900 border border-zinc-800 rounded-3xl mb-5 overflow-hidden">
             <button type="button" id="work-instructions-header" onclick="toggleWorkInstructionsSection()" class="w-full flex justify-between items-center px-5 py-3 border-b border-zinc-800 min-h-[52px] text-left">
                 <div class="font-semibold flex items-center gap-x-2">
                     <i class="fa-solid fa-list-check text-emerald-400"></i>

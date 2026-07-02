@@ -438,38 +438,69 @@
             btn.classList.toggle('flex', canEdit && hasCandidates);
         }
 
+        const LINKED_STUDIES_COLLAPSED_KEY = 'stdwork_linked_studies_collapsed_v21';
+        const PERIODIC_WORK_COLLAPSED_KEY = 'stdwork_periodic_collapsed_v21';
+
+        function syncLinkedStudiesCollapseIcon(expanded) {
+            const iconWrap = document.getElementById('linked-studies-collapse-icon');
+            if (!iconWrap) return;
+            const icon = iconWrap.querySelector('i');
+            if (!icon) return;
+            icon.classList.toggle('fa-chevron-down', !expanded);
+            icon.classList.toggle('fa-chevron-up', expanded);
+        }
+
+        function isLinkedStudiesExpanded() {
+            return localStorage.getItem(LINKED_STUDIES_COLLAPSED_KEY) === '0';
+        }
+
+        function toggleLinkedStudiesSection(forceExpand) {
+            const section = document.getElementById('linked-studies-section');
+            if (!section) return;
+            const expand = forceExpand === true ? true : forceExpand === false ? false : !isLinkedStudiesExpanded();
+            localStorage.setItem(LINKED_STUDIES_COLLAPSED_KEY, expand ? '0' : '1');
+            section.classList.toggle('hidden', !expand);
+            syncLinkedStudiesCollapseIcon(expand);
+        }
+
+        function initLinkedStudiesCollapse() {
+            const section = document.getElementById('linked-studies-section');
+            if (!section) return;
+            const expanded = isLinkedStudiesExpanded();
+            section.classList.add('hidden');
+            syncLinkedStudiesCollapseIcon(expanded);
+        }
+
         function renderLinkedStudiesPanel() {
             const section = document.getElementById('linked-studies-section');
             const list = document.getElementById('linked-studies-list');
-            const countEl = document.getElementById('linked-studies-count');
+            const chip = document.getElementById('linked-studies-chip');
+            const chipText = document.getElementById('linked-studies-chip-text');
             if (!section || !list) return;
 
             const canEdit = !isReadOnlyMode();
             const refs = normalizeChildStudyRefs(captureChildStudyRefs);
             const hasRefs = refs.length > 0;
-            section.classList.toggle('hidden', !hasRefs && !canEdit);
 
-            if (countEl) {
+            if (chip) chip.classList.toggle('hidden', !hasRefs);
+            if (chipText) {
                 if (!hasRefs) {
-                    countEl.textContent = '';
+                    chipText.textContent = '';
                 } else {
                     const { localMs, linkedMs, totalMs } = getCaptureWACTBreakdown();
                     let summary = `${refs.length} linked`;
                     if (totalMs > 0) {
-                        summary += ` · rollup ${formatTime(totalMs)}`;
-                        if (linkedMs > 0) summary += ` (${formatTime(localMs)} local + ${formatTime(linkedMs)} linked)`;
+                        summary += ` · WACT ${formatTime(totalMs)}`;
+                        if (linkedMs > 0) summary += ` (${formatTime(localMs)} + ${formatTime(linkedMs)})`;
                     }
-                    countEl.textContent = summary;
+                    chipText.textContent = summary;
                 }
             }
 
+            section.classList.toggle('hidden', !hasRefs || !isLinkedStudiesExpanded());
+
             list.innerHTML = '';
-            if (!hasRefs) {
-                if (canEdit) {
-                    list.innerHTML = '<div class="text-xs text-zinc-500 py-2">No sub-processes linked yet. Use <strong class="text-zinc-400">Link Sub-Processes</strong> to reference timed atomic studies.</div>';
-                }
-                return;
-            }
+            if (!hasRefs) return;
 
             const canReorder = canEdit && refs.length > 1;
 
@@ -623,10 +654,12 @@
                 alert(validation.errors.join('\n'));
                 return;
             }
+            const wasEmpty = captureChildStudyRefs.length === 0;
             captureChildStudyRefs = validation.normalized;
             persistCaptureChildRefs();
             renderLinkedStudiesPanel();
             updateLinkStudiesButtonVisibility();
+            if (wasEmpty && captureChildStudyRefs.length > 0) toggleLinkedStudiesSection(true);
             refreshTAKT();
         }
 
@@ -1077,12 +1110,13 @@
 
         function openCapturePeriodicSection() {
             closeCaptureOverflowMenu();
+            togglePeriodicWorkSection(true);
             scrollToCaptureSection('periodic-work-section');
         }
 
         function openCaptureWorkInstructions() {
-            const body = document.getElementById('work-instructions-body');
-            if (body?.classList.contains('hidden')) toggleWorkInstructionsSection();
+            closeCaptureOverflowMenu();
+            toggleWorkInstructionsSection(true);
             scrollToCaptureSection('work-instructions-section');
         }
 
@@ -1116,6 +1150,70 @@
             const count = periodicWorkItems.length + flagged;
             badge.textContent = count > 9 ? '9+' : String(count);
             badge.classList.toggle('hidden', count === 0);
+        }
+
+        function updateCaptureWorkInstructionsBadge() {
+            const badge = document.getElementById('capture-wi-badge');
+            if (!badge) return;
+            const count = workInstructions.length;
+            badge.textContent = count > 9 ? '9+' : String(count);
+            badge.classList.toggle('hidden', count === 0);
+        }
+
+        function syncPeriodicWorkCollapseIcon(collapsed) {
+            const iconWrap = document.getElementById('periodic-work-collapse-icon');
+            if (!iconWrap) return;
+            const icon = iconWrap.querySelector('i');
+            if (!icon) return;
+            icon.classList.toggle('fa-chevron-down', !collapsed);
+            icon.classList.toggle('fa-chevron-up', collapsed);
+        }
+
+        function syncPeriodicSectionVisibility() {
+            const section = document.getElementById('periodic-work-section');
+            const body = document.getElementById('periodic-work-body');
+            if (!section || !body) return;
+            const readOnly = isReadOnlyMode();
+            const hasFlaggedElements = laps.some(l => !isRegularElement(l));
+            const hasItems = periodicWorkItems.length > 0 || hasFlaggedElements;
+            if (readOnly && !hasItems) {
+                section.classList.add('hidden');
+                return;
+            }
+            const bodyCollapsed = body.classList.contains('hidden');
+            section.classList.toggle('hidden', bodyCollapsed && !hasItems);
+        }
+
+        function initPeriodicWorkCollapse() {
+            const body = document.getElementById('periodic-work-body');
+            if (!body) return;
+            let stored = localStorage.getItem(PERIODIC_WORK_COLLAPSED_KEY);
+            if (stored === null) stored = '1';
+            const collapsed = stored === '1';
+            body.classList.toggle('hidden', collapsed);
+            syncPeriodicWorkCollapseIcon(collapsed);
+            syncPeriodicSectionVisibility();
+        }
+
+        function togglePeriodicWorkSection(forceExpand) {
+            const body = document.getElementById('periodic-work-body');
+            if (!body) return;
+            if (forceExpand === true) body.classList.remove('hidden');
+            else if (forceExpand === false) body.classList.add('hidden');
+            else body.classList.toggle('hidden');
+            const collapsed = body.classList.contains('hidden');
+            localStorage.setItem(PERIODIC_WORK_COLLAPSED_KEY, collapsed ? '1' : '0');
+            syncPeriodicWorkCollapseIcon(collapsed);
+            syncPeriodicSectionVisibility();
+        }
+
+        function syncWorkInstructionsSectionVisibility() {
+            const section = document.getElementById('work-instructions-section');
+            const body = document.getElementById('work-instructions-body');
+            if (!section || !body) return;
+            const bodyCollapsed = body.classList.contains('hidden');
+            const hasSteps = workInstructions.length > 0;
+            section.classList.toggle('hidden', bodyCollapsed && !hasSteps);
         }
 
         function syncCaptureMetaReadOnly() {
@@ -1373,18 +1471,24 @@
             const body = document.getElementById('work-instructions-body');
             if (!body) return;
             let stored = localStorage.getItem('stdwork_wi_collapsed');
-            if (stored === null) stored = window.innerWidth < 640 ? '1' : '0';
+            if (stored === null) stored = '1';
             const collapsed = stored === '1';
             body.classList.toggle('hidden', collapsed);
             syncWorkInstructionsCollapseIcon(collapsed);
+            syncWorkInstructionsSectionVisibility();
+            updateCaptureWorkInstructionsBadge();
         }
 
-        function toggleWorkInstructionsSection() {
+        function toggleWorkInstructionsSection(forceExpand) {
             const body = document.getElementById('work-instructions-body');
             if (!body) return;
-            const collapsed = body.classList.toggle('hidden');
+            if (forceExpand === true) body.classList.remove('hidden');
+            else if (forceExpand === false) body.classList.add('hidden');
+            else body.classList.toggle('hidden');
+            const collapsed = body.classList.contains('hidden');
             localStorage.setItem('stdwork_wi_collapsed', collapsed ? '1' : '0');
             syncWorkInstructionsCollapseIcon(collapsed);
+            syncWorkInstructionsSectionVisibility();
         }
 
         function renderWorkInstructions() {
@@ -1397,6 +1501,8 @@
             if (addBtn) addBtn.classList.toggle('hidden', readOnly);
 
             list.innerHTML = '';
+            updateCaptureWorkInstructionsBadge();
+            syncWorkInstructionsSectionVisibility();
             if (workInstructions.length === 0) {
                 list.innerHTML = '<div class="text-sm text-zinc-500 py-2">No work instructions yet. Add operator steps below (optional).</div>';
                 return;
@@ -1447,8 +1553,7 @@
             workInstructions.push({ id: 'wi_' + Date.now(), html: '', imageBase64: null });
             renderWorkInstructions();
             persistCaptureStudyFields();
-            const body = document.getElementById('work-instructions-body');
-            if (body?.classList.contains('hidden')) toggleWorkInstructionsSection();
+            toggleWorkInstructionsSection(true);
         }
 
         function deleteWorkInstruction(id) {
@@ -2841,6 +2946,8 @@
 
             // Populate takt UI (including Available Work Time) from default input values on load
             calculateTAKT();
+            initLinkedStudiesCollapse();
+            initPeriodicWorkCollapse();
             initWorkInstructionsCollapse();
             syncWactContributionToggleUI();
             registerServiceWorker();
@@ -2866,8 +2973,11 @@
             }
             if (view === 'capture') {
                 refreshAreaSelect();
+                initLinkedStudiesCollapse();
+                initPeriodicWorkCollapse();
                 initWorkInstructionsCollapse();
                 renderWorkInstructions();
+                renderLinkedStudiesPanel();
                 updateCaptureContextChip();
                 syncCaptureStatLabel();
                 updateCapturePeriodicBadge();
@@ -4640,6 +4750,7 @@
 
         function addPeriodicWorkItem(itemType) {
             if (isReadOnlyMode()) return;
+            togglePeriodicWorkSection(true);
             periodicWorkItems.push({
                 id: Date.now(),
                 name: itemType === 'changeover' ? 'Tool Change' : 'Periodic Task',
@@ -4650,6 +4761,7 @@
             });
             renderPeriodicWork();
             saveToStorage();
+            scrollToCaptureSection('periodic-work-section');
         }
 
         function deletePeriodicWorkItem(index) {
@@ -4678,6 +4790,7 @@
             const addBtns = document.getElementById('periodic-add-btns');
             if (addBtns) addBtns.classList.toggle('hidden', readOnly);
             updateCapturePeriodicBadge();
+            syncPeriodicSectionVisibility();
 
             list.innerHTML = '';
             periodicWorkItems.forEach((item, index) => {
