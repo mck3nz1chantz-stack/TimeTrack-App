@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.2 - Core Logic (external file)
-//  v3.6.2 – VA/NNVA/Waste tooltips + glossary cheat sheet
+//  NewStandard v3.6.3 - Core Logic (external file)
+//  v3.6.3 – Guided tour view-aware highlighting + core flow walkthrough
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.2';
+        const APP_VERSION = '3.6.3';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -40,6 +40,8 @@
         let companyBranding = { companyName: '', logoBase64: null };
         let guidedTourIndex = 0;
         let guidedTourActive = false;
+        let guidedTourDemoCapture = false;
+        let guidedTourPreparing = false;
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -572,76 +574,86 @@
             const newStudyTarget = role === 'ADMIN' ? '#tour-new-study-admin' : '#tour-new-study-tmo';
             return [
                 {
+                    id: 'welcome',
                     title: 'Welcome to NewStandard',
-                    body: 'Time studies and standard work for the shop floor. This quick tour walks through creating a study, timing elements, and saving your results.',
+                    body: 'A 10-step walkthrough of the core timing flow — create a study, define elements, record cycles, and save. Nothing is saved until you tap <strong>Save Draft</strong>.',
                     icon: 'fa-hand-sparkles',
                     center: true,
                     views: ['tmo-home', 'admin-home']
                 },
                 {
-                    title: 'Start a new study',
-                    body: 'Tap here to begin. You\'ll set area, station, and job name in Study Setup before timing.',
+                    id: 'create-study',
+                    title: 'Create a new study',
+                    body: 'Start here. Next we\'ll open a <strong>practice capture screen</strong> so you can see the real timer and buttons highlighted.',
                     icon: 'fa-plus',
                     target: newStudyTarget,
                     views: ['tmo-home', 'admin-home']
                 },
                 {
+                    id: 'capture-setup',
                     title: 'Study setup',
-                    body: 'Open Study Details for area, station, shift, allowance, and goals. Set metadata once, then focus on timing.',
+                    body: 'Set area, station, job name, allowance, and goals. Use <strong>Setup</strong> or the context chip — do this once before timing.',
                     icon: 'fa-sliders',
-                    target: '#capture-context-chip',
+                    target: '#tour-study-setup, #capture-context-chip',
                     views: ['capture']
                 },
                 {
-                    title: 'Timer & workflow modes',
-                    body: '<strong>Define Elements</strong> splits the job into timed tasks. <strong>Time Cycles</strong> records full cycle times using that element list. The big timer is your main stopwatch.',
+                    id: 'timer',
+                    title: 'The main timer',
+                    body: 'This is your stopwatch. Tap <strong>START</strong> to begin. <strong>Define Elements</strong> vs <strong>Time Cycles</strong> switches what the amber button does.',
                     icon: 'fa-stopwatch',
-                    target: '#tour-mode-toggle',
-                    views: ['capture'],
-                    alsoTarget: '#tour-timer-block'
+                    target: '#tour-timer-block',
+                    alsoTarget: '#tour-mode-toggle',
+                    views: ['capture']
                 },
                 {
-                    title: 'Element Lap',
-                    body: 'START the timer, complete a task, then tap <strong>ELEMENT LAP</strong> to record that split and move to the next element.',
+                    id: 'elements',
+                    title: 'Elements & observations',
+                    body: 'Each row is a work element. Name tasks, classify VA/NNVA/Waste, and use the clock icon to record multiple observations for avg and std dev.',
+                    icon: 'fa-list-check',
+                    target: '#tour-elements-section',
+                    views: ['capture']
+                },
+                {
+                    id: 'lap-finalize',
+                    title: 'Element Lap & Finalize',
+                    body: 'While the timer runs: tap <strong>ELEMENT LAP</strong> after each task. On the <em>last</em> task, tap <strong>FINALIZE ELEMENTS</strong> — it records the final split and pauses cleanly.',
                     icon: 'fa-flag',
-                    target: '#lap-btn',
+                    target: '#tour-capture-controls',
                     views: ['capture']
                 },
                 {
-                    title: 'Finalize Elements',
-                    body: 'On the <em>last</em> element, tap <strong>FINALIZE ELEMENTS</strong> instead of racing to pause — it records the final split and stops the timer cleanly.',
-                    icon: 'fa-circle-check',
-                    target: '#finalize-elements-btn',
-                    views: ['capture']
-                },
-                {
-                    title: 'Time Cycles',
-                    body: 'After elements are defined, switch here to record full cycle times. Use RECORD CYCLE at the end of each cycle — the timer auto-resets.',
+                    id: 'cycles',
+                    title: 'Switch to Time Cycles',
+                    body: 'After elements are defined, switch here. You\'ll record full cycle times using the element list you built.',
                     icon: 'fa-sync-alt',
                     target: '#mode-cycles',
                     views: ['capture']
                 },
                 {
+                    id: 'record-cycle',
+                    title: 'Record full cycles',
+                    body: 'START the timer at cycle begin. At cycle end, tap <strong>RECORD CYCLE</strong> — the timer resets automatically for the next cycle.',
+                    icon: 'fa-flag-checkered',
+                    target: '#lap-btn',
+                    views: ['capture']
+                },
+                {
+                    id: 'save',
                     title: 'Save or submit',
-                    body: 'When you have timing data, save a draft or submit for WTL approval. On phone, use the sticky bar at the bottom.',
+                    body: 'When timing data exists, save a draft or submit for WTL approval. On phone, use the sticky <strong>SAVE DRAFT</strong> bar at the bottom.',
                     icon: 'fa-floppy-disk',
                     target: '#capture-finalize-save-btn, #finalize-section',
                     views: ['capture']
                 },
                 {
-                    title: 'Standardization Document',
-                    body: 'From <strong>My Studies</strong>, open any saved study and tap the document icon to preview and download a printable PDF for the shop floor.',
-                    icon: 'fa-file-lines',
-                    center: true,
-                    views: ['studies', 'tmo-home', 'admin-home', 'capture']
-                },
-                {
-                    title: 'Shop-floor tips & help',
-                    body: 'Gloves-friendly buttons, Space = start/pause on capture. Replay this tour anytime via the <strong>?</strong> button in the header or Admin Settings.',
+                    id: 'std-doc-help',
+                    title: 'Std Doc & replay help',
+                    body: 'From <strong>My Studies</strong>, tap the document icon for a printable PDF. Replay this tour via <strong>?</strong> in the header, or open the <strong>glossary</strong> (book icon) for term definitions.',
                     icon: 'fa-circle-question',
-                    target: '#header-help-btn',
-                    center: true,
-                    views: ['tmo-home', 'admin-home', 'capture', 'studies']
+                    target: '#tour-std-doc-btn, #tour-studies-header, #tour-my-studies-card',
+                    alsoTarget: '#header-help-btn, #header-glossary-btn',
+                    views: ['studies', 'tmo-home', 'admin-home']
                 }
             ];
         }
@@ -650,16 +662,25 @@
             return localStorage.getItem(GUIDED_TOUR_KEY) === '1';
         }
 
+        function isGuidedTourTargetVisible(el) {
+            if (!el || el.classList.contains('hidden')) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 2 && rect.height > 2;
+        }
+
         function resolveGuidedTourTarget(step) {
             if (!step?.target) return null;
             const selectors = step.target.split(',').map(s => s.trim());
             for (const sel of selectors) {
                 const el = document.querySelector(sel);
-                if (el && !el.classList.contains('hidden') && el.offsetParent !== null) return el;
+                if (isGuidedTourTargetVisible(el)) return el;
             }
             if (step.alsoTarget) {
-                const alt = document.querySelector(step.alsoTarget);
-                if (alt && !alt.classList.contains('hidden')) return alt;
+                const altSelectors = step.alsoTarget.split(',').map(s => s.trim());
+                for (const sel of altSelectors) {
+                    const alt = document.querySelector(sel);
+                    if (isGuidedTourTargetVisible(alt)) return alt;
+                }
             }
             return null;
         }
@@ -670,10 +691,207 @@
             return step.views.includes(view);
         }
 
-        function renderGuidedTourStep() {
-            const overlay = document.getElementById('guided-tour-overlay');
+        function closeGuidedTourOverlays() {
+            closeStudyDetailsPanel();
+            closeElementalModal();
+            closeCaptureOverflowMenu();
+            closeCaptureFinalizeOverflowMenu();
+        }
+
+        function ensureGuidedTourCaptureView() {
+            return new Promise((resolve) => {
+                closeGuidedTourOverlays();
+                guidedTourDemoCapture = true;
+                if (getCurrentView() === 'capture') {
+                    resolve();
+                    return;
+                }
+                captureOpenStudyDetailsOnShow = false;
+                if (currentUser.role === 'ADMIN') startNewStudyAsAdmin();
+                else startNewStudyAsTMO();
+                requestAnimationFrame(() => requestAnimationFrame(resolve));
+            });
+        }
+
+        function seedGuidedTourDemoState(stepId) {
+            if (!guidedTourActive || !guidedTourDemoCapture) return;
+
+            const needsElements = ['elements', 'lap-finalize', 'cycles', 'record-cycle', 'save'];
+            const needsFinalized = ['cycles', 'record-cycle', 'save'];
+            const needsCycles = ['save'];
+
+            if (needsElements.includes(stepId) && laps.length === 0) {
+                laps.push({
+                    number: 1,
+                    name: 'Example: Pick parts',
+                    split: 15000,
+                    observations: [14500, 15500],
+                    workType: 'regular',
+                    vaCategory: 'value-added',
+                    ...getDefaultLapStdWorkFields()
+                });
+                laps.push({
+                    number: 2,
+                    name: 'Example: Assemble unit',
+                    split: 22000,
+                    observations: [],
+                    workType: 'regular',
+                    vaCategory: 'value-added',
+                    ...getDefaultLapStdWorkFields()
+                });
+            }
+
+            if (needsCycles.includes(stepId) && cycleTimes.length === 0) {
+                cycleTimes.push(48500);
+            }
+
+            if (['cycles', 'record-cycle', 'save'].includes(stepId)) {
+                setWorkflowMode('cycles');
+            } else {
+                setWorkflowMode('elements');
+            }
+
+            elementsDefineFinalized = needsFinalized.includes(stepId);
+
+            renderLaps();
+            renderCycleObservations();
+            updateStats();
+            updateFinalizeSection();
+            updateFinalizeElementsUI();
+            updateCyclesComboTip();
+        }
+
+        function prepareGuidedTourForStep(step) {
+            if (!step) return Promise.resolve();
+            guidedTourPreparing = true;
+            closeGuidedTourOverlays();
+
+            let prep = Promise.resolve();
+            switch (step.id) {
+                case 'welcome':
+                case 'create-study':
+                    if (!['tmo-home', 'admin-home'].includes(getCurrentView())) {
+                        goToRoleHome();
+                    }
+                    break;
+                case 'capture-setup':
+                case 'timer':
+                    prep = ensureGuidedTourCaptureView().then(() => {
+                        setWorkflowMode('elements');
+                        elementsDefineFinalized = false;
+                        updateFinalizeElementsUI();
+                    });
+                    break;
+                case 'elements':
+                    prep = ensureGuidedTourCaptureView().then(() => seedGuidedTourDemoState('elements'));
+                    break;
+                case 'lap-finalize':
+                    prep = ensureGuidedTourCaptureView().then(() => seedGuidedTourDemoState('lap-finalize'));
+                    break;
+                case 'cycles':
+                    prep = ensureGuidedTourCaptureView().then(() => seedGuidedTourDemoState('cycles'));
+                    break;
+                case 'record-cycle':
+                    prep = ensureGuidedTourCaptureView().then(() => seedGuidedTourDemoState('record-cycle'));
+                    break;
+                case 'save':
+                    prep = ensureGuidedTourCaptureView().then(() => seedGuidedTourDemoState('save'));
+                    break;
+                case 'std-doc-help':
+                    switchView('studies', { pushHistory: false });
+                    renderStudiesList();
+                    break;
+                default:
+                    break;
+            }
+
+            return prep.finally(() => {
+                guidedTourPreparing = false;
+            });
+        }
+
+        function cleanupGuidedTourDemoCapture() {
+            if (!guidedTourDemoCapture) return;
+            guidedTourDemoCapture = false;
+            resetCaptureState();
+            if (getCurrentView() === 'capture') {
+                goToRoleHome();
+            }
+        }
+
+        function positionGuidedTourStep(step) {
             const card = document.getElementById('guided-tour-card');
             const spotlight = document.getElementById('guided-tour-spotlight');
+            const actionHint = document.getElementById('guided-tour-action-hint');
+            if (!card) return;
+
+            const viewOk = isGuidedTourViewMatch(step);
+            let targetEl = !step.center && viewOk ? resolveGuidedTourTarget(step) : null;
+
+            if (targetEl) {
+                try {
+                    targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+                } catch (_) {
+                    targetEl.scrollIntoView(true);
+                }
+            }
+
+            if (actionHint) {
+                if (!targetEl && step.actionHint) {
+                    actionHint.textContent = step.actionHint;
+                    actionHint.classList.remove('hidden');
+                } else {
+                    actionHint.textContent = '';
+                    actionHint.classList.add('hidden');
+                }
+            }
+
+            if (targetEl && spotlight) {
+                const pad = 10;
+                const rect = targetEl.getBoundingClientRect();
+                const top = Math.max(8, rect.top - pad);
+                const left = Math.max(8, rect.left - pad);
+                const width = Math.min(window.innerWidth - left - 8, rect.width + pad * 2);
+                const height = Math.min(window.innerHeight - top - 8, rect.height + pad * 2);
+                spotlight.style.top = `${top}px`;
+                spotlight.style.left = `${left}px`;
+                spotlight.style.width = `${width}px`;
+                spotlight.style.height = `${height}px`;
+                spotlight.classList.add('visible');
+                card.classList.remove('centered');
+                card.classList.remove('below-target');
+                const safeBottom = 16 + (parseInt(getComputedStyle(document.documentElement).getPropertyValue('env(safe-area-inset-bottom)') || '0', 10) || 0);
+                const cardH = card.offsetHeight || 220;
+                const spaceBelow = window.innerHeight - rect.bottom;
+                if (spaceBelow >= cardH + 24) {
+                    card.style.top = `${Math.min(rect.bottom + 12, window.innerHeight - cardH - safeBottom)}px`;
+                    card.style.bottom = 'auto';
+                    card.style.transform = 'none';
+                    card.classList.add('below-target');
+                } else if (rect.top >= cardH + 24) {
+                    card.style.top = `${Math.max(12, rect.top - cardH - 12)}px`;
+                    card.style.bottom = 'auto';
+                    card.style.transform = 'none';
+                    card.classList.add('below-target');
+                } else {
+                    card.classList.add('centered');
+                    card.style.top = '';
+                    card.style.bottom = '';
+                    card.style.transform = '';
+                }
+            } else {
+                if (spotlight) spotlight.classList.remove('visible');
+                card.classList.add('centered');
+                card.classList.remove('below-target');
+                card.style.top = '';
+                card.style.bottom = '';
+                card.style.transform = '';
+            }
+        }
+
+        function paintGuidedTourStep() {
+            const overlay = document.getElementById('guided-tour-overlay');
+            const card = document.getElementById('guided-tour-card');
             const steps = getGuidedTourSteps();
             if (!overlay || !card || guidedTourIndex < 0 || guidedTourIndex >= steps.length) {
                 closeGuidedTour();
@@ -704,69 +922,52 @@
             overlay.classList.add('active');
             document.body.style.overflow = 'hidden';
 
-            const viewOk = isGuidedTourViewMatch(step);
-            const targetEl = !step.center && viewOk ? resolveGuidedTourTarget(step) : null;
-
-            if (targetEl && spotlight) {
-                const pad = 8;
-                const rect = targetEl.getBoundingClientRect();
-                spotlight.style.top = `${Math.max(0, rect.top - pad)}px`;
-                spotlight.style.left = `${Math.max(0, rect.left - pad)}px`;
-                spotlight.style.width = `${rect.width + pad * 2}px`;
-                spotlight.style.height = `${rect.height + pad * 2}px`;
-                spotlight.classList.add('visible');
-                card.classList.remove('centered');
-                const cardRect = card.getBoundingClientRect();
-                if (rect.bottom + cardRect.height + 24 < window.innerHeight) {
-                    card.style.top = `${rect.bottom + 16}px`;
-                    card.style.bottom = 'auto';
-                    card.style.transform = 'none';
-                } else {
-                    card.classList.add('centered');
-                    card.style.top = '';
-                    card.style.bottom = '';
-                    card.style.transform = '';
-                }
-            } else {
-                if (spotlight) spotlight.classList.remove('visible');
-                card.classList.add('centered');
-                card.style.top = '';
-                card.style.bottom = '';
-                card.style.transform = '';
-                if (!viewOk && bodyEl) {
-                    bodyEl.innerHTML += `<br><br><span class="text-amber-400/90 text-xs">Tip: ${getGuidedTourViewHint(step)}</span>`;
-                }
-            }
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => positionGuidedTourStep(step));
+            });
         }
 
-        function getGuidedTourViewHint(step) {
-            if (step.views?.includes('capture')) return 'Open or create a study to see this step highlighted.';
-            if (step.views?.includes('studies')) return 'Open My Studies from your dashboard to continue.';
-            return 'Navigate to the highlighted area when ready.';
+        function renderGuidedTourStep(options = {}) {
+            const { skipPrepare = false } = options;
+            const steps = getGuidedTourSteps();
+            if (guidedTourIndex < 0 || guidedTourIndex >= steps.length) {
+                closeGuidedTour();
+                return;
+            }
+            const step = steps[guidedTourIndex];
+            if (skipPrepare || guidedTourPreparing) {
+                paintGuidedTourStep();
+                return;
+            }
+            prepareGuidedTourForStep(step).then(() => paintGuidedTourStep());
         }
 
         function refreshGuidedTourIfActive() {
-            if (!guidedTourActive) return;
-            requestAnimationFrame(() => renderGuidedTourStep());
+            if (!guidedTourActive || guidedTourPreparing) return;
+            renderGuidedTourStep({ skipPrepare: true });
         }
 
         function startGuidedTour(resetIndex = true) {
             if (!currentUser || !['TMO', 'ADMIN'].includes(currentUser.role)) return;
-            if (resetIndex) guidedTourIndex = 0;
+            if (resetIndex) {
+                guidedTourIndex = 0;
+                guidedTourDemoCapture = false;
+            }
             guidedTourActive = true;
             renderGuidedTourStep();
         }
 
         function replayGuidedTour() {
             if (!currentUser || !['TMO', 'ADMIN'].includes(currentUser.role)) return;
-            guidedTourActive = true;
+            closeGuidedTour();
+            guidedTourDemoCapture = false;
             guidedTourIndex = 0;
             localStorage.removeItem(GUIDED_TOUR_KEY);
-            const view = getCurrentView();
-            if (view !== 'tmo-home' && view !== 'admin-home' && currentUser.role === 'TMO') {
+            guidedTourActive = true;
+            if (!['tmo-home', 'admin-home'].includes(getCurrentView())) {
                 goToRoleHome();
             }
-            setTimeout(() => renderGuidedTourStep(), 350);
+            setTimeout(() => renderGuidedTourStep(), 200);
         }
 
         function nextGuidedTourStep() {
@@ -792,16 +993,25 @@
 
         function completeGuidedTour() {
             localStorage.setItem(GUIDED_TOUR_KEY, '1');
+            cleanupGuidedTourDemoCapture();
             closeGuidedTour();
-            showToast('Tour complete — tap ? anytime to replay', 'info');
+            showToast('Tour complete — tap ? or the book icon anytime for help', 'info');
         }
 
         function closeGuidedTour() {
             guidedTourActive = false;
             const overlay = document.getElementById('guided-tour-overlay');
             const spotlight = document.getElementById('guided-tour-spotlight');
+            const card = document.getElementById('guided-tour-card');
             if (overlay) overlay.classList.remove('active');
             if (spotlight) spotlight.classList.remove('visible');
+            if (card) {
+                card.classList.add('centered');
+                card.classList.remove('below-target');
+                card.style.top = '';
+                card.style.bottom = '';
+                card.style.transform = '';
+            }
             document.body.style.overflow = '';
         }
 
@@ -3588,7 +3798,7 @@
                 return;
             }
 
-            filtered.forEach(study => {
+            filtered.forEach((study, idx) => {
                 const isOwner = currentUser?.role === 'TMO' && study.ownerCell === currentUser.assignedCell;
                 const canEdit = currentUser && (currentUser.role === 'ADMIN' || isOwner);
                 const canDelete = canEdit;
@@ -3627,7 +3837,7 @@
                                 ${canDelete ? `<button onclick="deleteStudy(${study.id}); event.stopImmediatePropagation()" class="inline-flex items-center justify-center px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Delete study (moves to Audit Log for recovery)" aria-label="Delete study"><i class="fa-solid fa-trash"></i></button>` : ''}
                                 <button onclick="exportStudyJSON(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export this study as JSON" aria-label="Export study as JSON"><i class="fa-solid fa-file-code"></i></button>
                                 <button onclick="exportStudyCSV(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export study as CSV (elements/cycles)" aria-label="Export study as CSV"><i class="fa-solid fa-file-csv"></i></button>
-                                <button onclick="openStandardizationDocumentFromStudy(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-amber-500/20 hover:border-amber-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Generate Standardization Document" aria-label="Generate Standardization Document"><i class="fa-solid fa-file-lines text-amber-400"></i></button>
+                                <button ${idx === 0 ? 'id="tour-std-doc-btn" ' : ''}onclick="openStandardizationDocumentFromStudy(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-amber-500/20 hover:border-amber-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Generate Standardization Document" aria-label="Generate Standardization Document"><i class="fa-solid fa-file-lines text-amber-400"></i></button>
                             </div>
                         </div>
                     </div>
@@ -3817,6 +4027,7 @@
             if (!window.__guidedTourResizeBound) {
                 window.__guidedTourResizeBound = true;
                 window.addEventListener('resize', () => refreshGuidedTourIfActive());
+                window.addEventListener('scroll', () => refreshGuidedTourIfActive(), true);
             }
         }
 
@@ -3965,7 +4176,7 @@
         // ---------- Entry points ----------
         function startNewStudyAsAdmin() {
             resetCaptureState();
-            captureOpenStudyDetailsOnShow = true;
+            captureOpenStudyDetailsOnShow = !guidedTourActive;
             switchView('capture');
             setWorkflowMode('elements');
             populateCaptureAreas();
@@ -3980,7 +4191,7 @@
             resetCaptureState();
             const sel = document.getElementById('area-select');
             if (sel && currentUser.assignedCell) sel.value = currentUser.assignedCell;
-            captureOpenStudyDetailsOnShow = true;
+            captureOpenStudyDetailsOnShow = !guidedTourActive;
             switchView('capture');
             setWorkflowMode('elements');
             renderLaps();
