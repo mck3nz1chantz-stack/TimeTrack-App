@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0 - Core Logic (external file)
-//  Notifications panel, draft reminders, version alignment
+//  NewStandard v4.0.1 - Core Logic (external file)
+//  First-visit login note (per-device data, hard-refresh guidance)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0';
+        const APP_VERSION = '4.0.1';
         const DRAFT_REMINDER_DAYS = 7;
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
@@ -14,6 +14,7 @@
         const NS_LOGO_SRC = 'assets/ns-logo.png';
         const WACT_CONTRIB_PREF_KEY = 'stdwork_wact_contrib_v21';
         const PWA_INSTALL_DISMISS_KEY = 'stdwork_pwa_install_dismissed_v21';
+        const FIRST_VISIT_NOTE_DISMISS_KEY = 'stdwork_first_visit_note_dismissed_v22';
         let deferredInstallPrompt = null;
 
 // ==================== 1. GLOBAL STATE ====================
@@ -2102,6 +2103,7 @@
 
             document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
             document.getElementById('view-login').classList.remove('hidden');
+            maybeShowFirstVisitNote();
         }
 
         function getCurrentView() {
@@ -2224,6 +2226,7 @@
             if (!currentUser) {
                 document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
                 document.getElementById('view-login').classList.remove('hidden');
+                maybeShowFirstVisitNote();
                 return;
             }
 
@@ -2652,6 +2655,24 @@
             localStorage.setItem(PWA_INSTALL_DISMISS_KEY, '1');
             const banner = document.getElementById('pwa-install-banner');
             if (banner) banner.classList.add('hidden');
+        }
+
+        function dismissFirstVisitNote() {
+            try {
+                localStorage.setItem(FIRST_VISIT_NOTE_DISMISS_KEY, '1');
+            } catch (_) { /* private browsing — hide for this session */ }
+            const note = document.getElementById('login-first-visit-note');
+            if (note) note.classList.add('hidden');
+        }
+
+        function maybeShowFirstVisitNote() {
+            const note = document.getElementById('login-first-visit-note');
+            if (!note) return;
+            let dismissed = false;
+            try {
+                dismissed = localStorage.getItem(FIRST_VISIT_NOTE_DISMISS_KEY) === '1';
+            } catch (_) { /* show note when storage unavailable */ }
+            note.classList.toggle('hidden', dismissed);
         }
 
         function maybeShowInstallBanner() {
@@ -4524,6 +4545,7 @@
                 maybeAutoStartGuidedTour();
             } else {
                 document.getElementById('view-login').classList.remove('hidden');
+                maybeShowFirstVisitNote();
             }
 
             const dateInput = document.getElementById('study-date');

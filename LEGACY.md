@@ -21,7 +21,7 @@ Live site: [https://mck3nz1chantz-stack.github.io/NewStandard-app/](https://mck3
 
 | File(s) | Era | Status |
 |---------|-----|--------|
-| `NewStandardv4.html`, `newstandard-v4.js` | v4.0 | **Production** — notifications panel, draft reminders, version alignment |
+| `NewStandardv4.html`, `newstandard-v4.js` | v4.0.1 | **Production** — first-visit login note, notifications panel, draft reminders |
 | `NewStandardv3.3.html`, `newstandard-v3.3.js` | v3.6.x | **Frozen** — composite linking, hierarchical JSON export, last v3 feature line |
 | `NewStandardv3.2.html` | — | **Redirect shell only** — no paired JS; forwards to v4.0 for old bookmarks |
 | `StdWorkv3.1.html`, `stdwork-v3.1.js` | StdWork | **Pre-rebrand archive** — historical naming |

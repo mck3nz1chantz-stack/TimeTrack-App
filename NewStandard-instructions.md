@@ -1,5 +1,5 @@
 # NewStandard – Project Instructions & Consistency Guardrails
-Version: July 2026 (v4.0) – Post Rebrand
+Version: July 2026 (v4.0.1) – Post Rebrand
 
 ---
 
@@ -16,7 +16,7 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v4.0** |
+| **Current version** | **v4.0.1** |
 | **Primary files** | `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
@@ -84,7 +84,10 @@ This role sits **between the user and Grok Build**. It:
 
 ---
 
-## Current State (July 2026 — v4.0)
+## Current State (July 2026 — v4.0.1)
+
+### Shipped in v4.0.1
+- **First-visit login note** — dismissible callout on the login screen explaining no-password sign-in, per-device data (shared link does not sync studies), and hard-refresh steps for desktop and mobile/PWA
 
 ### Shipped in v4.0
 - **Major version alignment** — `APP_VERSION`, header badge, HTML title, `index.html` redirect, and `sw.js` cache names unified at **v4.0**
@@ -373,4 +376,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v4.0 (Notifications panel, draft reminders, version alignment)*
+*Last updated: July 2026 — NewStandard v4.0.1 (First-visit login note, per-device data guidance, hard-refresh tips)*
