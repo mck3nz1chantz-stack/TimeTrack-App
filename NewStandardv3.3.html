@@ -51,6 +51,18 @@
         }
         body { background-color: var(--body-bg); color: var(--text-primary); }
         html { color-scheme: dark; }
+        html, body {
+            overflow-x: hidden;
+            max-width: 100%;
+            width: 100%;
+        }
+        .view {
+            min-width: 0;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
+            box-sizing: border-box;
+        }
 
         /* Login form — prevent OS accent (red/blue) bleed on native <select> options */
         #view-login input, #view-login select {
@@ -95,19 +107,40 @@
         #view-admin-home h1, #view-tmo-home h1, #view-operator-home h1, #view-wtl-home h1 { color: var(--text-primary); }
 
         /* Header mobile overflow */
-        #header-actions { min-width: 0; }
+        #top-bar > div { width: 100%; max-width: 100%; overflow: hidden; }
+        #header-actions { min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
         #user-info-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #header-mobile-menu-items { display: contents; }
+        .header-mobile-dropdown-btn {
+            width: 100%;
+            justify-content: flex-start;
+            gap: 0.65rem;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            border-radius: 0.75rem !important;
+        }
+        .header-mobile-dropdown-btn .header-mobile-menu-label { display: inline; }
+        #header-actions > .header-mobile-dropdown-btn .header-mobile-menu-label,
+        #header-actions > #logout-btn .header-mobile-menu-label { display: none; }
         @media (max-width: 639px) {
-            #user-info { max-width: 7.5rem; }
-            #header-overflow-wrap { position: relative; }
+            #user-info { max-width: 6.5rem; }
+            #header-overflow-wrap { position: relative; flex-shrink: 0; }
             #header-secondary.header-mobile-open {
                 display: flex !important; flex-direction: column; align-items: stretch;
                 position: absolute; right: 0; top: 100%; margin-top: 0.25rem;
-                min-width: 15rem; padding: 0.5rem; border-radius: 1rem;
+                min-width: 14rem; max-width: min(18rem, calc(100vw - 1.5rem));
+                padding: 0.5rem; border-radius: 1rem;
                 border: 1px solid var(--border-color); background-color: var(--modal-outer-bg);
                 box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.35); z-index: 60;
             }
-            #header-secondary.header-mobile-open .min-h-\[44px\] { width: 100%; justify-content: flex-start; }
+            #header-secondary.header-mobile-open #header-mobile-menu-items {
+                display: flex; flex-direction: column; gap: 0.15rem; width: 100%;
+            }
+            #header-secondary.header-mobile-open .header-mobile-dropdown-btn,
+            #header-secondary.header-mobile-open .min-h-\[44px\] {
+                width: 100%; justify-content: flex-start;
+            }
+            #header-secondary.header-mobile-open #density-btn { margin-top: 0.25rem; }
         }
 
         /* Capture + TAKT surfaces */
@@ -627,7 +660,7 @@
 
     <!-- ========== TOP NAVIGATION BAR ========== -->
     <div id="top-bar" class="border-b border-zinc-800 bg-zinc-900 sticky top-0 z-50">
-        <div class="max-w-6xl mx-auto px-3 sm:px-6 min-h-14 flex items-center justify-between gap-2">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 min-h-14 flex items-center justify-between gap-2 w-full min-w-0">
             <div class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
                 <button type="button" id="header-back-btn" onclick="navigateBack()" class="hidden items-center justify-center gap-x-1 px-2 sm:px-3 text-zinc-300 hover:text-white hover:bg-zinc-800 rounded-xl min-h-[44px] min-w-[44px] shrink-0" aria-label="Go back" title="Go back">
                     <i class="fa-solid fa-chevron-left text-sm" aria-hidden="true"></i>
@@ -636,10 +669,10 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.5</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.6.6</span>
                 </div>
             </div>
-            <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+            <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
                 <button id="header-glossary-btn" type="button" onclick="openGlossaryModal()" class="hidden shrink-0 min-h-[44px] min-w-[44px] text-zinc-400 hover:text-white items-center justify-center rounded-xl hover:bg-zinc-800" title="Glossary — VA, WACT, Takt, and more" aria-label="Open glossary and cheat sheet">
                     <i class="fa-solid fa-book-open"></i>
                 </button>
@@ -663,6 +696,7 @@
                         <i class="fa-solid fa-ellipsis-vertical"></i>
                     </button>
                     <div id="header-secondary" class="hidden sm:flex sm:items-center sm:gap-1">
+                        <div id="header-mobile-menu-items"></div>
                         <button id="density-btn" onclick="toggleDensityMode()" class="hidden text-xs px-3 py-1.5 text-zinc-400 hover:text-white flex items-center gap-x-1.5 rounded-xl hover:bg-zinc-800 min-h-[44px]" title="Toggle compact density">
                             <i class="fa-solid fa-compress-arrows-alt"></i>
                             <span class="text-[10px] sm:inline" id="density-label">Compact</span>
@@ -1107,7 +1141,7 @@
     </div>
 
     <!-- ========== STUDIES LIST VIEW ========== -->
-    <div id="view-studies" class="view hidden max-w-6xl mx-auto px-6 py-6">
+    <div id="view-studies" class="view hidden max-w-6xl mx-auto px-4 sm:px-6 py-6">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
             <div class="flex flex-col sm:flex-row sm:items-end gap-3 flex-1 min-w-0">
                 <h2 id="tour-studies-header" class="text-2xl font-display shrink-0">Saved Studies</h2>

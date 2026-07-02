@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.6.5 - Core Logic (external file)
-//  v3.6.5 – Admin dashboard cleanup + mobile manage modal tabs
+//  NewStandard v3.6.6 - Core Logic (external file)
+//  v3.6.6 – Post-tour mobile layout fix + header overflow menu
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.6.5';
+        const APP_VERSION = '3.6.6';
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -43,6 +43,14 @@
         let guidedTourDemoCapture = false;
         let guidedTourPreparing = false;
         let guidedTourNavGeneration = 0;
+        let guidedTourScrollLockY = 0;
+        const HEADER_MOBILE_MENU_IDS = ['header-glossary-btn', 'header-help-btn', 'notifications-btn', 'logout-btn'];
+        const HEADER_MOBILE_MENU_LABELS = {
+            'header-glossary-btn': 'Glossary',
+            'header-help-btn': 'Quick tour',
+            'notifications-btn': 'Notifications',
+            'logout-btn': 'Logout'
+        };
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -830,6 +838,69 @@
                 && rect.right <= window.innerWidth - margin;
         }
 
+        function lockPageScrollForTour() {
+            guidedTourScrollLockY = window.scrollY || document.documentElement.scrollTop || 0;
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.overflow = 'hidden';
+            document.body.style.position = 'fixed';
+            document.body.style.top = `-${guidedTourScrollLockY}px`;
+            document.body.style.left = '0';
+            document.body.style.right = '0';
+            document.body.style.width = '100%';
+        }
+
+        function unlockPageScrollAfterTour() {
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+            document.body.style.position = '';
+            document.body.style.top = '';
+            document.body.style.left = '';
+            document.body.style.right = '';
+            document.body.style.width = '';
+            window.scrollTo(0, guidedTourScrollLockY);
+            document.documentElement.scrollLeft = 0;
+            document.body.scrollLeft = 0;
+            guidedTourScrollLockY = 0;
+        }
+
+        function resetHorizontalScrollContainers() {
+            document.documentElement.scrollLeft = 0;
+            document.body.scrollLeft = 0;
+            document.querySelectorAll('.view, .overflow-x-auto').forEach((el) => {
+                if (el.closest('#guided-tour-overlay')) return;
+                el.scrollLeft = 0;
+            });
+        }
+
+        function restoreMobilePageLayout() {
+            unlockPageScrollAfterTour();
+            resetHorizontalScrollContainers();
+            window.scrollTo(0, 0);
+            closeHeaderOverflowMenu();
+            syncHeaderMobileLayout();
+        }
+
+        function scrollGuidedTourTargetIntoView(targetEl, margin = 24) {
+            if (!targetEl || isGuidedTourTargetInViewport(targetEl, margin)) return;
+            let node = targetEl.parentElement;
+            while (node && node !== document.body && node !== document.documentElement) {
+                const style = getComputedStyle(node);
+                const canScrollY = (style.overflowY === 'auto' || style.overflowY === 'scroll')
+                    && node.scrollHeight > node.clientHeight + 1;
+                if (canScrollY) {
+                    const rect = targetEl.getBoundingClientRect();
+                    const parentRect = node.getBoundingClientRect();
+                    if (rect.top < parentRect.top + margin) {
+                        node.scrollTop += rect.top - parentRect.top - margin;
+                    } else if (rect.bottom > parentRect.bottom - margin) {
+                        node.scrollTop += rect.bottom - parentRect.bottom + margin;
+                    }
+                    return;
+                }
+                node = node.parentElement;
+            }
+        }
+
         function positionGuidedTourStep(step) {
             const card = document.getElementById('guided-tour-card');
             const spotlight = document.getElementById('guided-tour-spotlight');
@@ -840,11 +911,7 @@
             let targetEl = !step.center && viewOk ? resolveGuidedTourTarget(step) : null;
 
             if (targetEl && !isGuidedTourTargetInViewport(targetEl)) {
-                try {
-                    targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
-                } catch (_) {
-                    targetEl.scrollIntoView(true);
-                }
+                scrollGuidedTourTargetIntoView(targetEl);
             }
 
             if (actionHint) {
@@ -937,7 +1004,7 @@
             }
 
             overlay.classList.add('active');
-            document.body.style.overflow = 'hidden';
+            lockPageScrollForTour();
 
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => positionGuidedTourStep(step));
@@ -1038,6 +1105,10 @@
             localStorage.setItem(GUIDED_TOUR_KEY, '1');
             cleanupGuidedTourDemoCapture();
             closeGuidedTour();
+            if (currentUser && ['TMO', 'ADMIN'].includes(currentUser.role)) {
+                goToRoleHome();
+            }
+            restoreMobilePageLayout();
             showToast('Tour complete — tap ? or the book icon anytime for help', 'info');
         }
 
@@ -1047,15 +1118,54 @@
             const spotlight = document.getElementById('guided-tour-spotlight');
             const card = document.getElementById('guided-tour-card');
             if (overlay) overlay.classList.remove('active');
-            if (spotlight) spotlight.classList.remove('visible');
+            if (spotlight) {
+                spotlight.classList.remove('visible');
+                spotlight.style.top = '';
+                spotlight.style.left = '';
+                spotlight.style.width = '';
+                spotlight.style.height = '';
+            }
             if (card) {
                 card.classList.add('centered');
                 card.classList.remove('below-target');
                 card.style.top = '';
                 card.style.bottom = '';
                 card.style.transform = '';
+                card.style.left = '';
+                card.style.right = '';
             }
-            document.body.style.overflow = '';
+            unlockPageScrollAfterTour();
+            resetHorizontalScrollContainers();
+        }
+
+        /** Console helper: auditMobileLayout() — run at 390px width after login */
+        function auditMobileLayout() {
+            const vw = window.innerWidth;
+            const docW = document.documentElement.scrollWidth;
+            const bodyW = document.body.scrollWidth;
+            const pageOverflow = Math.max(docW, bodyW) > vw + 1;
+            const views = [...document.querySelectorAll('.view')].filter(v => !v.classList.contains('hidden'));
+            const viewIssues = views.map(v => ({
+                id: v.id,
+                scrollWidth: v.scrollWidth,
+                overflows: v.scrollWidth > vw + 1
+            })).filter(v => v.overflows);
+            const header = document.getElementById('header-actions');
+            const headerOverflow = header ? header.scrollWidth > vw * 0.55 : false;
+            const modals = [...document.querySelectorAll('[id$="-modal"]')].filter(m => !m.classList.contains('hidden'));
+            const result = {
+                viewport: vw,
+                documentScrollWidth: docW,
+                pageLevelHorizontalScroll: pageOverflow,
+                horizontalScrollLeft: document.documentElement.scrollLeft || document.body.scrollLeft || 0,
+                visibleViewOverflows: viewIssues,
+                headerActionsWide: headerOverflow,
+                openModals: modals.map(m => m.id),
+                tourActive: guidedTourActive
+            };
+            console.table(result.visibleViewOverflows);
+            console.log('auditMobileLayout:', result);
+            return result;
         }
 
         function maybeAutoStartGuidedTour() {
@@ -1551,6 +1661,41 @@
         }
 
         // ==================== 4. HEADER OVERFLOW MENU ====================
+        function ensureHeaderMobileMenuLabels() {
+            HEADER_MOBILE_MENU_IDS.forEach((id) => {
+                const btn = document.getElementById(id);
+                const text = HEADER_MOBILE_MENU_LABELS[id];
+                if (!btn || !text || btn.querySelector('.header-mobile-menu-label')) return;
+                const span = document.createElement('span');
+                span.className = 'header-mobile-menu-label text-sm font-medium';
+                span.textContent = text;
+                btn.appendChild(span);
+            });
+        }
+
+        function syncHeaderMobileLayout() {
+            ensureHeaderMobileMenuLabels();
+            const mobile = window.innerWidth < 640;
+            const menuItems = document.getElementById('header-mobile-menu-items');
+            const actions = document.getElementById('header-actions');
+            const anchor = document.getElementById('header-overflow-wrap');
+            if (!menuItems || !actions || !anchor) return;
+
+            HEADER_MOBILE_MENU_IDS.forEach((id) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (mobile) {
+                    if (el.parentElement !== menuItems) menuItems.appendChild(el);
+                    el.classList.add('header-mobile-dropdown-btn');
+                } else {
+                    if (el.parentElement === menuItems) {
+                        actions.insertBefore(el, anchor);
+                    }
+                    el.classList.remove('header-mobile-dropdown-btn');
+                }
+            });
+        }
+
         function toggleHeaderOverflowMenu() {
             if (window.innerWidth >= 640) return;
             const menu = document.getElementById('header-secondary');
@@ -1591,6 +1736,7 @@
                 if (!wrap.contains(e.target)) closeHeaderOverflowMenu();
             });
             window.addEventListener('resize', () => {
+                syncHeaderMobileLayout();
                 syncHeaderOverflowToggle();
                 if (window.innerWidth >= 640) {
                     const menu = document.getElementById('header-secondary');
@@ -1727,6 +1873,7 @@
                 glossaryBtn.classList.remove('hidden');
                 glossaryBtn.classList.add('flex');
             }
+            syncHeaderMobileLayout();
             syncHeaderOverflowToggle();
             syncNotificationBadge();
         }
@@ -1752,6 +1899,16 @@
             if (glossaryBtn) glossaryBtn.classList.add('hidden');
             closeGlossaryModal();
             closeHeaderOverflowMenu();
+            if (window.innerWidth < 640) {
+                const actions = document.getElementById('header-actions');
+                const anchor = document.getElementById('header-overflow-wrap');
+                HEADER_MOBILE_MENU_IDS.forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el && actions && anchor && el.parentElement !== actions) {
+                        actions.insertBefore(el, anchor);
+                    }
+                });
+            }
 
             document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
             document.getElementById('view-login').classList.remove('hidden');
@@ -3907,18 +4064,18 @@
                     : '';
 
                 div.innerHTML = `
-                    <div class="flex justify-between items-start gap-3">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
                         <div class="flex-1 min-w-0">
                             <div class="font-semibold flex items-center gap-x-2 flex-wrap">${study.studyName} ${modeLabel} ${compositeBadge} ${statusBadge}</div>
-                            <div class="text-sm text-zinc-400 mt-0.5">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}${childApprovalNote}</div>
+                            <div class="text-sm text-zinc-400 mt-0.5 break-words">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}${childApprovalNote}</div>
                             <div class="text-xs text-zinc-500 mt-1">by ${study.createdBy} • ${study.date || ''}</div>
                         </div>
-                        <div class="flex flex-col sm:flex-row gap-2 items-end">
+                        <div class="flex flex-col gap-2 w-full sm:w-auto sm:items-end shrink-0">
                             ${approveBtn}
-                            <button onclick="loadStudyIntoCapture(${study.id}, ${canEdit})" class="px-4 py-2 ${canEdit ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-zinc-800 hover:bg-zinc-700'} rounded-2xl text-sm whitespace-nowrap min-h-[44px]">
+                            <button onclick="loadStudyIntoCapture(${study.id}, ${canEdit})" class="w-full sm:w-auto px-4 py-2 ${canEdit ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-zinc-800 hover:bg-zinc-700'} rounded-2xl text-sm min-h-[44px] text-center">
                                 ${canEdit ? 'Load & Edit' : 'View Only'}
                             </button>
-                            <div class="flex gap-2">
+                            <div class="flex flex-wrap gap-2 justify-end">
                                 ${canDelete ? `<button onclick="deleteStudy(${study.id}); event.stopImmediatePropagation()" class="inline-flex items-center justify-center px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Delete study (moves to Audit Log for recovery)" aria-label="Delete study"><i class="fa-solid fa-trash"></i></button>` : ''}
                                 <button onclick="exportStudyJSON(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export this study as JSON" aria-label="Export study as JSON"><i class="fa-solid fa-file-code"></i></button>
                                 <button onclick="exportStudyCSV(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export study as CSV (elements/cycles)" aria-label="Export study as CSV"><i class="fa-solid fa-file-csv"></i></button>
@@ -4053,6 +4210,7 @@
             }
 
             bindHeaderOverflowMenu();
+            syncHeaderMobileLayout();
             bindCaptureOverflowMenu();
             bindCaptureFinalizeOverflowMenu();
             bindSwipeBackNavigation();
