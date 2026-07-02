@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v3.4.3 - Core Logic (external file)
-//  v3.4.3 – Documentation & version label alignment
+//  NewStandard v3.4.5 - Core Logic (external file)
+//  v3.4.5 – Composite WACT rollup from linked sub-processes
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.4.3';
+        const APP_VERSION = '3.4.5';
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
         const NS_LOGO_SRC = 'assets/ns-logo.png';
@@ -28,6 +28,7 @@
         let cycleElementLapAnchor = 0;     // Main-timer ms at last Element Lap (split timing)
         let pendingDeleteStudyId = null;
         let captureStudyId = null;         // loaded study id for in-place edits
+        let captureChildStudyRefs = [];    // linked sub-process refs while in capture view
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -280,7 +281,10 @@
 
             if (savedAreas) areas = JSON.parse(savedAreas);
             if (savedStudies) {
-                studies = JSON.parse(savedStudies).map(s => ({ ...s, status: s.status || 'draft' }));
+                studies = JSON.parse(savedStudies).map(s => normalizeStudyComposition({
+                    ...s,
+                    status: s.status || 'draft'
+                }));
             }
             if (savedDeleted) deletedStudies = JSON.parse(savedDeleted);
             if (savedUsers) users = JSON.parse(savedUsers);
@@ -302,6 +306,294 @@
                 });
             }
 
+        }
+
+        // ==================== 3b. STUDY COMPOSITION (v3.4.4) ====================
+        function getStudyType(study) {
+            return study?.studyType === 'composite' ? 'composite' : 'atomic';
+        }
+
+        function resolveChildStudy(studyId) {
+            const id = Number(studyId);
+            return studies.find(s => s.id === id) || null;
+        }
+
+        function normalizeChildStudyRefs(refs) {
+            if (!Array.isArray(refs)) return [];
+            return refs
+                .map((ref, idx) => {
+                    const studyId = Number(ref?.studyId);
+                    if (!studyId) return null;
+                    const child = resolveChildStudy(studyId);
+                    return {
+                        studyId,
+                        processLabel: (ref?.processLabel || '').trim() || (child?.studyName || 'Sub-process'),
+                        order: Number.isFinite(ref?.order) ? ref.order : idx
+                    };
+                })
+                .filter(Boolean)
+                .sort((a, b) => a.order - b.order)
+                .map((ref, idx) => ({ ...ref, order: idx }));
+        }
+
+        function normalizeStudyComposition(study) {
+            const childStudyRefs = normalizeChildStudyRefs(study.childStudyRefs || []);
+            return {
+                ...study,
+                childStudyRefs,
+                studyType: childStudyRefs.length > 0 ? 'composite' : 'atomic'
+            };
+        }
+
+        function getStudiesReferencing(studyId) {
+            const id = Number(studyId);
+            return studies.filter(s => (s.childStudyRefs || []).some(r => Number(r.studyId) === id));
+        }
+
+        function getBrokenChildRefs(study) {
+            return (study?.childStudyRefs || []).filter(r => !resolveChildStudy(r.studyId));
+        }
+
+        function validateChildStudyRefs(refs, parentId) {
+            const errors = [];
+            const normalized = normalizeChildStudyRefs(refs);
+            const seen = new Set();
+            normalized.forEach(ref => {
+                if (parentId && ref.studyId === Number(parentId)) {
+                    errors.push('A study cannot link to itself.');
+                }
+                if (seen.has(ref.studyId)) {
+                    errors.push('Duplicate linked study.');
+                }
+                seen.add(ref.studyId);
+                const child = resolveChildStudy(ref.studyId);
+                if (!child) {
+                    errors.push(`Linked study #${ref.studyId} not found.`);
+                    return;
+                }
+                if (getStudyType(child) === 'composite') {
+                    errors.push(`"${child.studyName}" is composite — only atomic studies can be linked in this release.`);
+                }
+            });
+            return { ok: errors.length === 0, errors, normalized };
+        }
+
+        function getCompositeBadge(study) {
+            const count = (study?.childStudyRefs || []).length;
+            if (!count) return '';
+            return `<span class="text-xs px-2 py-0.5 rounded bg-violet-900 text-violet-300">COMPOSITE · ${count} process${count === 1 ? '' : 'es'}</span>`;
+        }
+
+        function persistCaptureChildRefs() {
+            if (isReadOnlyMode() || !captureStudyId) return;
+            const study = studies.find(s => s.id === captureStudyId);
+            if (!study) return;
+            study.childStudyRefs = normalizeChildStudyRefs(captureChildStudyRefs);
+            study.studyType = study.childStudyRefs.length > 0 ? 'composite' : 'atomic';
+            saveToStorage();
+        }
+
+        function updateLinkStudiesButtonVisibility() {
+            const btn = document.getElementById('link-studies-btn');
+            if (!btn) return;
+            const canEdit = !isReadOnlyMode();
+            const hasCandidates = studies.some(s =>
+                s.id !== captureStudyId && getStudyType(s) === 'atomic' &&
+                !captureChildStudyRefs.some(r => Number(r.studyId) === s.id)
+            );
+            btn.classList.toggle('hidden', !(canEdit && hasCandidates));
+            btn.classList.toggle('flex', canEdit && hasCandidates);
+        }
+
+        function renderLinkedStudiesPanel() {
+            const section = document.getElementById('linked-studies-section');
+            const list = document.getElementById('linked-studies-list');
+            const countEl = document.getElementById('linked-studies-count');
+            if (!section || !list) return;
+
+            const canEdit = !isReadOnlyMode();
+            const refs = normalizeChildStudyRefs(captureChildStudyRefs);
+            const hasRefs = refs.length > 0;
+            section.classList.toggle('hidden', !hasRefs && !canEdit);
+
+            if (countEl) {
+                if (!hasRefs) {
+                    countEl.textContent = '';
+                } else {
+                    const { localMs, linkedMs, totalMs } = getCaptureWACTBreakdown();
+                    let summary = `${refs.length} linked`;
+                    if (totalMs > 0) {
+                        summary += ` · rollup ${formatTime(totalMs)}`;
+                        if (linkedMs > 0) summary += ` (${formatTime(localMs)} local + ${formatTime(linkedMs)} linked)`;
+                    }
+                    countEl.textContent = summary;
+                }
+            }
+
+            list.innerHTML = '';
+            if (!hasRefs) {
+                if (canEdit) {
+                    list.innerHTML = '<div class="text-xs text-zinc-500 py-2">No sub-processes linked yet. Use <strong class="text-zinc-400">Link Sub-Processes</strong> to reference timed atomic studies.</div>';
+                }
+                return;
+            }
+
+            refs.forEach((ref, index) => {
+                const child = resolveChildStudy(ref.studyId);
+                const row = document.createElement('div');
+                row.className = 'bg-zinc-950 border border-zinc-700 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3';
+
+                if (!child) {
+                    const missing = document.createElement('div');
+                    missing.className = 'flex-1 min-w-0';
+                    missing.innerHTML = `<div class="text-sm font-semibold text-red-400">Missing study #${ref.studyId}</div><div class="text-xs text-zinc-500">${ref.processLabel} — link broken</div>`;
+                    row.appendChild(missing);
+                    if (canEdit) {
+                        const rm = document.createElement('button');
+                        rm.className = 'px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px]';
+                        rm.title = 'Remove broken link';
+                        rm.innerHTML = '<i class="fa-solid fa-unlink"></i>';
+                        rm.onclick = () => removeChildStudyRef(index);
+                        row.appendChild(rm);
+                    }
+                } else {
+                    const left = document.createElement('div');
+                    left.className = 'flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2';
+
+                    if (canEdit) {
+                        const labelInput = document.createElement('input');
+                        labelInput.type = 'text';
+                        labelInput.value = ref.processLabel;
+                        labelInput.placeholder = 'Process label';
+                        labelInput.className = 'w-full bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-xl px-3 py-2 text-sm min-h-[44px]';
+                        labelInput.onchange = () => updateChildStudyRefLabel(index, labelInput.value);
+                        left.appendChild(labelInput);
+                    } else {
+                        const labelSpan = document.createElement('div');
+                        labelSpan.className = 'font-semibold text-sm';
+                        labelSpan.textContent = ref.processLabel;
+                        left.appendChild(labelSpan);
+                    }
+
+                    const meta = document.createElement('div');
+                    meta.className = 'text-xs text-zinc-400 sm:pt-2';
+                    const wact = getStudyLocalWACT(child);
+                    const wactLabel = wact > 0 ? formatTime(wact) : '—';
+                    meta.textContent = `${child.studyName} · ${child.area || ''}${child.station ? ' • ' + child.station : ''} · ${child.laps?.length || 0} el · WACT ${wactLabel}`;
+                    left.appendChild(meta);
+                    row.appendChild(left);
+
+                    const actions = document.createElement('div');
+                    actions.className = 'flex gap-2 shrink-0';
+                    const openBtn = document.createElement('button');
+                    openBtn.className = 'px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px]';
+                    openBtn.textContent = 'Open';
+                    openBtn.onclick = () => openLinkedStudy(child.id);
+                    actions.appendChild(openBtn);
+                    if (canEdit) {
+                        const rm = document.createElement('button');
+                        rm.className = 'px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px]';
+                        rm.title = 'Remove link';
+                        rm.innerHTML = '<i class="fa-solid fa-unlink"></i>';
+                        rm.onclick = () => removeChildStudyRef(index);
+                        actions.appendChild(rm);
+                    }
+                    row.appendChild(actions);
+                }
+                list.appendChild(row);
+            });
+        }
+
+        function updateChildStudyRefLabel(index, value) {
+            if (isReadOnlyMode() || !captureChildStudyRefs[index]) return;
+            captureChildStudyRefs[index].processLabel = (value || '').trim() || captureChildStudyRefs[index].processLabel;
+            persistCaptureChildRefs();
+        }
+
+        function addChildStudyRef(studyId, processLabel) {
+            if (isReadOnlyMode()) return;
+            const validation = validateChildStudyRefs(
+                [...captureChildStudyRefs, { studyId, processLabel, order: captureChildStudyRefs.length }],
+                captureStudyId
+            );
+            if (!validation.ok) {
+                alert(validation.errors.join('\n'));
+                return;
+            }
+            captureChildStudyRefs = validation.normalized;
+            persistCaptureChildRefs();
+            renderLinkedStudiesPanel();
+            updateLinkStudiesButtonVisibility();
+            refreshTAKT();
+        }
+
+        function removeChildStudyRef(index) {
+            if (isReadOnlyMode()) return;
+            captureChildStudyRefs.splice(index, 1);
+            captureChildStudyRefs = normalizeChildStudyRefs(captureChildStudyRefs);
+            persistCaptureChildRefs();
+            renderLinkedStudiesPanel();
+            updateLinkStudiesButtonVisibility();
+            refreshTAKT();
+        }
+
+        function openLinkedStudy(studyId) {
+            const study = studies.find(s => s.id === studyId);
+            if (!study) return;
+            const isOwner = currentUser?.role === 'TMO' && study.ownerCell === currentUser.assignedCell;
+            const canEdit = currentUser && (currentUser.role === 'ADMIN' || isOwner);
+            loadStudyIntoCapture(studyId, canEdit);
+        }
+
+        function openLinkStudiesModal() {
+            if (isReadOnlyMode()) return;
+            const modal = document.getElementById('link-studies-modal');
+            const list = document.getElementById('link-studies-candidates-list');
+            if (!modal || !list) return;
+            list.innerHTML = '';
+
+            const currentArea = document.getElementById('area-select')?.value;
+            let candidates = studies.filter(s =>
+                s.id !== captureStudyId &&
+                getStudyType(s) === 'atomic' &&
+                !captureChildStudyRefs.some(r => Number(r.studyId) === s.id)
+            );
+
+            if (currentArea) {
+                const same = candidates.filter(s => s.area === currentArea);
+                const other = candidates.filter(s => s.area !== currentArea);
+                candidates = [...same, ...other];
+            }
+
+            if (candidates.length === 0) {
+                list.innerHTML = '<div class="text-zinc-500 text-sm py-4">No atomic studies available to link.</div>';
+            } else {
+                candidates.slice(0, 20).forEach(study => {
+                    const div = document.createElement('div');
+                    div.className = 'bg-zinc-950 border border-zinc-700 hover:border-violet-500 rounded-2xl px-4 py-3 cursor-pointer flex justify-between items-center';
+                    div.innerHTML = `
+                        <div>
+                            <div class="font-semibold">${study.studyName}</div>
+                            <div class="text-xs text-zinc-400">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.date || ''}</div>
+                        </div>
+                        <div class="text-violet-400"><i class="fa-solid fa-link"></i></div>
+                    `;
+                    div.onclick = () => {
+                        const label = prompt('Process label for this sub-process:', study.studyName || 'Sub-process');
+                        if (label === null) return;
+                        addChildStudyRef(study.id, label.trim() || study.studyName);
+                        closeLinkStudiesModal();
+                    };
+                    list.appendChild(div);
+                });
+            }
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeLinkStudiesModal() {
+            const modal = document.getElementById('link-studies-modal');
+            if (modal) { modal.classList.remove('flex'); modal.classList.add('hidden'); }
         }
 
         // ==================== 4. HEADER OVERFLOW MENU ====================
@@ -557,6 +849,7 @@
             renderLaps();
             renderWorkInstructions();
             updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
             updateOEEPerformanceCard();
         }
 
@@ -588,6 +881,8 @@
                 el.classList.toggle('opacity-60', readOnly);
                 el.classList.toggle('cursor-not-allowed', readOnly);
             });
+            updateLinkStudiesButtonVisibility();
+            renderLinkedStudiesPanel();
         }
 
         function getRegularWactTotalMs(allowance) {
@@ -804,6 +1099,8 @@
                     study.station = document.getElementById('station-input')?.value?.trim() || '';
                     Object.assign(study, getCaptureMetaFields());
                     study.workInstructions = JSON.parse(JSON.stringify(workInstructions));
+                    study.childStudyRefs = normalizeChildStudyRefs(captureChildStudyRefs);
+                    study.studyType = study.childStudyRefs.length > 0 ? 'composite' : 'atomic';
                 }
             }
             saveToStorage();
@@ -988,7 +1285,7 @@
             return Math.round(availableSec / demand);
         }
 
-        function getStudyWACT(study) {
+        function getStudyLocalWACT(study) {
             const allowance = study.allowancePct || 12;
             if (study.workflowMode === 'cycles' && study.cycleTimes?.length > 0) {
                 const avg = study.cycleTimes.reduce((a, b) => a + b, 0) / study.cycleTimes.length;
@@ -1010,17 +1307,38 @@
             return study.totalTime > 0 ? Math.round(study.totalTime) : 0;
         }
 
+        function getStudyWACT(study, visited = new Set()) {
+            if (!study) return 0;
+            const studyId = Number(study.id);
+            if (visited.has(studyId)) return 0;
+            visited.add(studyId);
+
+            const local = getStudyLocalWACT(study);
+            const refs = study.childStudyRefs || [];
+            if (!refs.length) return local;
+
+            let childTotal = 0;
+            normalizeChildStudyRefs(refs).forEach(ref => {
+                const child = resolveChildStudy(ref.studyId);
+                if (child) childTotal += getStudyWACT(child, visited);
+            });
+            return local + childTotal;
+        }
+
         function getStudyMetrics(study) {
-            const wactSec = study.metrics?.wactSec ?? getStudyWACT(study);
+            const isComposite = getStudyType(study) === 'composite';
+            const wactSec = isComposite ? getStudyWACT(study) : (study.metrics?.wactSec ?? getStudyWACT(study));
             const taktSec = study.metrics?.taktSec ?? null;
             let headroomPct = study.metrics?.headroomPct ?? null;
-            if (headroomPct === null && wactSec > 0 && taktSec > 0) {
-                headroomPct = Math.round((1 - wactSec / taktSec) * 100);
+            if (wactSec > 0 && taktSec > 0) {
+                headroomPct = isComposite
+                    ? Math.round((1 - wactSec / taktSec) * 100)
+                    : (headroomPct ?? Math.round((1 - wactSec / taktSec) * 100));
             }
             return { wactSec, taktSec, headroomPct };
         }
 
-        function getCurrentWACT() {
+        function getCurrentLocalWACT() {
             const allowance = getAllowance();
             if (workflowMode === 'cycles' && cycleTimes.length > 0) {
                 const avg = cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length;
@@ -1040,6 +1358,21 @@
                 if (hasObs) return total;
             }
             return elapsedTime > 0 ? Math.round(elapsedTime) : 0;
+        }
+
+        function getCaptureWACTBreakdown() {
+            const localMs = getCurrentLocalWACT();
+            let linkedMs = 0;
+            normalizeChildStudyRefs(captureChildStudyRefs).forEach(ref => {
+                const child = resolveChildStudy(ref.studyId);
+                if (child) linkedMs += getStudyWACT(child);
+            });
+            return { localMs, linkedMs, totalMs: localMs + linkedMs };
+        }
+
+        function getCurrentWACT() {
+            const breakdown = getCaptureWACTBreakdown();
+            return breakdown.totalMs;
         }
 
         function updateCopyTemplateButtonVisibility() {
@@ -1207,6 +1540,7 @@
             refreshTAKT();
             updateOEEPerformanceCard();
             updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
             renderCycleObservations();
             renderPeriodicWork();
             updateCycleElementLapUI();
@@ -1596,6 +1930,13 @@
 
             const { shift, shiftCustom } = getShiftFromUI();
 
+            const refValidation = validateChildStudyRefs(captureChildStudyRefs, captureStudyId);
+            if (!refValidation.ok) {
+                alert(refValidation.errors.join('\n'));
+                return;
+            }
+            const normalizedChildRefs = refValidation.normalized;
+
             const elementsWithStandards = laps.map(lap => {
                 const st = calculateStats(lap.observations || []);
                 return normalizeLapFields({
@@ -1637,6 +1978,8 @@
                 workflowMode: workflowMode,
                 workInstructions: wiCopy,
                 ownerCell: area,
+                childStudyRefs: normalizedChildRefs,
+                studyType: normalizedChildRefs.length > 0 ? 'composite' : 'atomic',
                 metrics: {
                     wactSec, taktSec, headroomPct, taktDemand: demand, taktShiftHours: shiftHrs, taktBreaksMin: breaksMin,
                     pctVa: vaBreakdown.pctVa,
@@ -1741,6 +2084,12 @@
             if (currentUser.role !== 'ADMIN' && !isOwner) {
                 alert('You do not have permission to delete this study.');
                 return;
+            }
+
+            const parents = getStudiesReferencing(studyId);
+            if (parents.length) {
+                const names = parents.map(p => p.studyName || 'Untitled').join(', ');
+                if (!confirm(`This study is linked in: ${names}.\nDeleting will break those links. Continue?`)) return;
             }
 
             pendingDeleteStudyId = studyId;
@@ -1970,7 +2319,11 @@
             if (term) {
                 filtered = filtered.filter(s =>
                     (s.studyName || '').toLowerCase().includes(term) ||
-                    (s.area || '').toLowerCase().includes(term)
+                    (s.area || '').toLowerCase().includes(term) ||
+                    (s.childStudyRefs || []).some(r => {
+                        const child = resolveChildStudy(r.studyId);
+                        return child && (child.studyName || '').toLowerCase().includes(term);
+                    })
                 );
             }
             return filtered;
@@ -2008,6 +2361,9 @@
                 const modeLabel = study.workflowMode === 'cycles'
                     ? `<span class="text-xs px-2 py-0.5 rounded bg-emerald-900 text-emerald-300">CYCLES</span>`
                     : `<span class="text-xs px-2 py-0.5 rounded bg-amber-900 text-amber-300">ELEMENTS</span>`;
+                const compositeBadge = getStudyType(study) === 'composite' ? getCompositeBadge(study) : '';
+                const brokenCount = getBrokenChildRefs(study).length;
+                const brokenNote = brokenCount > 0 ? ` • <span class="text-red-400">⚠ ${brokenCount} broken link${brokenCount === 1 ? '' : 's'}</span>` : '';
                 const statusBadge = getStudyStatusBadge(study);
                 const approveBtn = canApprove
                     ? `<button onclick="approveStudy(${study.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-xs min-h-[44px]" title="Approve study" aria-label="Approve study"><i class="fa-solid fa-check mr-1"></i>Approve</button>`
@@ -2016,8 +2372,8 @@
                 div.innerHTML = `
                     <div class="flex justify-between items-start gap-3">
                         <div class="flex-1 min-w-0">
-                            <div class="font-semibold flex items-center gap-x-2 flex-wrap">${study.studyName} ${modeLabel} ${statusBadge}</div>
-                            <div class="text-sm text-zinc-400 mt-0.5">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance</div>
+                            <div class="font-semibold flex items-center gap-x-2 flex-wrap">${study.studyName} ${modeLabel} ${compositeBadge} ${statusBadge}</div>
+                            <div class="text-sm text-zinc-400 mt-0.5">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}</div>
                             <div class="text-xs text-zinc-500 mt-1">by ${study.createdBy} • ${study.date || ''}</div>
                         </div>
                         <div class="flex flex-col sm:flex-row gap-2 items-end">
@@ -2071,6 +2427,7 @@
             workInstructions = [];
             periodicWorkItems = [];
             captureStudyId = null;
+            captureChildStudyRefs = [];
             elapsedTime = 0;
             startTime = 0;
             isRunning = false;
@@ -2135,6 +2492,8 @@
             renderLaps();
             renderWorkInstructions();
             renderPeriodicWork();
+            renderLinkedStudiesPanel();
+            updateLinkStudiesButtonVisibility();
         }
 
         // ==================== 13. INITIALIZATION (ENHANCED) ====================
@@ -2314,6 +2673,7 @@
             }
             renderLaps();
             updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
             updateCyclesComboTip();
         }
 
@@ -2325,6 +2685,7 @@
             populateCaptureAreas();
             renderLaps();
             updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
         }
 
         function startNewStudyAsTMO() {
@@ -2336,6 +2697,7 @@
             setWorkflowMode('elements');
             renderLaps();
             updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
         }
 
         function openManageModal() {
@@ -3772,6 +4134,7 @@
             periodicWorkItems = study.periodicWorkItems
                 ? JSON.parse(JSON.stringify(study.periodicWorkItems))
                 : [];
+            captureChildStudyRefs = normalizeChildStudyRefs(study.childStudyRefs || []);
 
             const useCycles = (study.workflowMode === 'cycles') || (cycleTimes.length > 0 && laps.length === 0);
             setWorkflowMode(useCycles ? 'cycles' : 'elements');
@@ -3807,6 +4170,9 @@
                     banner.classList.remove('bg-blue-950/60', 'border-blue-800', 'text-blue-300', 'bg-amber-950/60', 'border-amber-800', 'text-amber-300');
                 }
             }
+
+            renderLinkedStudiesPanel();
+            updateLinkStudiesButtonVisibility();
 
             refreshTAKT();
             calculateTAKT();

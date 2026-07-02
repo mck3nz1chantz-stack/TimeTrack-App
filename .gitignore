@@ -1,0 +1,41 @@
+# ============================
+# NewStandard .gitignore
+# ============================
+
+# Legacy / Old Versions
+Legacy/
+Old Version Std Work/
+StdWorkv*/
+StdWorkv3.*/
+NewStandardv3.1.html
+NewStandardv3.2.html
+
+# Zip files and archives
+*.zip
+*.tar.gz
+*.rar
+
+# macOS junk
+.DS_Store
+**/.DS_Store
+
+# Temporary / Backup files
+*.tmp
+*.bak
+*copy*
+*backup*
+
+# Large or unnecessary files
+*.log
+*.csv
+!Kaizen_*.csv          # Keep Kaizen CSVs if you use them
+!*_study_*.csv         # Keep study export CSVs
+
+# Node / Build (just in case)
+node_modules/
+dist/
+build/
+
+# IDE / Editor folders
+.vscode/
+.idea/
