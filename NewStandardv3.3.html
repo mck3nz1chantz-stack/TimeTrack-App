@@ -377,6 +377,18 @@
         .std-doc-table .std-doc-remarks { font-size: 0.7rem; color: #71717a; text-align: left !important; min-width: 4rem; }
         .std-doc-periodic-table thead th { background: #3f3f46; }
         .std-doc-brand-mark { display: flex; align-items: center; gap: 0.5rem; }
+        .std-doc-brand--company { align-items: flex-end; }
+        .std-doc-brand-company { display: flex; align-items: center; gap: 0.65rem; min-width: 0; flex: 1; }
+        .std-doc-company-logo { height: 3rem; max-width: 10rem; width: auto; object-fit: contain; display: block;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .std-doc-company-name { font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; font-weight: 700;
+            color: #09090b; line-height: 1.2; word-break: break-word; }
+        .std-doc-brand-ns { text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 0.15rem; }
+        .std-doc-brand-logo-ns { height: 1.4rem !important; opacity: 0.85; }
+        .std-doc-powered-by { font-size: 0.5rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #a1a1aa; }
+        .std-doc-wi-company-bar { display: flex; align-items: center; gap: 0.4rem; font-size: 0.65rem; font-weight: 600;
+            color: #52525b; margin: 0 0 0.5rem; padding-bottom: 0.35rem; border-bottom: 1px solid #e4e4e7; }
+        .std-doc-wi-company-logo { height: 1.25rem; width: auto; object-fit: contain; }
         .std-doc-brand-logo { height: 2.5rem; width: auto; object-fit: contain; display: block;
             -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .std-doc-doc-type { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #71717a; }
@@ -507,7 +519,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.5.0</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v3.5.1</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
@@ -1454,9 +1466,10 @@
                 <button onclick="closeManageModal()" class="text-3xl text-zinc-400 hover:text-white">×</button>
             </div>
             
-            <div class="flex border-b border-zinc-700 px-6 flex-shrink-0">
-                <button onclick="switchManageTab('areas')" id="manage-tab-areas" class="px-5 py-3 font-semibold border-b-2 border-emerald-500 text-emerald-400">Areas / Cells</button>
-                <button onclick="switchManageTab('users')" id="manage-tab-users" class="px-5 py-3 font-semibold text-zinc-400 hover:text-white">Users &amp; WTL Assignments</button>
+            <div class="flex border-b border-zinc-700 px-6 flex-shrink-0 overflow-x-auto">
+                <button onclick="switchManageTab('areas')" id="manage-tab-areas" class="px-5 py-3 font-semibold border-b-2 border-emerald-500 text-emerald-400 shrink-0">Areas / Cells</button>
+                <button onclick="switchManageTab('users')" id="manage-tab-users" class="px-5 py-3 font-semibold text-zinc-400 hover:text-white shrink-0">Users &amp; WTL Assignments</button>
+                <button onclick="switchManageTab('branding')" id="manage-tab-branding" class="px-5 py-3 font-semibold text-zinc-400 hover:text-white shrink-0">Company Branding</button>
             </div>
             
             <div id="manage-areas-tab" class="p-6 overflow-auto flex-1">
@@ -1476,6 +1489,33 @@
                 </div>
             </div>
             
+            <div id="manage-branding-tab" class="p-6 overflow-auto flex-1 hidden">
+                <div class="text-xs text-emerald-400 tracking-widest mb-2">COMPANY BRANDING</div>
+                <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Sets header/footer branding on Standardization Documents and PDF exports. Saved on this device.</p>
+                <div class="bg-zinc-950 border border-zinc-700 rounded-2xl p-4 space-y-4">
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="manage-company-branding-name">COMPANY NAME</label>
+                        <input id="manage-company-branding-name" type="text" placeholder="e.g. Acme Manufacturing" oninput="onCompanyBrandingNameChange('manage-company-branding-name')" class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-zinc-400 mb-1.5">COMPANY LOGO</label>
+                        <div class="flex flex-col sm:flex-row gap-3 items-start">
+                            <div id="manage-company-branding-logo-preview" class="hidden shrink-0 w-20 h-20 rounded-xl border border-zinc-700 bg-white flex items-center justify-center overflow-hidden p-1">
+                                <img id="manage-company-branding-logo-img" src="" alt="Company logo preview" class="max-w-full max-h-full object-contain">
+                            </div>
+                            <div class="flex-1 w-full space-y-2">
+                                <label class="flex items-center justify-center gap-x-2 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl border border-zinc-700 cursor-pointer min-h-[48px] text-sm font-semibold">
+                                    <i class="fa-solid fa-image text-emerald-400" aria-hidden="true"></i>
+                                    <span>Upload logo image</span>
+                                    <input id="manage-company-branding-logo-input" type="file" accept="image/*" class="hidden" onchange="onCompanyLogoUpload(event)">
+                                </label>
+                                <button type="button" id="manage-company-branding-logo-remove" onclick="removeCompanyLogo()" class="hidden w-full px-4 py-2.5 text-sm text-red-400 hover:text-red-300 bg-zinc-900 hover:bg-zinc-800 rounded-2xl border border-zinc-700 min-h-[44px]">Remove logo</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div id="manage-users-tab" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" class="p-6 overflow-auto flex-1 hidden">
                 <div class="flex justify-between items-center mb-4">
                     <div class="font-semibold">Users &amp; Area Assignments</div>
@@ -1626,6 +1666,33 @@
                 <button onclick="closeAdminSettingsModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Close settings">×</button>
             </div>
             <div class="p-6 overflow-auto flex-1 space-y-5">
+                <section class="bg-zinc-950 border border-emerald-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-emerald-400 tracking-widest mb-2">COMPANY BRANDING</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Company name and logo appear on <strong class="text-zinc-300">Standardization Documents</strong> and work instruction sheets (PDF). NewStandard branding remains visible as &ldquo;Powered by NewStandard.&rdquo;</p>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="company-branding-name">COMPANY NAME</label>
+                            <input id="company-branding-name" type="text" placeholder="e.g. Acme Manufacturing" oninput="onCompanyBrandingNameChange('company-branding-name')" class="w-full bg-zinc-900 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1.5">COMPANY LOGO</label>
+                            <div class="flex flex-col sm:flex-row gap-3 items-start">
+                                <div id="company-branding-logo-preview" class="hidden shrink-0 w-20 h-20 rounded-xl border border-zinc-700 bg-white flex items-center justify-center overflow-hidden p-1">
+                                    <img id="company-branding-logo-img" src="" alt="Company logo preview" class="max-w-full max-h-full object-contain">
+                                </div>
+                                <div class="flex-1 w-full space-y-2">
+                                    <label class="flex items-center justify-center gap-x-2 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl border border-zinc-700 cursor-pointer min-h-[48px] text-sm font-semibold">
+                                        <i class="fa-solid fa-image text-emerald-400" aria-hidden="true"></i>
+                                        <span>Upload logo image</span>
+                                        <input id="company-branding-logo-input" type="file" accept="image/*" class="hidden" onchange="onCompanyLogoUpload(event)">
+                                    </label>
+                                    <button type="button" id="company-branding-logo-remove" onclick="removeCompanyLogo()" class="hidden w-full px-4 py-2.5 text-sm text-red-400 hover:text-red-300 bg-zinc-900 hover:bg-zinc-800 rounded-2xl border border-zinc-700 min-h-[44px]">Remove logo</button>
+                                    <p class="text-[10px] text-zinc-500 leading-snug">PNG or JPG, under 800 KB. Stored as base64 in browser storage (same as work instruction photos).</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
                 <section class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
                     <div class="text-xs text-amber-400 tracking-widest mb-2">STUDIES</div>
                     <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Individual study delete and recovery lives in <strong class="text-zinc-300">All Studies</strong> (soft-delete + Admin Audit Log). Use this only to wipe everything.</p>

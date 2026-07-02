@@ -1,10 +1,11 @@
 // ============================================================
-//  NewStandard v3.5.0 - Core Logic (external file)
-//  v3.5.0 – Finalize Elements button for Define Elements workflow
+//  NewStandard v3.5.1 - Core Logic (external file)
+//  v3.5.1 – Admin company branding on Standardization Documents
 //  Loaded by NewStandardv3.3.html
 // ============================================================
 
-        const APP_VERSION = '3.5.0';
+        const APP_VERSION = '3.5.1';
+        const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         let linkedStudyDragIndex = null;
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
@@ -35,6 +36,7 @@
         const NAVIGABLE_VIEWS = new Set(['admin-home', 'tmo-home', 'wtl-home', 'operator-home', 'capture', 'studies']);
         let swipeBackTouch = { startX: 0, startY: 0, tracking: false };
         let elementsDefineFinalized = false;
+        let companyBranding = { companyName: '', logoBase64: null };
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -362,7 +364,132 @@
             syncOfflineDataToSw();
         }
 
+        function normalizeCompanyBranding(raw) {
+            if (!raw || typeof raw !== 'object') return { companyName: '', logoBase64: null };
+            return {
+                companyName: String(raw.companyName || '').trim(),
+                logoBase64: raw.logoBase64 && typeof raw.logoBase64 === 'string' ? raw.logoBase64 : null
+            };
+        }
+
+        function loadCompanyBranding() {
+            try {
+                const saved = localStorage.getItem(COMPANY_BRANDING_KEY);
+                companyBranding = saved ? normalizeCompanyBranding(JSON.parse(saved)) : normalizeCompanyBranding(null);
+            } catch (_) {
+                companyBranding = normalizeCompanyBranding(null);
+            }
+        }
+
+        function persistCompanyBranding() {
+            companyBranding = normalizeCompanyBranding(companyBranding);
+            localStorage.setItem(COMPANY_BRANDING_KEY, JSON.stringify(companyBranding));
+        }
+
+        function hasCompanyBranding() {
+            return !!(companyBranding.companyName || companyBranding.logoBase64);
+        }
+
+        function syncCompanyBrandingFormUI() {
+            const name = companyBranding.companyName || '';
+            ['company-branding-name', 'manage-company-branding-name'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.value !== name) el.value = name;
+            });
+            [
+                { preview: 'company-branding-logo-preview', img: 'company-branding-logo-img', remove: 'company-branding-logo-remove' },
+                { preview: 'manage-company-branding-logo-preview', img: 'manage-company-branding-logo-img', remove: 'manage-company-branding-logo-remove' }
+            ].forEach(({ preview, img, remove }) => {
+                const previewEl = document.getElementById(preview);
+                const imgEl = document.getElementById(img);
+                const removeEl = document.getElementById(remove);
+                const hasLogo = !!companyBranding.logoBase64;
+                if (previewEl) previewEl.classList.toggle('hidden', !hasLogo);
+                if (imgEl) imgEl.src = hasLogo ? companyBranding.logoBase64 : '';
+                if (removeEl) removeEl.classList.toggle('hidden', !hasLogo);
+            });
+        }
+
+        function onCompanyBrandingNameChange(sourceId) {
+            if (!currentUser || currentUser.role !== 'ADMIN') return;
+            const inputId = typeof sourceId === 'string' ? sourceId : 'company-branding-name';
+            const primary = document.getElementById(inputId);
+            companyBranding.companyName = primary?.value?.trim() || '';
+            syncCompanyBrandingFormUI();
+            persistCompanyBranding();
+        }
+
+        function onCompanyLogoUpload(event) {
+            if (!currentUser || currentUser.role !== 'ADMIN') return;
+            const file = event.target.files?.[0];
+            if (!file) return;
+            if (file.size > 800000) {
+                alert('Image is too large. Please use a logo under 800 KB to avoid filling browser storage.');
+                event.target.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                companyBranding.logoBase64 = reader.result;
+                syncCompanyBrandingFormUI();
+                persistCompanyBranding();
+                showToast('Company logo saved');
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function removeCompanyLogo() {
+            if (!currentUser || currentUser.role !== 'ADMIN') return;
+            companyBranding.logoBase64 = null;
+            syncCompanyBrandingFormUI();
+            persistCompanyBranding();
+            showToast('Company logo removed', 'info');
+        }
+
+        function buildStdDocBrandHeaderHtml() {
+            const name = escapeStdDocHtml(companyBranding.companyName || '');
+            const hasCustom = hasCompanyBranding();
+            if (!hasCustom) {
+                return `<header class="std-doc-brand">
+                    <div class="std-doc-brand-mark">
+                        <img src="${NS_LOGO_SRC}" alt="NewStandard" class="std-doc-brand-logo" width="48" height="48">
+                    </div>
+                    <div class="std-doc-doc-type">Standardization Document</div>
+                </header>`;
+            }
+            const companyLogo = companyBranding.logoBase64
+                ? `<img src="${companyBranding.logoBase64}" alt="${name || 'Company logo'}" class="std-doc-company-logo" width="56" height="56">`
+                : '';
+            const companyNameHtml = name ? `<div class="std-doc-company-name">${name}</div>` : '';
+            return `<header class="std-doc-brand std-doc-brand--company">
+                <div class="std-doc-brand-company">${companyLogo}${companyNameHtml}</div>
+                <div class="std-doc-brand-ns">
+                    <img src="${NS_LOGO_SRC}" alt="NewStandard" class="std-doc-brand-logo std-doc-brand-logo-ns" width="28" height="28">
+                    <div class="std-doc-doc-type">Standardization Document</div>
+                    <div class="std-doc-powered-by">Powered by NewStandard</div>
+                </div>
+            </header>`;
+        }
+
+        function buildStdDocFooterHtml(generatedAt, lastUpdated) {
+            const companyPrefix = companyBranding.companyName
+                ? `${escapeStdDocHtml(companyBranding.companyName)} · `
+                : '';
+            return `<div class="std-doc-footer">${companyPrefix}Generated by NewStandard v${APP_VERSION} · ${escapeStdDocHtml(generatedAt)}<br><span class="std-doc-footer-meta">Last updated · ${escapeStdDocHtml(lastUpdated)}</span></div>`;
+        }
+
+        function buildStdDocWiCompanyBarHtml() {
+            if (!hasCompanyBranding()) return '';
+            const name = escapeStdDocHtml(companyBranding.companyName || '');
+            const logo = companyBranding.logoBase64
+                ? `<img src="${companyBranding.logoBase64}" alt="" class="std-doc-wi-company-logo" width="24" height="24">`
+                : '';
+            return `<div class="std-doc-wi-company-bar">${logo}${name ? `<span>${name}</span>` : ''}</div>`;
+        }
+
         function loadFromStorage() {
+            loadCompanyBranding();
             const savedAreas = localStorage.getItem('stdwork_areas_v20');
             const savedStudies = localStorage.getItem('stdwork_studies_v20');
             const savedDeleted = localStorage.getItem('stdwork_deleted_studies_v20');
@@ -3560,19 +3687,30 @@
             currentManageTab = tab;
             const areasTab = document.getElementById('manage-areas-tab');
             const usersTab = document.getElementById('manage-users-tab');
+            const brandingTab = document.getElementById('manage-branding-tab');
             const areasBtn = document.getElementById('manage-tab-areas');
             const usersBtn = document.getElementById('manage-tab-users');
+            const brandingBtn = document.getElementById('manage-tab-branding');
+            const tabBtns = [areasBtn, usersBtn, brandingBtn];
+            const tabPanels = [areasTab, usersTab, brandingTab];
+
+            tabPanels.forEach(panel => { if (panel) panel.classList.add('hidden'); });
+            tabBtns.forEach(btn => {
+                if (!btn) return;
+                btn.classList.remove('border-b-2', 'border-emerald-500', 'text-emerald-400');
+                btn.classList.add('text-zinc-400');
+            });
 
             if (tab === 'areas') {
                 if (areasTab) areasTab.classList.remove('hidden');
-                if (usersTab) usersTab.classList.add('hidden');
                 if (areasBtn) { areasBtn.classList.add('border-b-2', 'border-emerald-500', 'text-emerald-400'); areasBtn.classList.remove('text-zinc-400'); }
-                if (usersBtn) usersBtn.classList.remove('border-b-2', 'border-emerald-500', 'text-emerald-400');
+            } else if (tab === 'branding') {
+                if (brandingTab) brandingTab.classList.remove('hidden');
+                if (brandingBtn) { brandingBtn.classList.add('border-b-2', 'border-emerald-500', 'text-emerald-400'); brandingBtn.classList.remove('text-zinc-400'); }
+                syncCompanyBrandingFormUI();
             } else {
-                if (areasTab) areasTab.classList.add('hidden');
                 if (usersTab) usersTab.classList.remove('hidden');
                 if (usersBtn) { usersBtn.classList.add('border-b-2', 'border-emerald-500', 'text-emerald-400'); usersBtn.classList.remove('text-zinc-400'); }
-                if (areasBtn) areasBtn.classList.remove('border-b-2', 'border-emerald-500', 'text-emerald-400');
                 const cellSel = document.getElementById('new-tmo-cell');
                 if (cellSel) {
                     cellSel.innerHTML = '';
@@ -3747,6 +3885,7 @@
             if (!currentUser || currentUser.role !== 'ADMIN') return;
             const modal = document.getElementById('admin-settings-modal');
             if (!modal) return;
+            syncCompanyBrandingFormUI();
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
@@ -5618,7 +5757,7 @@
                     <div class="std-doc-wi-body">${body || '<em>No text for this step.</em>'}${img}</div>
                 </div>`;
             }).join('');
-            return `<div class="std-doc-section-title">${title}</div>${steps}`;
+            return `${buildStdDocWiCompanyBarHtml()}<div class="std-doc-section-title">${title}</div>${steps}`;
         }
 
         function buildStdDocTimingSection(study, allowance, sectionTitle, totalLabel) {
@@ -5877,12 +6016,7 @@
             const kpiFluctPct = study.workflowMode === 'cycles' ? cycleFluctPct : '—';
 
             return `<div class="std-doc-paper">
-                <header class="std-doc-brand">
-                    <div class="std-doc-brand-mark">
-                        <img src="${NS_LOGO_SRC}" alt="NewStandard" class="std-doc-brand-logo" width="48" height="48">
-                    </div>
-                    <div class="std-doc-doc-type">Standardization Document</div>
-                </header>
+                ${buildStdDocBrandHeaderHtml()}
                 <h1 class="std-doc-sheet-title">Standard Work — Process Capacity &amp; Instruction Sheet</h1>
                 <h2 class="std-doc-title">${escapeStdDocHtml(study.studyName || 'Untitled Study')}${isComposite ? ` <span class="std-doc-composite-badge">Composite · ${(study.childStudyRefs || []).length} process${(study.childStudyRefs || []).length === 1 ? '' : 'es'}</span>` : ''}</h2>
 
@@ -5934,7 +6068,7 @@
                     <div class="std-doc-sig-block"><div class="std-doc-sig-line"></div><div class="std-doc-sig-label">Supervisor</div></div>
                     <div class="std-doc-sig-block"><div class="std-doc-sig-line"></div><div class="std-doc-sig-label">Date Approved</div></div>
                 </div>
-                <div class="std-doc-footer">Generated by NewStandard v${APP_VERSION} · ${escapeStdDocHtml(generatedAt)}<br><span class="std-doc-footer-meta">Last updated · ${escapeStdDocHtml(lastUpdated)}</span></div>
+                ${buildStdDocFooterHtml(generatedAt, lastUpdated)}
             </div>`;
         }
 
@@ -5990,7 +6124,7 @@
             exportNode.style.transform = 'none';
             exportNode.style.boxShadow = 'none';
             exportNode.style.margin = '0';
-            exportNode.querySelectorAll('.std-doc-table, .std-doc-header-grid, .std-doc-kpi-grid').forEach(el => {
+            exportNode.querySelectorAll('.std-doc-table, .std-doc-header-grid, .std-doc-kpi-grid, .std-doc-brand').forEach(el => {
                 el.style.pageBreakInside = 'avoid';
             });
             const holder = document.createElement('div');
