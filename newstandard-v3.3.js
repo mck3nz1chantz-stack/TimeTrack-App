@@ -1143,6 +1143,30 @@
             });
         }
 
+        function toggleCaptureFinalizeOverflowMenu() {
+            const menu = document.getElementById('capture-finalize-overflow-menu');
+            if (!menu) return;
+            const opening = menu.classList.contains('hidden');
+            closeCaptureFinalizeOverflowMenu();
+            closeCaptureOverflowMenu();
+            if (opening) menu.classList.remove('hidden');
+        }
+
+        function closeCaptureFinalizeOverflowMenu() {
+            const menu = document.getElementById('capture-finalize-overflow-menu');
+            if (menu) menu.classList.add('hidden');
+        }
+
+        function bindCaptureFinalizeOverflowMenu() {
+            if (document.body.dataset.captureFinalizeOverflowBound) return;
+            document.body.dataset.captureFinalizeOverflowBound = '1';
+            document.addEventListener('click', (e) => {
+                const wrap = document.getElementById('capture-finalize-overflow-wrap');
+                if (!wrap || wrap.contains(e.target)) return;
+                closeCaptureFinalizeOverflowMenu();
+            });
+        }
+
         function updateCapturePeriodicBadge() {
             const badge = document.getElementById('capture-periodic-badge');
             if (!badge) return;
@@ -2035,14 +2059,22 @@
         function updateFinalizeSection() {
             const section = document.getElementById('finalize-section');
             const submitBtn = document.getElementById('submit-approval-btn');
+            const mobileBar = document.getElementById('capture-finalize-bar');
+            const mobileSubmitBtn = document.getElementById('capture-finalize-submit-btn');
+            const captureView = document.getElementById('view-capture');
             if (!section) return;
             const hasData = laps.length > 0 || cycleTimes.length > 0;
             const readOnly = isReadOnlyMode();
-            section.classList.toggle('hidden', !hasData || readOnly);
-            if (submitBtn) {
-                const canSubmit = !readOnly && currentUser && (currentUser.role === 'TMO' || currentUser.role === 'ADMIN');
-                submitBtn.classList.toggle('hidden', !canSubmit || !hasData);
-            }
+            const show = hasData && !readOnly;
+            const captureVisible = captureView && !captureView.classList.contains('hidden');
+
+            section.classList.toggle('hidden', !show);
+            if (mobileBar) mobileBar.classList.toggle('hidden', !show || !captureVisible);
+            if (captureView) captureView.classList.toggle('capture-finalize-pad', show && captureVisible);
+
+            const canSubmit = !readOnly && currentUser && (currentUser.role === 'TMO' || currentUser.role === 'ADMIN');
+            if (submitBtn) submitBtn.classList.toggle('hidden', !canSubmit || !hasData);
+            if (mobileSubmitBtn) mobileSubmitBtn.classList.toggle('hidden', !canSubmit || !hasData);
         }
 
         // ==================== 9. TIMER LOGIC ====================
@@ -2900,6 +2932,7 @@
 
             bindHeaderOverflowMenu();
             bindCaptureOverflowMenu();
+            bindCaptureFinalizeOverflowMenu();
             bindLoginEnterKey();
             updateAppVersionBadge();
 
@@ -2967,6 +3000,14 @@
             const target = document.getElementById('view-' + view);
             if (target) target.classList.remove('hidden');
 
+            const mobileBar = document.getElementById('capture-finalize-bar');
+            const captureView = document.getElementById('view-capture');
+            if (view !== 'capture') {
+                if (mobileBar) mobileBar.classList.add('hidden');
+                if (captureView) captureView.classList.remove('capture-finalize-pad');
+                closeCaptureFinalizeOverflowMenu();
+            }
+
             if (view === 'studies') {
                 renderStudiesList();
                 syncNotificationBadge();
@@ -2982,6 +3023,8 @@
                 syncCaptureStatLabel();
                 updateCapturePeriodicBadge();
                 closeCaptureOverflowMenu();
+                closeCaptureFinalizeOverflowMenu();
+                updateFinalizeSection();
                 if (captureOpenStudyDetailsOnShow) {
                     captureOpenStudyDetailsOnShow = false;
                     openStudyDetailsPanel();

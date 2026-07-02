@@ -289,6 +289,27 @@
             border-color: var(--border-color) !important;
         }
 
+        /* Mobile sticky finalize bar — Save / Submit / overflow */
+        #capture-finalize-bar {
+            background-color: color-mix(in srgb, var(--modal-outer-bg) 92%, transparent) !important;
+            border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color)) !important;
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
+        }
+        #capture-finalize-bar .capture-finalize-bar-inner {
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+        }
+        #capture-finalize-overflow-menu {
+            background-color: var(--modal-outer-bg) !important;
+            border-color: var(--border-color) !important;
+        }
+        #view-capture.capture-finalize-pad {
+            padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+        }
+        @media (min-width: 640px) {
+            #view-capture.capture-finalize-pad { padding-bottom: 1.5rem; }
+        }
+
         #element-lap-btn:disabled { pointer-events: none; }
 
         /* Time Cycles first-visit combo tip */
@@ -886,7 +907,7 @@
             </div>
         </div>
 
-        <div id="finalize-section" class="hidden bg-zinc-900 border border-amber-500/30 rounded-3xl p-5">
+        <div id="finalize-section" class="hidden max-sm:hidden sm:block bg-zinc-900 border border-amber-500/30 rounded-3xl p-5">
             <div class="flex flex-col sm:flex-row justify-between items-center gap-4">
                 <div>
                     <div class="font-semibold">Ready to save this study?</div>
@@ -898,6 +919,27 @@
                     </button>
                     <button onclick="finalizeAndSaveStudy()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold px-8 py-3 rounded-2xl min-h-[44px]">SAVE DRAFT</button>
                     <button id="submit-approval-btn" onclick="submitStudyForApproval()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8 py-3 rounded-2xl min-h-[44px]">SUBMIT FOR APPROVAL</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile sticky finalize bar (capture view only) -->
+    <div id="capture-finalize-bar" class="hidden fixed bottom-0 left-0 right-0 z-50 sm:hidden border-t border-amber-500/30 shadow-[0_-4px_24px_rgba(0,0,0,0.35)]" role="region" aria-label="Save study actions">
+        <div class="capture-finalize-bar-inner max-w-6xl mx-auto px-4 pt-3 flex items-center gap-2">
+            <button type="button" id="capture-finalize-save-btn" onclick="finalizeAndSaveStudy()" class="flex-1 bg-amber-500 hover:bg-amber-400 active:bg-amber-300 text-zinc-950 font-bold px-4 py-3 rounded-2xl min-h-[48px] text-sm">SAVE DRAFT</button>
+            <button type="button" id="capture-finalize-submit-btn" onclick="submitStudyForApproval()" class="hidden flex-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-400 text-white font-bold px-4 py-3 rounded-2xl min-h-[48px] text-sm">SUBMIT</button>
+            <div id="capture-finalize-overflow-wrap" class="relative shrink-0">
+                <button type="button" id="capture-finalize-overflow-toggle" onclick="toggleCaptureFinalizeOverflowMenu()" class="capture-toolbar-chip flex items-center justify-center px-3 py-3 text-sm font-semibold rounded-2xl border min-h-[48px] min-w-[48px]" aria-label="More save options" title="More options">
+                    <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+                </button>
+                <div id="capture-finalize-overflow-menu" class="hidden absolute right-0 bottom-full mb-2 z-40 w-56 rounded-2xl border border-zinc-700 bg-zinc-900 shadow-xl py-2">
+                    <button type="button" onclick="closeCaptureFinalizeOverflowMenu(); openStandardizationDocumentFromCapture()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px] flex items-center gap-x-2">
+                        <i class="fa-solid fa-file-lines text-amber-400" aria-hidden="true"></i> Standardization Document
+                    </button>
+                    <button type="button" onclick="closeCaptureFinalizeOverflowMenu(); exportKaizenReport()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px] flex items-center gap-x-2">
+                        <i class="fa-solid fa-download text-emerald-400" aria-hidden="true"></i> Kaizen Export CSV
+                    </button>
                 </div>
             </div>
         </div>
