@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0.5 - Core Logic (external file)
-//  Per-user notification preferences + dismissal rules (readBy/dismissedBy on shared tablet)
+//  NewStandard v4.0.6 - Core Logic (external file)
+//  Bulk WTL approve from notifications panel
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.5';
+        const APP_VERSION = '4.0.6';
         const DRAFT_REMINDER_DAYS = 7;
         const SECURITY_SETTINGS_KEY = 'stdwork_security_settings_v22';
         const NOTIFICATION_SETTINGS_KEY = 'stdwork_notification_settings_v22';
@@ -4287,17 +4287,37 @@
             });
         }
 
-        function approveStudy(studyId) {
+        function canBulkApproveStudies(user) {
+            return !!user && (user.role === 'WTL' || user.role === 'ADMIN');
+        }
+
+        function getPendingBulkApprovalStudyIds() {
+            if (!canBulkApproveStudies(currentUser)) return [];
+            const seen = new Set();
+            const ids = [];
+            getNotificationsForUser(currentUser).forEach(n => {
+                if (n.type !== 'approval_request' || !n.studyId || seen.has(n.studyId)) return;
+                if (isNotificationReadForUser(n, currentUser)) return;
+                const study = studies.find(s => s.id === n.studyId);
+                if (!study || !canApproveStudy(currentUser, study)) return;
+                seen.add(n.studyId);
+                ids.push(n.studyId);
+            });
+            return ids;
+        }
+
+        function approveStudyCore(studyId, options = {}) {
+            const { quiet = false } = options;
             const study = studies.find(s => s.id === studyId);
-            if (!study) return;
+            if (!study) return { ok: false, reason: 'missing' };
             const childApproval = getCompositeChildApprovalStatus(study);
             if (!childApproval.ok) {
-                alert(formatCompositeApprovalBlockers(childApproval));
-                return;
+                if (!quiet) alert(formatCompositeApprovalBlockers(childApproval));
+                return { ok: false, reason: 'composite', study };
             }
             if (!canApproveStudy(currentUser, study)) {
-                alert('You do not have permission to approve this study.');
-                return;
+                if (!quiet) alert('You do not have permission to approve this study.');
+                return { ok: false, reason: 'permission', study };
             }
             study.status = 'approved';
             study.approvedAt = new Date().toISOString();
@@ -4315,12 +4335,67 @@
                 createdAt: new Date().toISOString(),
                 read: false
             });
+            return { ok: true, study };
+        }
+
+        function finalizeStudyApprovalUi(studyId) {
             saveToStorage();
             renderNotificationsPanel();
             renderStudiesList();
             syncNotificationBadge();
-            if (captureStudyId === studyId) updateWtlReviewActions(study);
+            if (captureStudyId === studyId) {
+                const study = studies.find(s => s.id === studyId);
+                if (study) updateWtlReviewActions(study);
+            }
+        }
+
+        function approveStudy(studyId) {
+            const result = approveStudyCore(studyId);
+            if (!result.ok) return;
+            finalizeStudyApprovalUi(studyId);
             alert('Study approved.');
+        }
+
+        function bulkApprovePendingStudies() {
+            if (!canBulkApproveStudies(currentUser)) return;
+            const ids = getPendingBulkApprovalStudyIds();
+            if (!ids.length) {
+                showToast('No pending approvals to approve', 'info');
+                return;
+            }
+            const previewNames = ids.map(id => studies.find(s => s.id === id)?.studyName || 'Untitled');
+            const preview = previewNames.slice(0, 5).map(n => `• ${n}`).join('\n')
+                + (ids.length > 5 ? `\n… +${ids.length - 5} more` : '');
+            if (!confirm(`Approve ${ids.length} pending stud${ids.length === 1 ? 'y' : 'ies'}?\n\n${preview}`)) return;
+
+            let approved = 0;
+            const skipped = [];
+            ids.forEach(id => {
+                const result = approveStudyCore(id, { quiet: true });
+                if (result.ok) approved++;
+                else skipped.push(result.study?.studyName || 'Untitled');
+            });
+
+            if (approved > 0) {
+                saveToStorage();
+                renderNotificationsPanel();
+                renderStudiesList();
+                syncNotificationBadge();
+                if (captureStudyId && ids.includes(captureStudyId)) {
+                    const study = studies.find(s => s.id === captureStudyId);
+                    if (study) updateWtlReviewActions(study);
+                }
+            }
+
+            if (approved === 0) {
+                showToast('No studies were approved — check composite child requirements.', 'info');
+                return;
+            }
+            let msg = `Approved ${approved} stud${approved === 1 ? 'y' : 'ies'}.`;
+            if (skipped.length) {
+                msg += ` Skipped ${skipped.length}: ${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? '…' : ''}`;
+            }
+            showToast(msg, skipped.length ? 'info' : 'success');
         }
 
         function openRejectStudyModal(studyId) {
@@ -4639,6 +4714,15 @@
                     isNotificationReadForUser(n, currentUser) && !isNotificationDismissedForUser(n, currentUser)
                 );
                 dismissReadBtn.classList.toggle('hidden', !hasRead);
+            }
+            const bulkApproveBtn = document.getElementById('notifications-bulk-approve-btn');
+            const bulkApproveCount = document.getElementById('notifications-bulk-approve-count');
+            const pendingBulkIds = getPendingBulkApprovalStudyIds();
+            if (bulkApproveBtn) {
+                bulkApproveBtn.classList.toggle('hidden', !canBulkApproveStudies(currentUser) || pendingBulkIds.length === 0);
+            }
+            if (bulkApproveCount) {
+                bulkApproveCount.textContent = pendingBulkIds.length > 0 ? String(pendingBulkIds.length) : '';
             }
             renderNotificationsToContainer('notifications-panel-list', items);
         }

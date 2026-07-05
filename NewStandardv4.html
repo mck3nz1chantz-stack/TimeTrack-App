@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v4.0.5 – Per-user notification preferences + dismissal rules -->
+<!-- NewStandard v4.0.6 – Bulk WTL approve from notifications panel -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v4.0.5</title>
+    <title>NewStandard • Standardized Work Studio v4.0.6</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -756,7 +756,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.5</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.6</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -1301,6 +1301,10 @@
                     </button>
                     <button type="button" onclick="markAllNotificationsRead()" id="notifications-mark-all-btn" class="px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px]">Mark all read</button>
                     <button type="button" onclick="dismissAllReadNotifications()" id="notifications-dismiss-read-btn" class="hidden px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px]">Dismiss read</button>
+                    <button type="button" onclick="bulkApprovePendingStudies()" id="notifications-bulk-approve-btn" class="hidden px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-2xl text-sm min-h-[44px] flex items-center gap-x-2" title="Approve all unread pending approval requests">
+                        <i class="fa-solid fa-check-double" aria-hidden="true"></i>
+                        Approve all pending (<span id="notifications-bulk-approve-count">0</span>)
+                    </button>
                 </div>
             </div>
             <div id="notifications-prefs-panel" class="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
@@ -2257,6 +2261,6 @@
 
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="newstandard-v4.js?v=4.0.5"></script>
+    <script src="newstandard-v4.js?v=4.0.6"></script>
 </body>
 </html>

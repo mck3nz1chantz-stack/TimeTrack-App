@@ -16,7 +16,7 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v4.0.5** |
+| **Current version** | **v4.0.6** |
 | **Primary files** | `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
@@ -84,7 +84,10 @@ This role sits **between the user and Grok Build**. It:
 
 ---
 
-## Current State (July 2026 — v4.0.5)
+## Current State (July 2026 — v4.0.6)
+
+### Shipped in v4.0.6
+- **Bulk WTL approve** — Notifications panel **Approve all pending (N)** for WTL/ADMIN; confirms list, skips composite blockers, toast summary
 
 ### Shipped in v4.0.5
 - **Per-user notification preferences** — approvals / reminders / alerts toggles + dismiss-on-open; stored per user key on shared tablets (`stdwork_notification_prefs_v23`)
@@ -374,7 +377,6 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 2. Incomplete-standard **draft reminders** for TMOs (7-day threshold, area-scoped)
 
 **Next slices (in order — each fully reviewed before the next):**
-1. Bulk WTL actions (approve multiple from notifications panel)
 4. Study history viewer in capture or studies list
 
 **Rules for WTL work:**
@@ -391,4 +393,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v4.0.5 (per-user notification preferences + dismissal rules)*
+*Last updated: July 2026 — NewStandard v4.0.6 (bulk WTL approve from notifications)*
