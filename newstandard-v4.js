@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0.10 - Core Logic (external file)
+//  NewStandard v4.0.11 - Core Logic (external file)
 //  Dormant Ignition-ready integration (SCADA handoff export)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.10';
+        const APP_VERSION = '4.0.11';
         const INTEGRATION_SETTINGS_KEY = 'stdwork_integration_settings_v24';
         const SCADA_HANDOFF_SCHEMA = 1;
         const DRAFT_REMINDER_DAYS = 7;
@@ -21,6 +21,8 @@
         const NS_LOGO_SRC = 'assets/ns-logo.png';
         const WACT_CONTRIB_PREF_KEY = 'stdwork_wact_contrib_v21';
         const STD_DOC_PDF_ORIENTATION_KEY = 'stdwork_std_doc_pdf_orientation_v22';
+        const STD_DOC_LETTER_PORTRAIT = { widthIn: 8.5, heightIn: 11 };
+        const STD_DOC_LETTER_LANDSCAPE = { widthIn: 11, heightIn: 8.5 };
         const PWA_INSTALL_DISMISS_KEY = 'stdwork_pwa_install_dismissed_v21';
         const FIRST_VISIT_NOTE_DISMISS_KEY = 'stdwork_first_visit_note_dismissed_v22';
         let deferredInstallPrompt = null;
@@ -8757,16 +8759,28 @@
             syncStdDocOrientationUi(value);
         }
 
+        function getStdDocPageSize(orientation = getStdDocPdfOrientation()) {
+            return orientation === 'portrait' ? STD_DOC_LETTER_PORTRAIT : STD_DOC_LETTER_LANDSCAPE;
+        }
+
         function applyStdDocOrientationPreview(orientation) {
             const isLandscape = orientation !== 'portrait';
+            const page = getStdDocPageSize(orientation);
+            const modal = document.getElementById('std-doc-modal');
+            if (modal) modal.classList.toggle('std-doc-modal--landscape', isLandscape);
+
             const paper = document.querySelector('#std-doc-content .std-doc-paper');
-            if (paper) paper.classList.toggle('std-doc-paper--landscape', isLandscape);
+            if (paper) {
+                paper.classList.toggle('std-doc-paper--landscape', isLandscape);
+                paper.style.width = `${page.widthIn}in`;
+                paper.style.maxWidth = `${page.widthIn}in`;
+            }
 
             const toolbarHint = document.getElementById('std-doc-preview-toolbar-hint');
             if (toolbarHint) {
                 toolbarHint.textContent = isLandscape
-                    ? 'Landscape fits full element rows and time columns on one page.'
-                    : 'Portrait uses standard letter layout — scroll horizontally for wide tables.';
+                    ? 'U.S. Letter landscape — 11 × 8.5 in (horizontal flip).'
+                    : 'U.S. Letter portrait — 8.5 × 11 in.';
             }
 
             const hint = document.getElementById('std-doc-mobile-hint');
@@ -8795,12 +8809,13 @@
         }
 
         function buildStdDocExportNode(paper, orientation = getStdDocPdfOrientation()) {
-            const isLandscape = orientation !== 'portrait';
-            const pageWidthIn = isLandscape ? '11in' : '8.5in';
+            const page = getStdDocPageSize(orientation);
+            const pageWidthIn = `${page.widthIn}in`;
             const exportNode = paper.cloneNode(true);
             exportNode.style.width = pageWidthIn;
             exportNode.style.maxWidth = pageWidthIn;
-            exportNode.style.padding = '0.6in 0.65in';
+            exportNode.style.boxSizing = 'border-box';
+            exportNode.style.padding = '0.5in';
             exportNode.style.fontSize = '11pt';
             exportNode.style.transform = 'none';
             exportNode.style.boxShadow = 'none';
@@ -8813,13 +8828,14 @@
             holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${pageWidthIn};background:#fff;z-index:-1`;
             holder.appendChild(exportNode);
             document.body.appendChild(holder);
-            return { exportNode, holder, orientation: isLandscape ? 'landscape' : 'portrait' };
+            return { exportNode, holder, orientation: orientation === 'portrait' ? 'portrait' : 'landscape', page };
         }
 
         function fallbackPrintStandardizationDocument(orientation = getStdDocPdfOrientation()) {
             const modal = document.getElementById('std-doc-modal');
             if (!modal || modal.classList.contains('hidden')) return;
             const isLandscape = orientation !== 'portrait';
+            const page = getStdDocPageSize(orientation);
             document.body.classList.add('std-doc-printing');
             if (isLandscape) document.body.classList.add('std-doc-printing-landscape');
 
@@ -8830,8 +8846,8 @@
                 document.head.appendChild(printStyle);
             }
             printStyle.textContent = isLandscape
-                ? '@media print { @page { size: landscape letter; margin: 0.5in; } }'
-                : '@media print { @page { size: portrait letter; margin: 0.5in; } }';
+                ? `@media print { @page { size: ${page.widthIn}in ${page.heightIn}in; margin: 0.5in; } .std-doc-paper { width: ${page.widthIn}in !important; max-width: ${page.widthIn}in !important; } }`
+                : `@media print { @page { size: ${page.widthIn}in ${page.heightIn}in; margin: 0.5in; } .std-doc-paper { width: ${page.widthIn}in !important; max-width: ${page.widthIn}in !important; } }`;
 
             const cleanup = () => {
                 document.body.classList.remove('std-doc-printing', 'std-doc-printing-landscape');
@@ -8856,6 +8872,7 @@
 
             const filename = getStdDocPdfFilename();
             const orientation = getStdDocPdfOrientation();
+            const page = getStdDocPageSize(orientation);
             const isLandscape = orientation !== 'portrait';
             let holder = null;
 
@@ -8868,7 +8885,7 @@
                 holder = built.holder;
 
                 await html2pdf().set({
-                    margin: [0.45, 0.5, 0.45, 0.5],
+                    margin: 0.5,
                     filename,
                     pagebreak: { mode: ['css', 'legacy'], avoid: ['.std-doc-wi-step', '.std-doc-table', 'tr', '.std-doc-header-grid'] },
                     image: { type: 'jpeg', quality: 0.97 },
@@ -8877,7 +8894,8 @@
                         useCORS: true,
                         logging: false,
                         backgroundColor: '#ffffff',
-                        windowWidth: isLandscape ? 1056 : 816
+                        windowWidth: Math.round(page.widthIn * 96),
+                        windowHeight: Math.round(page.heightIn * 96)
                     },
                     jsPDF: { unit: 'in', format: 'letter', orientation: isLandscape ? 'landscape' : 'portrait' }
                 }).from(built.exportNode).save();

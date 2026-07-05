@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v4.0.10 – Landscape/portrait PDF preview toolbar -->
+<!-- NewStandard v4.0.11 – True U.S. Letter landscape/portrait dimensions -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v4.0.10</title>
+    <title>NewStandard • Standardized Work Studio v4.0.11</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -477,13 +477,29 @@
             overscroll-behavior: contain;
         }
         .std-doc-paper {
-            max-width: 8.5in; margin: 0 auto; padding: 0.65in 0.75in;
+            width: 8.5in;
+            max-width: 8.5in;
+            box-sizing: border-box;
+            margin: 0 auto;
+            padding: 0.5in;
             background: #fff; color: #18181b; font-family: 'Inter', system-ui, sans-serif;
             font-size: 11pt; line-height: 1.5;
             box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
         }
         .std-doc-paper.std-doc-paper--landscape {
+            width: 11in;
             max-width: 11in;
+        }
+        @media (min-width: 640px) {
+            #std-doc-modal.std-doc-modal--landscape > div {
+                max-width: 72rem !important;
+            }
+        }
+        #std-doc-modal.std-doc-modal--landscape .std-doc-preview-toolbar {
+            max-width: 11in;
+        }
+        #std-doc-modal:not(.std-doc-modal--landscape) .std-doc-preview-toolbar {
+            max-width: 8.5in;
         }
         .std-doc-orientation-toggle {
             display: inline-flex;
@@ -521,7 +537,6 @@
             justify-content: space-between;
             gap: 0.75rem;
             flex-wrap: wrap;
-            max-width: 11in;
             margin: 0 auto 0.75rem;
             padding: 0.65rem 0.85rem;
             background: #18181b;
@@ -554,10 +569,16 @@
             }
             #std-doc-scroll { padding: 0.65rem 0.5rem 1rem !important; }
             .std-doc-paper {
-                max-width: 100%; width: 100%; margin: 0;
-                padding: 0.85rem 0.75rem; font-size: 9.5pt;
+                width: 8.5in;
+                max-width: 8.5in;
+                margin: 0 auto;
+                padding: 0.5in;
+                font-size: 9.5pt;
                 box-shadow: 0 2px 16px rgba(0, 0, 0, 0.2);
-                overflow-x: auto; -webkit-overflow-scrolling: touch;
+            }
+            #std-doc-scroll {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
             }
             .std-doc-title { font-size: 1.1rem; }
             .std-doc-sheet-title { font-size: 0.9rem; }
@@ -567,12 +588,10 @@
             .std-doc-signatures { grid-template-columns: 1fr; gap: 1rem; }
             .std-doc-mobile-hint { display: block; }
             .std-doc-paper.std-doc-paper--landscape {
-                min-width: 11in;
                 width: 11in;
                 max-width: 11in;
             }
             .std-doc-preview-toolbar {
-                max-width: none;
                 margin-bottom: 0.65rem;
             }
             .std-doc-preview-toolbar-hint { max-width: none; }
@@ -692,8 +711,8 @@
             #std-doc-modal > div { max-width: none !important; max-height: none !important; height: auto !important; border: none !important; box-shadow: none !important; }
             .std-doc-modal-chrome, .std-doc-mobile-hint, .std-doc-preview-toolbar { display: none !important; }
             .std-doc-scroll { overflow: visible !important; padding: 0 !important; background: #fff !important; }
-            .std-doc-paper { box-shadow: none; padding: 0.5in; font-size: 11pt !important; max-width: 8.5in !important; width: auto !important; }
-            body.std-doc-printing-landscape .std-doc-paper { max-width: 11in !important; }
+            .std-doc-paper { box-shadow: none; padding: 0.5in; font-size: 11pt !important; width: 8.5in !important; max-width: 8.5in !important; }
+            body.std-doc-printing-landscape .std-doc-paper { width: 11in !important; max-width: 11in !important; }
             .std-doc-paper { overflow: visible !important; }
             .std-doc-table { min-width: 0 !important; font-size: 0.8rem !important; }
             .std-doc-signatures { grid-template-columns: repeat(3, 1fr) !important; }
@@ -704,7 +723,7 @@
         body.std-doc-printing .std-doc-modal-chrome, body.std-doc-printing .std-doc-mobile-hint, body.std-doc-printing .std-doc-preview-toolbar, body.std-doc-printing .std-doc-download-sticky { display: none !important; }
         body.std-doc-printing .std-doc-scroll { overflow: visible !important; padding: 0 !important; background: #fff !important; }
         body.std-doc-printing .std-doc-paper { box-shadow: none; padding: 0.5in; font-size: 11pt !important; }
-        body.std-doc-printing-landscape .std-doc-paper { max-width: 11in !important; }
+        body.std-doc-printing-landscape .std-doc-paper { width: 11in !important; max-width: 11in !important; }
 
         /* PWA — offline indicator + install banner */
         #offline-indicator {
@@ -832,7 +851,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.10</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.11</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -2145,7 +2164,7 @@
                 <div id="std-doc-preview-toolbar" class="std-doc-preview-toolbar">
                     <div class="min-w-0">
                         <div class="std-doc-preview-toolbar-title">Page layout</div>
-                        <p id="std-doc-preview-toolbar-hint" class="std-doc-preview-toolbar-hint">Landscape fits full element rows and time columns on one page.</p>
+                        <p id="std-doc-preview-toolbar-hint" class="std-doc-preview-toolbar-hint">U.S. Letter landscape — 11 × 8.5 in (horizontal flip).</p>
                     </div>
                     <div class="std-doc-orientation-toggle w-full sm:w-auto" role="group" aria-label="PDF page orientation">
                         <button type="button" data-std-doc-orient="landscape" onclick="setStdDocPdfOrientation('landscape')" class="std-doc-orient-btn std-doc-orient-btn--active flex-1 sm:flex-none" aria-pressed="true" title="Landscape — wide element and time columns on one page">
@@ -2421,6 +2440,6 @@
 
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="newstandard-v4.js?v=4.0.10"></script>
+    <script src="newstandard-v4.js?v=4.0.11"></script>
 </body>
 </html>
