@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0.6 - Core Logic (external file)
-//  Bulk WTL approve from notifications panel
+//  NewStandard v4.0.7 - Core Logic (external file)
+//  Study history viewer (capture toolbar + studies list)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.6';
+        const APP_VERSION = '4.0.7';
         const DRAFT_REMINDER_DAYS = 7;
         const SECURITY_SETTINGS_KEY = 'stdwork_security_settings_v22';
         const NOTIFICATION_SETTINGS_KEY = 'stdwork_notification_settings_v22';
@@ -325,6 +325,122 @@
                 byRole: currentUser?.role || 'System',
                 note: note || ''
             });
+        }
+
+        function getStudyHistoryActionMeta(action) {
+            const meta = {
+                submitted: { label: 'SUBMITTED', chip: 'bg-amber-900/80 text-amber-300' },
+                approved: { label: 'APPROVED', chip: 'bg-emerald-900/80 text-emerald-300' },
+                rejected: { label: 'REJECTED', chip: 'bg-red-900/80 text-red-300' },
+                saved: { label: 'SAVED', chip: 'bg-zinc-800 text-zinc-300' }
+            };
+            return meta[action] || { label: String(action || 'EVENT').toUpperCase(), chip: 'bg-zinc-800 text-zinc-300' };
+        }
+
+        function getStudyHistoryEntries(study) {
+            if (!study) return [];
+            const entries = Array.isArray(study.history) ? [...study.history] : [];
+            if (entries.length) {
+                return entries.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+            }
+            const legacy = [];
+            if (study.submittedAt && getStudyStatus(study) !== 'draft') {
+                legacy.push({
+                    at: study.submittedAt,
+                    action: 'submitted',
+                    by: study.createdBy || 'TMO',
+                    byRole: 'TMO',
+                    note: 'Submitted for WTL approval'
+                });
+            }
+            if (study.rejectedAt) {
+                legacy.push({
+                    at: study.rejectedAt,
+                    action: 'rejected',
+                    by: study.rejectedBy || 'WTL',
+                    byRole: 'WTL',
+                    note: study.lastRejectionReason || 'Returned for revision'
+                });
+            }
+            if (study.approvedAt) {
+                legacy.push({
+                    at: study.approvedAt,
+                    action: 'approved',
+                    by: study.approvedBy || 'WTL',
+                    byRole: 'WTL',
+                    note: 'Study approved'
+                });
+            }
+            return legacy.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+        }
+
+        function renderStudyHistoryContent(study) {
+            const container = document.getElementById('study-history-content');
+            const subtitle = document.getElementById('study-history-subtitle');
+            if (!container || !study) return;
+            if (subtitle) {
+                const safeName = escapeHtml(study.studyName || 'Untitled');
+                const safeArea = escapeHtml(study.area || '');
+                subtitle.textContent = `${safeName}${safeArea ? ` • ${safeArea}` : ''} • ${getStudyStatus(study).toUpperCase()}`;
+            }
+            const entries = getStudyHistoryEntries(study);
+            if (!entries.length) {
+                container.innerHTML = `<div class="text-zinc-500 py-8 text-center text-sm">No approval history recorded yet.<br><span class="text-xs mt-2 block">History is added when a study is submitted, approved, or rejected.</span></div>`;
+                return;
+            }
+            container.innerHTML = '';
+            entries.forEach(entry => {
+                const meta = getStudyHistoryActionMeta(entry.action);
+                const div = document.createElement('div');
+                div.className = 'bg-zinc-950 border border-zinc-700 rounded-2xl p-4 mb-3';
+                const safeWhen = escapeHtml(entry.at ? new Date(entry.at).toLocaleString() : 'Unknown time');
+                const safeBy = escapeHtml(entry.by || 'System');
+                const safeRole = escapeHtml(entry.byRole || '');
+                const safeNote = escapeHtml(entry.note || '');
+                div.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2 mb-1">
+                                <span class="text-xs px-2 py-0.5 rounded font-semibold tracking-wider ${meta.chip}">${meta.label}</span>
+                                <span class="text-xs text-zinc-500">${safeWhen}</span>
+                            </div>
+                            <div class="text-sm text-zinc-300">${safeNote}</div>
+                            <div class="text-xs text-zinc-500 mt-1">by ${safeBy}${safeRole ? ` (${safeRole})` : ''}</div>
+                        </div>
+                    </div>`;
+                container.appendChild(div);
+            });
+        }
+
+        function openStudyHistoryModal(studyId) {
+            const study = studies.find(s => s.id === studyId);
+            if (!study) return;
+            const modal = document.getElementById('study-history-modal');
+            if (!modal) return;
+            renderStudyHistoryContent(study);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openCaptureStudyHistory() {
+            if (!captureStudyId) {
+                showToast('Save or load a study first', 'info');
+                return;
+            }
+            openStudyHistoryModal(captureStudyId);
+        }
+
+        function closeStudyHistoryModal() {
+            const modal = document.getElementById('study-history-modal');
+            if (!modal) return;
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function updateCaptureHistoryButtonVisibility() {
+            const btn = document.getElementById('capture-history-btn');
+            if (!btn) return;
+            btn.classList.toggle('hidden', !captureStudyId);
         }
 
         function getNotificationTypeLabel(type) {
@@ -2474,7 +2590,7 @@
                 'study-details-panel', 'takt-wact-modal', 'or-rate-modal', 'elemental-modal',
                 'std-doc-modal', 'manage-modal', 'admin-help-modal', 'admin-settings-modal', 'copy-template-modal',
                 'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'glossary-modal', 'delete-reason-modal',
-                'reject-reason-modal', 'audit-log-modal'
+                'reject-reason-modal', 'audit-log-modal', 'study-history-modal'
             ];
             for (const id of overlays) {
                 const el = document.getElementById(id);
@@ -2503,7 +2619,8 @@
                 'glossary-modal': closeGlossaryModal,
                 'delete-reason-modal': closeDeleteReasonModal,
                 'reject-reason-modal': closeRejectReasonModal,
-                'audit-log-modal': closeAuditLogModal
+                'audit-log-modal': closeAuditLogModal,
+                'study-history-modal': closeStudyHistoryModal
             };
             const closeFn = closers[id];
             if (closeFn) closeFn();
@@ -5121,6 +5238,7 @@
                 const safeStation = study.station ? escapeHtml(study.station) : '';
                 const safeCreatedBy = escapeHtml(study.createdBy || '');
                 const safeDate = escapeHtml(study.date || '');
+                const historyCount = getStudyHistoryEntries(study).length;
                 div.innerHTML = `
                     <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
                         <div class="flex-1 min-w-0">
@@ -5135,6 +5253,7 @@
                             </button>
                             <div class="flex flex-wrap gap-2 justify-end">
                                 ${canDelete ? `<button onclick="deleteStudy(${study.id}); event.stopImmediatePropagation()" class="inline-flex items-center justify-center px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Delete study (moves to Audit Log for recovery)" aria-label="Delete study"><i class="fa-solid fa-trash"></i></button>` : ''}
+                                <button onclick="openStudyHistoryModal(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-violet-500/20 hover:border-violet-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px] relative" title="View submit / approve / reject history${historyCount ? ` (${historyCount} events)` : ''}" aria-label="Study history"><i class="fa-solid fa-clock-rotate-left text-violet-400"></i>${historyCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 flex items-center justify-center rounded-full bg-violet-600 text-white text-[9px] font-bold">${historyCount > 9 ? '9+' : historyCount}</span>` : ''}</button>
                                 <button onclick="exportStudyJSON(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export this study as JSON" aria-label="Export study as JSON"><i class="fa-solid fa-file-code"></i></button>
                                 <button onclick="exportStudyCSV(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export study as CSV (elements/cycles)" aria-label="Export study as CSV"><i class="fa-solid fa-file-csv"></i></button>
                                 <button ${idx === 0 ? 'id="tour-std-doc-btn" ' : ''}onclick="openStandardizationDocumentFromStudy(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-amber-500/20 hover:border-amber-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Generate Standardization Document" aria-label="Generate Standardization Document"><i class="fa-solid fa-file-lines text-amber-400"></i></button>
@@ -5199,6 +5318,7 @@
             const allowance = document.getElementById('allowance-input');
 
             updateWtlReviewActions(null);
+            updateCaptureHistoryButtonVisibility();
 
             if (studyName) studyName.value = '';
             if (stationInput) stationInput.value = '';
@@ -7061,6 +7181,7 @@
             updateLinkStudiesButtonVisibility();
             syncCaptureMetaReadOnly();
             updateCaptureContextChip();
+            updateCaptureHistoryButtonVisibility();
 
             refreshTAKT();
             calculateTAKT();

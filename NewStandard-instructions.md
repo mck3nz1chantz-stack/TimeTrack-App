@@ -16,7 +16,7 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v4.0.6** |
+| **Current version** | **v4.0.7** |
 | **Primary files** | `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
@@ -84,7 +84,10 @@ This role sits **between the user and Grok Build**. It:
 
 ---
 
-## Current State (July 2026 — v4.0.6)
+## Current State (July 2026 — v4.0.7)
+
+### Shipped in v4.0.7
+- **Study history viewer** — modal with submit/approve/reject audit trail; open from studies list (clock icon + count badge) or capture **History** toolbar when a saved study is loaded; legacy status fields backfilled for older studies
 
 ### Shipped in v4.0.6
 - **Bulk WTL approve** — Notifications panel **Approve all pending (N)** for WTL/ADMIN; confirms list, skips composite blockers, toast summary
@@ -376,8 +379,8 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 1. Notifications **dedicated panel** in main navigation (replaces modal-only flow)
 2. Incomplete-standard **draft reminders** for TMOs (7-day threshold, area-scoped)
 
-**Next slices (in order — each fully reviewed before the next):**
-1. Study history viewer in capture or studies list
+**Next slices (backlog):**
+- P2: tests, SW legacy cleanup, alert→toast migration
 
 **Rules for WTL work:**
 - Extend existing `notifications[]` model and `saveToStorage()` — no parallel persistence layer
@@ -393,4 +396,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v4.0.6 (bulk WTL approve from notifications)*
+*Last updated: July 2026 — NewStandard v4.0.7 (study history viewer)*

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v4.0.6 – Bulk WTL approve from notifications panel -->
+<!-- NewStandard v4.0.7 – Study history viewer (capture + studies list) -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v4.0.6</title>
+    <title>NewStandard • Standardized Work Studio v4.0.7</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -249,7 +249,7 @@
         #line-report-comparison th, #line-report-comparison td { padding: 0.5rem 0.75rem; }
 
         /* Modals */
-        #manage-modal > div, #delete-reason-modal > div, #reject-reason-modal > div, #audit-log-modal > div, #elemental-modal > div,
+        #manage-modal > div, #delete-reason-modal > div, #reject-reason-modal > div, #audit-log-modal > div, #study-history-modal > div, #elemental-modal > div,
         #takt-wact-modal > div, #or-rate-modal > div, #line-report-modal > div, #copy-template-modal > div,
         #admin-settings-modal > div, #metric-info-modal > div, #std-doc-modal > div, #study-details-panel > div {
             background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important;
@@ -756,7 +756,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.6</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.7</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -1076,6 +1076,9 @@
                     <i class="fa-solid fa-list-check text-emerald-400" aria-hidden="true"></i><span>Instructions</span>
                     <span id="capture-wi-badge" class="hidden absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-emerald-500 text-zinc-950 text-[10px] font-bold"></span>
                 </button>
+                <button type="button" id="capture-history-btn" onclick="openCaptureStudyHistory()" class="hidden capture-toolbar-chip flex items-center justify-center gap-x-1.5 px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] flex-1 min-w-[5.5rem]" title="Submit / approve / reject history" aria-label="Study history">
+                    <i class="fa-solid fa-clock-rotate-left text-violet-400" aria-hidden="true"></i><span>History</span>
+                </button>
                 <div id="capture-overflow-wrap" class="relative shrink-0">
                     <button type="button" id="capture-overflow-toggle" onclick="toggleCaptureOverflowMenu()" class="capture-toolbar-chip flex items-center justify-center px-3 py-2.5 text-sm font-semibold rounded-2xl border min-h-[44px] min-w-[44px]" aria-label="More capture options" title="More options">
                         <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
@@ -1392,6 +1395,24 @@
             <div class="p-6 overflow-auto flex-1" id="audit-log-content"></div>
             <div class="px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0">
                 <button onclick="closeAuditLogModal()" class="px-8 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Study History Modal -->
+    <div id="study-history-modal" onclick="if (event.target.id === 'study-history-modal') closeStudyHistoryModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[640px] max-h-[85vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3 flex-shrink-0">
+                <div class="min-w-0">
+                    <div class="text-violet-400 text-xs tracking-widest">APPROVAL AUDIT TRAIL</div>
+                    <div class="font-semibold text-xl">Study History</div>
+                    <div id="study-history-subtitle" class="text-xs text-zinc-500 mt-1 truncate"></div>
+                </div>
+                <button type="button" onclick="closeStudyHistoryModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Close study history">×</button>
+            </div>
+            <div class="p-6 overflow-auto flex-1" id="study-history-content"></div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0">
+                <button type="button" onclick="closeStudyHistoryModal()" class="px-8 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
             </div>
         </div>
     </div>
@@ -2261,6 +2282,6 @@
 
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="newstandard-v4.js?v=4.0.6"></script>
+    <script src="newstandard-v4.js?v=4.0.7"></script>
 </body>
 </html>
