@@ -20,6 +20,7 @@
         let lineReportSelectedAreas = [];
         const NS_LOGO_SRC = 'assets/ns-logo.png';
         const WACT_CONTRIB_PREF_KEY = 'stdwork_wact_contrib_v21';
+        const STD_DOC_PDF_ORIENTATION_KEY = 'stdwork_std_doc_pdf_orientation_v22';
         const PWA_INSTALL_DISMISS_KEY = 'stdwork_pwa_install_dismissed_v21';
         const FIRST_VISIT_NOTE_DISMISS_KEY = 'stdwork_first_visit_note_dismissed_v22';
         let deferredInstallPrompt = null;
@@ -8720,6 +8721,8 @@
             modal.dataset.studyDate = study.date || new Date().toISOString().split('T')[0];
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+            applyStdDocOrientationPreview(getStdDocPdfOrientation());
+            syncStdDocOrientationUi();
             const scroll = document.getElementById('std-doc-scroll');
             if (scroll) scroll.scrollTop = 0;
         }
@@ -8742,6 +8745,40 @@
             modal.classList.add('hidden');
         }
 
+        function getStdDocPdfOrientation() {
+            const stored = localStorage.getItem(STD_DOC_PDF_ORIENTATION_KEY);
+            return stored === 'portrait' ? 'portrait' : 'landscape';
+        }
+
+        function setStdDocPdfOrientation(orientation) {
+            const value = orientation === 'portrait' ? 'portrait' : 'landscape';
+            localStorage.setItem(STD_DOC_PDF_ORIENTATION_KEY, value);
+            applyStdDocOrientationPreview(value);
+            syncStdDocOrientationUi(value);
+        }
+
+        function applyStdDocOrientationPreview(orientation) {
+            const paper = document.querySelector('#std-doc-content .std-doc-paper');
+            if (!paper) return;
+            const isLandscape = orientation !== 'portrait';
+            paper.classList.toggle('std-doc-paper--landscape', isLandscape);
+            const hint = document.getElementById('std-doc-mobile-hint');
+            if (hint) {
+                hint.innerHTML = isLandscape
+                    ? '<i class="fa-solid fa-mobile-screen-button text-amber-400 mr-1"></i> Landscape preview — wide element/time tables fit on one PDF page. Tap <strong class="text-zinc-200">Download PDF</strong> for the print-ready file.'
+                    : '<i class="fa-solid fa-mobile-screen-button text-amber-400 mr-1"></i> Portrait preview — scroll to read wide tables. Tap <strong class="text-zinc-200">Download PDF</strong> for the full print-ready file.';
+            }
+        }
+
+        function syncStdDocOrientationUi(orientation) {
+            const value = orientation || getStdDocPdfOrientation();
+            document.querySelectorAll('[data-std-doc-orient]').forEach(btn => {
+                const active = btn.dataset.stdDocOrient === value;
+                btn.classList.toggle('std-doc-orient-btn--active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+
         function getStdDocPdfFilename() {
             const modal = document.getElementById('std-doc-modal');
             const rawName = modal?.dataset.studyName || 'Study';
@@ -8750,10 +8787,12 @@
             return `NewStandard_${safeName}_${date}.pdf`;
         }
 
-        function buildStdDocExportNode(paper) {
+        function buildStdDocExportNode(paper, orientation = getStdDocPdfOrientation()) {
+            const isLandscape = orientation !== 'portrait';
+            const pageWidthIn = isLandscape ? '11in' : '8.5in';
             const exportNode = paper.cloneNode(true);
-            exportNode.style.width = '8.5in';
-            exportNode.style.maxWidth = '8.5in';
+            exportNode.style.width = pageWidthIn;
+            exportNode.style.maxWidth = pageWidthIn;
             exportNode.style.padding = '0.6in 0.65in';
             exportNode.style.fontSize = '11pt';
             exportNode.style.transform = 'none';
@@ -8764,18 +8803,32 @@
             });
             const holder = document.createElement('div');
             holder.className = 'std-doc-export-holder';
-            holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:8.5in;background:#fff;z-index:-1';
+            holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${pageWidthIn};background:#fff;z-index:-1`;
             holder.appendChild(exportNode);
             document.body.appendChild(holder);
-            return { exportNode, holder };
+            return { exportNode, holder, orientation: isLandscape ? 'landscape' : 'portrait' };
         }
 
-        function fallbackPrintStandardizationDocument() {
+        function fallbackPrintStandardizationDocument(orientation = getStdDocPdfOrientation()) {
             const modal = document.getElementById('std-doc-modal');
             if (!modal || modal.classList.contains('hidden')) return;
+            const isLandscape = orientation !== 'portrait';
             document.body.classList.add('std-doc-printing');
+            if (isLandscape) document.body.classList.add('std-doc-printing-landscape');
+
+            let printStyle = document.getElementById('std-doc-print-orient-style');
+            if (!printStyle) {
+                printStyle = document.createElement('style');
+                printStyle.id = 'std-doc-print-orient-style';
+                document.head.appendChild(printStyle);
+            }
+            printStyle.textContent = isLandscape
+                ? '@media print { @page { size: landscape letter; margin: 0.5in; } }'
+                : '@media print { @page { size: portrait letter; margin: 0.5in; } }';
+
             const cleanup = () => {
-                document.body.classList.remove('std-doc-printing');
+                document.body.classList.remove('std-doc-printing', 'std-doc-printing-landscape');
+                if (printStyle) printStyle.textContent = '';
                 window.removeEventListener('afterprint', cleanup);
             };
             window.addEventListener('afterprint', cleanup);
@@ -8795,6 +8848,8 @@
             });
 
             const filename = getStdDocPdfFilename();
+            const orientation = getStdDocPdfOrientation();
+            const isLandscape = orientation !== 'portrait';
             let holder = null;
 
             try {
@@ -8802,7 +8857,7 @@
                     throw new Error('html2pdf unavailable');
                 }
 
-                const built = buildStdDocExportNode(paper);
+                const built = buildStdDocExportNode(paper, orientation);
                 holder = built.holder;
 
                 await html2pdf().set({
@@ -8810,8 +8865,14 @@
                     filename,
                     pagebreak: { mode: ['css', 'legacy'], avoid: ['.std-doc-wi-step', '.std-doc-table', 'tr', '.std-doc-header-grid'] },
                     image: { type: 'jpeg', quality: 0.97 },
-                    html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', windowWidth: 816 },
-                    jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+                    html2canvas: {
+                        scale: 2,
+                        useCORS: true,
+                        logging: false,
+                        backgroundColor: '#ffffff',
+                        windowWidth: isLandscape ? 1056 : 816
+                    },
+                    jsPDF: { unit: 'in', format: 'letter', orientation: isLandscape ? 'landscape' : 'portrait' }
                 }).from(built.exportNode).save();
 
                 showToast('PDF saved — check Downloads or Files');
@@ -8820,7 +8881,7 @@
                 if (typeof html2pdf === 'undefined') {
                     showToast('PDF library unavailable — opening print dialog', 'info');
                 }
-                fallbackPrintStandardizationDocument();
+                fallbackPrintStandardizationDocument(orientation);
             } finally {
                 if (holder?.parentNode) holder.parentNode.removeChild(holder);
                 btns.forEach((btn, i) => {
