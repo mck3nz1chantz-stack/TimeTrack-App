@@ -1,13 +1,14 @@
 // ============================================================
-//  NewStandard v4.0.2 - Core Logic (external file)
-//  P0/P1 hardening: escapeHtml, backup import, optional PIN, WTL alerts, audit trail
+//  NewStandard v4.0.5 - Core Logic (external file)
+//  Per-user notification preferences + dismissal rules (readBy/dismissedBy on shared tablet)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.3';
+        const APP_VERSION = '4.0.5';
         const DRAFT_REMINDER_DAYS = 7;
         const SECURITY_SETTINGS_KEY = 'stdwork_security_settings_v22';
         const NOTIFICATION_SETTINGS_KEY = 'stdwork_notification_settings_v22';
+        const NOTIFICATION_PREFS_KEY = 'stdwork_notification_prefs_v23';
         const NOTIFICATION_ID_COUNTER_KEY = 'stdwork_notification_id_counter_v22';
         const NOTIFICATION_PRUNE_DAYS = 90;
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
@@ -36,6 +37,7 @@
         let cycleElementLapIndex = 0;      // Next element index for Element Lap in cycles mode
         let cycleElementLapAnchor = 0;     // Main-timer ms at last Element Lap (split timing)
         let pendingDeleteStudyId = null;
+        let pendingRejectStudyId = null;
         let captureStudyId = null;         // loaded study id for in-place edits
         let captureChildStudyRefs = [];    // linked sub-process refs while in capture view
         let captureOpenStudyDetailsOnShow = false; // auto-open Study Details panel once on new study
@@ -71,6 +73,8 @@
             wtlApprovalNudgeDays: 3,
             wtlStaleSubmittedDays: 7
         };
+        let notificationPrefsByUser = {};
+        let notificationPrefsPanelOpen = false;
 
         // Modal / per-element timer state
         let modalLapIndex = null;
@@ -210,11 +214,105 @@
             const cutoff = Date.now() - NOTIFICATION_PRUNE_DAYS * 86400000;
             const before = notifications.length;
             notifications = notifications.filter(n => {
-                if (!n.read) return true;
+                const handled = n.read || (n.readBy && Object.keys(n.readBy).length > 0)
+                    || (n.dismissedBy && Object.keys(n.dismissedBy).length > 0);
+                if (!handled) return true;
                 const ts = n.createdAt ? new Date(n.createdAt).getTime() : 0;
                 return !ts || ts > cutoff;
             });
             if (notifications.length !== before) saveToStorage();
+        }
+
+        function getNotificationUserKey(user) {
+            if (!user) return '';
+            const cell = user.assignedCell || (user.assignedCells || []).join(',');
+            return `${user.role}|${user.name}|${cell}`;
+        }
+
+        function getDefaultNotificationPrefs(role) {
+            return {
+                approvals: true,
+                reminders: role === 'TMO',
+                alerts: role === 'WTL' || role === 'TMO' || role === 'ADMIN',
+                dismissOnOpen: false
+            };
+        }
+
+        function loadNotificationPrefs() {
+            try {
+                const raw = localStorage.getItem(NOTIFICATION_PREFS_KEY);
+                notificationPrefsByUser = raw ? JSON.parse(raw) : {};
+            } catch (_) {
+                notificationPrefsByUser = {};
+            }
+        }
+
+        function saveNotificationPrefs() {
+            localStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(notificationPrefsByUser));
+        }
+
+        function getNotificationPrefsForUser(user) {
+            if (!user) return getDefaultNotificationPrefs('TMO');
+            const key = getNotificationUserKey(user);
+            if (!notificationPrefsByUser[key]) {
+                notificationPrefsByUser[key] = getDefaultNotificationPrefs(user.role);
+            }
+            return notificationPrefsByUser[key];
+        }
+
+        function getNotificationCategory(type) {
+            if (type === 'approval_request' || type === 'study_approved' || type === 'study_rejected') return 'approvals';
+            if (type === 'draft_reminder') return 'reminders';
+            if (type === 'wtl_alert' || type === 'wtl_stale_submitted' || type === 'approval_nudge') return 'alerts';
+            return 'alerts';
+        }
+
+        function notificationMatchesUserPrefs(n, user) {
+            if (!user || !n) return false;
+            const prefs = getNotificationPrefsForUser(user);
+            const category = getNotificationCategory(n.type);
+            if (category === 'approvals') return prefs.approvals !== false;
+            if (category === 'reminders') return prefs.reminders !== false;
+            return prefs.alerts !== false;
+        }
+
+        function isNotificationDismissedForUser(n, user) {
+            if (!user || !n) return false;
+            return !!n.dismissedBy?.[getNotificationUserKey(user)];
+        }
+
+        function isNotificationReadForUser(n, user) {
+            if (!user || !n) return false;
+            if (isNotificationDismissedForUser(n, user)) return true;
+            const key = getNotificationUserKey(user);
+            if (n.readBy?.[key]) return true;
+            if (n.read && !n.readBy) return true;
+            return false;
+        }
+
+        function setNotificationReadForUser(n, user, read = true) {
+            if (!n || !user) return;
+            const key = getNotificationUserKey(user);
+            if (!n.readBy) n.readBy = {};
+            if (read) n.readBy[key] = new Date().toISOString();
+            else delete n.readBy[key];
+        }
+
+        function dismissNotificationForUser(n, user) {
+            if (!n || !user) return;
+            const key = getNotificationUserKey(user);
+            if (!n.dismissedBy) n.dismissedBy = {};
+            n.dismissedBy[key] = new Date().toISOString();
+            setNotificationReadForUser(n, user, true);
+        }
+
+        function markStudyNotificationsReadForUser(studyId, types, user) {
+            if (!user) return;
+            notifications.forEach(n => {
+                if (n.studyId === studyId && types.includes(n.type)) {
+                    setNotificationReadForUser(n, user, true);
+                }
+            });
         }
 
         function appendStudyHistory(study, action, note) {
@@ -233,6 +331,7 @@
             const labels = {
                 approval_request: 'APPROVAL',
                 study_approved: 'APPROVED',
+                study_rejected: 'REJECTED',
                 draft_reminder: 'REMINDER',
                 wtl_alert: 'ALERT',
                 wtl_stale_submitted: 'STALE',
@@ -620,6 +719,37 @@
             if (user.role === 'ADMIN') return true;
             if (user.role === 'WTL') return userHasAreaAccess(user, study.area || study.ownerCell);
             return false;
+        }
+
+        function canRejectStudy(user, study) {
+            return canApproveStudy(user, study);
+        }
+
+        function renderWtlApprovalButtons(studyId, compact = false) {
+            const study = studies.find(s => s.id === studyId);
+            if (!study || !canApproveStudy(currentUser, study)) return '';
+            const approveClass = compact
+                ? 'px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold min-h-[44px]'
+                : 'px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-sm font-semibold min-h-[44px]';
+            const rejectClass = compact
+                ? 'px-4 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-sm font-semibold min-h-[44px]'
+                : 'px-4 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-2xl text-sm font-semibold min-h-[44px]';
+            const approveLabel = '<i class="fa-solid fa-check mr-1" aria-hidden="true"></i>Approve';
+            const rejectLabel = '<i class="fa-solid fa-xmark mr-1" aria-hidden="true"></i>Reject';
+            return `<button type="button" onclick="approveStudy(${studyId}); event.stopImmediatePropagation();" class="${approveClass}" title="Approve study" aria-label="Approve study">${approveLabel}</button><button type="button" onclick="openRejectStudyModal(${studyId}); event.stopImmediatePropagation();" class="${rejectClass}" title="Reject study" aria-label="Reject study">${rejectLabel}</button>`;
+        }
+
+        function updateWtlReviewActions(study) {
+            const panel = document.getElementById('wtl-review-actions');
+            const buttons = document.getElementById('wtl-review-actions-buttons');
+            if (!panel || !buttons) return;
+            if (currentUser?.role === 'WTL' && study && canApproveStudy(currentUser, study)) {
+                panel.classList.remove('hidden');
+                buttons.innerHTML = renderWtlApprovalButtons(study.id, false);
+            } else {
+                panel.classList.add('hidden');
+                buttons.innerHTML = '';
+            }
         }
 
         function getStudyStatusBadge(study) {
@@ -1566,6 +1696,7 @@
             loadCompanyBranding();
             loadSecuritySettings();
             loadNotificationSettings();
+            loadNotificationPrefs();
             const savedAreas = localStorage.getItem('stdwork_areas_v20');
             const savedStudies = localStorage.getItem('stdwork_studies_v20');
             const savedDeleted = localStorage.getItem('stdwork_deleted_studies_v20');
@@ -2343,7 +2474,7 @@
                 'study-details-panel', 'takt-wact-modal', 'or-rate-modal', 'elemental-modal',
                 'std-doc-modal', 'manage-modal', 'admin-help-modal', 'admin-settings-modal', 'copy-template-modal',
                 'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'glossary-modal', 'delete-reason-modal',
-                'audit-log-modal'
+                'reject-reason-modal', 'audit-log-modal'
             ];
             for (const id of overlays) {
                 const el = document.getElementById(id);
@@ -2371,6 +2502,7 @@
                 'metric-info-modal': closeMetricInfo,
                 'glossary-modal': closeGlossaryModal,
                 'delete-reason-modal': closeDeleteReasonModal,
+                'reject-reason-modal': closeRejectReasonModal,
                 'audit-log-modal': closeAuditLogModal
             };
             const closeFn = closers[id];
@@ -4095,12 +4227,18 @@
             if (captureStudyId) {
                 const idx = studies.findIndex(s => s.id === captureStudyId);
                 if (idx >= 0) {
+                    const prior = studies[idx];
                     studies[idx] = {
-                        ...studies[idx],
+                        ...prior,
                         ...studyPayload,
-                        status: submitForApproval ? 'submitted' : (studies[idx].status || 'draft'),
-                        submittedAt: submitForApproval ? new Date().toISOString() : studies[idx].submittedAt,
-                        history: studies[idx].history || []
+                        status: submitForApproval ? 'submitted' : (prior.status || 'draft'),
+                        submittedAt: submitForApproval ? new Date().toISOString() : prior.submittedAt,
+                        history: prior.history || [],
+                        ...(submitForApproval ? {
+                            lastRejectionReason: null,
+                            rejectedAt: null,
+                            rejectedBy: null
+                        } : {})
                     };
                     savedStudyId = captureStudyId;
                 }
@@ -4165,9 +4303,7 @@
             study.approvedAt = new Date().toISOString();
             study.approvedBy = currentUser?.name || 'Unknown';
             appendStudyHistory(study, 'approved', `Approved by ${currentUser?.name || 'WTL'}`);
-            notifications.forEach(n => {
-                if (n.studyId === studyId && (n.type === 'approval_request' || n.type === 'approval_nudge')) n.read = true;
-            });
+            markStudyNotificationsReadForUser(studyId, ['approval_request', 'approval_nudge', 'wtl_stale_submitted'], currentUser);
             notifications.unshift({
                 id: generateNotificationId(),
                 type: 'study_approved',
@@ -4183,7 +4319,86 @@
             renderNotificationsPanel();
             renderStudiesList();
             syncNotificationBadge();
+            if (captureStudyId === studyId) updateWtlReviewActions(study);
             alert('Study approved.');
+        }
+
+        function openRejectStudyModal(studyId) {
+            const study = studies.find(s => s.id === studyId);
+            if (!study) return;
+            if (!canRejectStudy(currentUser, study)) {
+                alert('You do not have permission to reject this study.');
+                return;
+            }
+            pendingRejectStudyId = studyId;
+            const modal = document.getElementById('reject-reason-modal');
+            const input = document.getElementById('reject-reason-input');
+            if (!modal || !input) return;
+            input.value = '';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            input.focus();
+        }
+
+        function confirmRejectWithReason() {
+            const reasonInput = document.getElementById('reject-reason-input');
+            const reason = reasonInput?.value.trim() || '';
+            if (!reason) {
+                alert('Please provide a reason for rejection.');
+                return;
+            }
+            rejectStudy(pendingRejectStudyId, reason);
+            closeRejectReasonModal();
+        }
+
+        function closeRejectReasonModal() {
+            const modal = document.getElementById('reject-reason-modal');
+            if (modal) {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }
+            pendingRejectStudyId = null;
+        }
+
+        function rejectStudy(studyId, reason) {
+            const study = studies.find(s => s.id === studyId);
+            if (!study) return;
+            if (!canRejectStudy(currentUser, study)) {
+                alert('You do not have permission to reject this study.');
+                return;
+            }
+            const trimmedReason = (reason || '').trim();
+            if (!trimmedReason) {
+                alert('Please provide a reason for rejection.');
+                return;
+            }
+
+            study.status = 'draft';
+            study.submittedAt = null;
+            study.rejectedAt = new Date().toISOString();
+            study.rejectedBy = currentUser?.name || 'Unknown';
+            study.lastRejectionReason = trimmedReason;
+            appendStudyHistory(study, 'rejected', `Rejected by ${currentUser?.name || 'WTL'}: ${trimmedReason}`);
+
+            markStudyNotificationsReadForUser(studyId, ['approval_request', 'approval_nudge', 'wtl_stale_submitted'], currentUser);
+            notifications.unshift({
+                id: generateNotificationId(),
+                type: 'study_rejected',
+                studyId: study.id,
+                area: study.area || study.ownerCell,
+                forRole: 'TMO',
+                forCell: study.ownerCell || study.area,
+                message: `"${study.studyName || 'Study'}" rejected by ${currentUser?.name || 'WTL'}: ${trimmedReason}`,
+                createdAt: new Date().toISOString(),
+                read: false
+            });
+
+            saveToStorage();
+            renderNotificationsPanel();
+            renderStudiesList();
+            syncNotificationBadge();
+            if (captureStudyId === studyId) updateWtlReviewActions(study);
+            alert('Study rejected and returned to the TMO for revision.');
         }
 
         function deleteStudy(studyId) {
@@ -4327,6 +4542,8 @@
         function getNotificationsForUser(user) {
             if (!user) return [];
             return notifications.filter(n => {
+                if (isNotificationDismissedForUser(n, user)) return false;
+                if (!notificationMatchesUserPrefs(n, user)) return false;
                 if (user.role === 'ADMIN') return true;
                 if (n.forRole === 'WTL' && user.role === 'WTL') return userHasAreaAccess(user, n.area);
                 if (n.forRole === 'TMO' && user.role === 'TMO') {
@@ -4337,8 +4554,8 @@
         }
 
         function applyNotificationFilter(items) {
-            if (notificationFilter === 'unread') return items.filter(n => !n.read);
-            if (notificationFilter === 'approvals') return items.filter(n => n.type === 'approval_request' || n.type === 'study_approved');
+            if (notificationFilter === 'unread') return items.filter(n => !isNotificationReadForUser(n, currentUser));
+            if (notificationFilter === 'approvals') return items.filter(n => n.type === 'approval_request' || n.type === 'study_approved' || n.type === 'study_rejected');
             if (notificationFilter === 'reminders') return items.filter(n => n.type === 'draft_reminder');
             if (notificationFilter === 'alerts') {
                 return items.filter(n => n.type === 'wtl_alert' || n.type === 'wtl_stale_submitted' || n.type === 'approval_nudge');
@@ -4353,7 +4570,7 @@
         function syncNotificationBadge() {
             const badge = document.getElementById('notification-count');
             if (!badge || !currentUser) return;
-            const unread = getNotificationsForUser(currentUser).filter(n => !n.read).length;
+            const unread = getNotificationsForUser(currentUser).filter(n => !isNotificationReadForUser(n, currentUser)).length;
             badge.textContent = unread > 99 ? '99+' : (unread > 0 ? String(unread) : '');
             badge.classList.toggle('hidden', unread === 0);
         }
@@ -4382,8 +4599,8 @@
             const summary = document.getElementById('notifications-panel-summary');
             if (!summary || !currentUser) return;
             const all = getNotificationsForUser(currentUser);
-            const unread = all.filter(n => !n.read).length;
-            const pendingApprovals = all.filter(n => n.type === 'approval_request' && !n.read).length;
+            const unread = all.filter(n => !isNotificationReadForUser(n, currentUser)).length;
+            const pendingApprovals = all.filter(n => n.type === 'approval_request' && !isNotificationReadForUser(n, currentUser)).length;
             let text = unread > 0 ? `${unread} unread` : 'All caught up';
             if (currentUser.role === 'WTL' && pendingApprovals > 0) {
                 text += ` • ${pendingApprovals} pending approval${pendingApprovals === 1 ? '' : 's'}`;
@@ -4402,6 +4619,7 @@
         }
 
         function openNotificationsView() {
+            syncNotificationPrefsUI();
             switchView('notifications');
         }
 
@@ -4409,10 +4627,18 @@
             syncNotificationFilterChips();
             updateNotificationsPanelSummary();
             const markAllBtn = document.getElementById('notifications-mark-all-btn');
+            const dismissReadBtn = document.getElementById('notifications-dismiss-read-btn');
             const items = getVisibleNotifications();
+            const userNotifs = getNotificationsForUser(currentUser);
             if (markAllBtn) {
-                const hasUnread = getNotificationsForUser(currentUser).some(n => !n.read);
+                const hasUnread = userNotifs.some(n => !isNotificationReadForUser(n, currentUser));
                 markAllBtn.classList.toggle('hidden', !hasUnread);
+            }
+            if (dismissReadBtn) {
+                const hasRead = userNotifs.some(n =>
+                    isNotificationReadForUser(n, currentUser) && !isNotificationDismissedForUser(n, currentUser)
+                );
+                dismissReadBtn.classList.toggle('hidden', !hasRead);
             }
             renderNotificationsToContainer('notifications-panel-list', items);
         }
@@ -4430,12 +4656,13 @@
             container.innerHTML = '';
             items.forEach(n => {
                 const card = document.createElement('div');
-                card.className = `border rounded-2xl p-4 mb-3 min-h-[52px] ${n.read ? 'bg-zinc-950 border-zinc-800 opacity-80' : 'bg-zinc-900 border-amber-500/40'}`;
+                const isRead = isNotificationReadForUser(n, currentUser);
+                card.className = `border rounded-2xl p-4 mb-3 min-h-[52px] ${isRead ? 'bg-zinc-950 border-zinc-800 opacity-80' : 'bg-zinc-900 border-amber-500/40'}`;
                 const time = n.createdAt ? new Date(n.createdAt).toLocaleString() : '';
                 const typeLabel = getNotificationTypeLabel(n.type);
                 const study = n.studyId ? studies.find(s => s.id === n.studyId) : null;
-                const approveBtn = (n.type === 'approval_request' && study && canApproveStudy(currentUser, study))
-                    ? `<button type="button" onclick="approveStudy(${n.studyId}); event.stopImmediatePropagation();" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs min-h-[44px]">Approve</button>`
+                const wtlActionButtons = (n.type === 'approval_request' && study)
+                    ? renderWtlApprovalButtons(n.studyId, true)
                     : '';
                 const safeTime = escapeHtml(time);
                 const safeArea = n.area ? escapeHtml(n.area) : '';
@@ -4447,9 +4674,12 @@
                                 <span class="text-amber-500/90 tracking-wider">${typeLabel}</span>
                                 <span>${safeTime}${safeArea ? ' • ' + safeArea : ''}</span>
                             </div>
-                            <div class="text-sm ${n.read ? 'text-zinc-300' : 'text-white font-medium'}">${safeMessage}</div>
+                            <div class="text-sm ${isRead ? 'text-zinc-300' : 'text-white font-medium'}">${safeMessage}</div>
                         </button>
-                        <div class="flex gap-2 shrink-0">${approveBtn}</div>
+                        <div class="flex flex-col gap-2 shrink-0 w-full sm:w-auto items-end">
+                            <div class="flex flex-wrap gap-2 justify-end">${wtlActionButtons}</div>
+                            <button type="button" onclick="dismissNotification(${n.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 rounded-xl text-xs min-h-[44px] min-w-[44px]" title="Dismiss for your account" aria-label="Dismiss notification"><i class="fa-solid fa-xmark mr-1" aria-hidden="true"></i>Dismiss</button>
+                        </div>
                     </div>`;
                 container.appendChild(card);
             });
@@ -4459,8 +4689,8 @@
             if (!currentUser) return;
             let changed = false;
             getNotificationsForUser(currentUser).forEach(n => {
-                if (!n.read) {
-                    n.read = true;
+                if (!isNotificationReadForUser(n, currentUser)) {
+                    setNotificationReadForUser(n, currentUser, true);
                     changed = true;
                 }
             });
@@ -4468,6 +4698,74 @@
             saveToStorage();
             syncNotificationBadge();
             renderNotificationsPanel();
+        }
+
+        function dismissNotification(notificationId) {
+            if (!currentUser) return;
+            const n = notifications.find(x => x.id === notificationId);
+            if (!n) return;
+            dismissNotificationForUser(n, currentUser);
+            saveToStorage();
+            syncNotificationBadge();
+            renderNotificationsPanel();
+        }
+
+        function dismissAllReadNotifications() {
+            if (!currentUser) return;
+            let changed = false;
+            getNotificationsForUser(currentUser).forEach(n => {
+                if (isNotificationReadForUser(n, currentUser) && !isNotificationDismissedForUser(n, currentUser)) {
+                    dismissNotificationForUser(n, currentUser);
+                    changed = true;
+                }
+            });
+            if (!changed) {
+                showToast('No read notifications to dismiss', 'info');
+                return;
+            }
+            saveToStorage();
+            syncNotificationBadge();
+            renderNotificationsPanel();
+            showToast('Dismissed read notifications');
+        }
+
+        function toggleNotificationPrefsPanel() {
+            notificationPrefsPanelOpen = !notificationPrefsPanelOpen;
+            const body = document.getElementById('notifications-prefs-body');
+            const toggleBtn = document.getElementById('notifications-prefs-toggle-btn');
+            if (body) body.classList.toggle('hidden', !notificationPrefsPanelOpen);
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', notificationPrefsPanelOpen ? 'true' : 'false');
+            if (notificationPrefsPanelOpen) syncNotificationPrefsUI();
+        }
+
+        function syncNotificationPrefsUI() {
+            if (!currentUser) return;
+            const prefs = getNotificationPrefsForUser(currentUser);
+            const approvals = document.getElementById('notif-pref-approvals');
+            const reminders = document.getElementById('notif-pref-reminders');
+            const alerts = document.getElementById('notif-pref-alerts');
+            const dismissOnOpen = document.getElementById('notif-pref-dismiss-on-open');
+            const remindersWrap = document.getElementById('notif-pref-reminders-wrap');
+            if (approvals) approvals.checked = prefs.approvals !== false;
+            if (reminders) reminders.checked = prefs.reminders !== false;
+            if (alerts) alerts.checked = prefs.alerts !== false;
+            if (dismissOnOpen) dismissOnOpen.checked = !!prefs.dismissOnOpen;
+            if (remindersWrap) remindersWrap.classList.toggle('hidden', currentUser.role !== 'TMO' && currentUser.role !== 'ADMIN');
+        }
+
+        function saveNotificationPrefsFromPanel() {
+            if (!currentUser) return;
+            const key = getNotificationUserKey(currentUser);
+            const prefs = getNotificationPrefsForUser(currentUser);
+            prefs.approvals = !!document.getElementById('notif-pref-approvals')?.checked;
+            prefs.reminders = !!document.getElementById('notif-pref-reminders')?.checked;
+            prefs.alerts = !!document.getElementById('notif-pref-alerts')?.checked;
+            prefs.dismissOnOpen = !!document.getElementById('notif-pref-dismiss-on-open')?.checked;
+            notificationPrefsByUser[key] = prefs;
+            saveNotificationPrefs();
+            syncNotificationBadge();
+            renderNotificationsPanel();
+            showToast('Notification preferences saved');
         }
 
         function maybeCreateWtlStaleSubmittedAlerts() {
@@ -4510,7 +4808,7 @@
             const cutoff = Date.now() - days * 86400000;
             let added = false;
             getNotificationsForUser(currentUser).forEach(n => {
-                if (n.type !== 'approval_request' || n.read) return;
+                if (n.type !== 'approval_request' || isNotificationReadForUser(n, currentUser)) return;
                 const ts = n.createdAt ? new Date(n.createdAt).getTime() : 0;
                 if (Number.isNaN(ts) || ts > cutoff) return;
                 const exists = notifications.some(x =>
@@ -4632,8 +4930,10 @@
 
         function handleNotificationClick(notificationId) {
             const n = notifications.find(x => x.id === notificationId);
-            if (!n) return;
-            n.read = true;
+            if (!n || !currentUser) return;
+            setNotificationReadForUser(n, currentUser, true);
+            const prefs = getNotificationPrefsForUser(currentUser);
+            if (prefs.dismissOnOpen) dismissNotificationForUser(n, currentUser);
             saveToStorage();
             syncNotificationBadge();
             renderNotificationsPanel();
@@ -4727,9 +5027,10 @@
                 const childApprovalNote = (!childApproval.ok && getStudyStatus(study) === 'submitted')
                     ? ' • <span class="text-amber-400">awaiting child approvals</span>' : '';
                 const statusBadge = getStudyStatusBadge(study);
-                const approveBtn = canApprove
-                    ? `<button onclick="approveStudy(${study.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-xs min-h-[44px]" title="Approve study" aria-label="Approve study"><i class="fa-solid fa-check mr-1"></i>Approve</button>`
+                const rejectionNote = (getStudyStatus(study) === 'draft' && study.lastRejectionReason)
+                    ? ` • <span class="text-red-400">rejected: ${escapeHtml(study.lastRejectionReason)}</span>`
                     : '';
+                const approveBtn = canApprove ? renderWtlApprovalButtons(study.id, false) : '';
 
                 const safeName = escapeHtml(study.studyName || 'Untitled');
                 const safeArea = escapeHtml(study.area || '');
@@ -4740,11 +5041,11 @@
                     <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
                         <div class="flex-1 min-w-0">
                             <div class="font-semibold flex items-center gap-x-2 flex-wrap">${safeName} ${modeLabel} ${compositeBadge} ${statusBadge}</div>
-                            <div class="text-sm text-zinc-400 mt-0.5 break-words">${safeArea}${safeStation ? ' • ' + safeStation : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}${childApprovalNote}</div>
+                            <div class="text-sm text-zinc-400 mt-0.5 break-words">${safeArea}${safeStation ? ' • ' + safeStation : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}${childApprovalNote}${rejectionNote}</div>
                             <div class="text-xs text-zinc-500 mt-1">by ${safeCreatedBy} • ${safeDate}</div>
                         </div>
                         <div class="flex flex-col gap-2 w-full sm:w-auto sm:items-end shrink-0">
-                            ${approveBtn}
+                            ${approveBtn ? `<div class="flex flex-wrap gap-2 justify-end w-full sm:w-auto">${approveBtn}</div>` : ''}
                             <button onclick="loadStudyIntoCapture(${study.id}, ${canEdit})" class="w-full sm:w-auto px-4 py-2 ${canEdit ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-zinc-800 hover:bg-zinc-700'} rounded-2xl text-sm min-h-[44px] text-center">
                                 ${canEdit ? 'Load & Edit' : 'View Only'}
                             </button>
@@ -4812,6 +5113,8 @@
             const avg = document.getElementById('avg-cycle');
             const finalize = document.getElementById('finalize-section');
             const allowance = document.getElementById('allowance-input');
+
+            updateWtlReviewActions(null);
 
             if (studyName) studyName.value = '';
             if (stationInput) stationInput.value = '';
@@ -6645,22 +6948,30 @@
 
             const banner = document.getElementById('role-warning-banner');
             if (banner) {
+                banner.classList.remove('bg-blue-950/60', 'border-blue-800', 'text-blue-300', 'bg-amber-950/60', 'border-amber-800', 'text-amber-300', 'bg-red-950/60', 'border-red-800', 'text-red-300');
                 if (!canEdit && currentUser?.role === 'WTL') {
                     banner.classList.remove('hidden');
                     banner.classList.add('bg-amber-950/60', 'border-amber-800', 'text-amber-300');
                     const approveHint = canApproveStudy(currentUser, study)
-                        ? ' Approve from Studies list or the Notifications panel.'
+                        ? ' Approve or reject from Studies list or the Notifications panel.'
                         : '';
                     banner.innerHTML = `<i class="fa-solid fa-clipboard-check mr-2"></i> <strong>WTL REVIEW</strong> — Read-only review mode.${approveHint}`;
+                } else if (canEdit && currentUser?.role === 'TMO' && study.lastRejectionReason) {
+                    banner.classList.remove('hidden');
+                    banner.classList.add('bg-red-950/60', 'border-red-800', 'text-red-300');
+                    const safeReason = escapeHtml(study.lastRejectionReason);
+                    const safeRejector = escapeHtml(study.rejectedBy || 'WTL');
+                    banner.innerHTML = `<i class="fa-solid fa-circle-xmark mr-2"></i> <strong>REJECTED</strong> — Returned by ${safeRejector}. Reason: ${safeReason}. Revise and resubmit when ready.`;
                 } else if (!canEdit && currentUser && currentUser.role !== 'ADMIN') {
                     banner.classList.remove('hidden');
                     banner.classList.add('bg-blue-950/60', 'border-blue-800', 'text-blue-300');
                     banner.innerHTML = `<i class="fa-solid fa-lock mr-2"></i> <strong>READ-ONLY</strong> — Editing disabled (different cell).`;
                 } else {
                     banner.classList.add('hidden');
-                    banner.classList.remove('bg-blue-950/60', 'border-blue-800', 'text-blue-300', 'bg-amber-950/60', 'border-amber-800', 'text-amber-300');
                 }
             }
+
+            updateWtlReviewActions(study);
 
             renderLinkedStudiesPanel();
             updateLinkStudiesButtonVisibility();
@@ -6831,6 +7142,7 @@
                 users,
                 notifications,
                 notificationSettings,
+                notificationPrefsByUser,
                 securitySettings: { pinEnabled: securitySettings.pinEnabled, rolePins: { ADMIN: '***', WTL: '***', TMO: '***' } }
             };
             const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
@@ -6910,6 +7222,10 @@
                             wtlStaleSubmittedDays: Math.max(1, parseInt(data.notificationSettings.wtlStaleSubmittedDays, 10) || 7)
                         };
                         saveNotificationSettings();
+                    }
+                    if (data.notificationPrefsByUser && typeof data.notificationPrefsByUser === 'object') {
+                        notificationPrefsByUser = data.notificationPrefsByUser;
+                        saveNotificationPrefs();
                     }
                     pruneOldNotifications();
                     saveToStorage();

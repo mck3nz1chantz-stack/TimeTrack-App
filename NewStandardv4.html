@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v4.0.3 – Record Element button UX (pill shape, haptic, hover feedback) -->
+<!-- NewStandard v4.0.5 – Per-user notification preferences + dismissal rules -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v4.0.3</title>
+    <title>NewStandard • Standardized Work Studio v4.0.5</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -249,7 +249,7 @@
         #line-report-comparison th, #line-report-comparison td { padding: 0.5rem 0.75rem; }
 
         /* Modals */
-        #manage-modal > div, #delete-reason-modal > div, #audit-log-modal > div, #elemental-modal > div,
+        #manage-modal > div, #delete-reason-modal > div, #reject-reason-modal > div, #audit-log-modal > div, #elemental-modal > div,
         #takt-wact-modal > div, #or-rate-modal > div, #line-report-modal > div, #copy-template-modal > div,
         #admin-settings-modal > div, #metric-info-modal > div, #std-doc-modal > div, #study-details-panel > div {
             background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important;
@@ -756,7 +756,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.3</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.5</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -975,7 +975,11 @@
     <!-- ========== CAPTURE / STUDY VIEW ========== -->
     <div id="view-capture" class="view hidden max-w-6xl mx-auto px-4 sm:px-6 py-6">
         <div id="role-warning-banner" class="hidden mb-4 px-4 py-2.5 rounded-2xl text-sm border"></div>
-        
+        <div id="wtl-review-actions" class="hidden mb-4 bg-zinc-900 border border-amber-500/40 rounded-3xl p-4">
+            <div class="text-sm text-zinc-400 mb-3">Submitted study awaiting your review.</div>
+            <div id="wtl-review-actions-buttons" class="flex flex-wrap gap-2"></div>
+        </div>
+
         <!-- Zone 1: Timer hero (timer-first — metadata in Study Details panel) -->
         <div id="capture-hero-zone" class="mb-5">
             <div class="mb-4" id="tour-mode-toggle">
@@ -1291,7 +1295,37 @@
                     <h2 class="text-2xl font-display">Notifications</h2>
                     <p id="notifications-panel-summary" class="text-sm text-zinc-400 mt-1">Approval requests, reminders, and status updates for your role.</p>
                 </div>
-                <button type="button" onclick="markAllNotificationsRead()" id="notifications-mark-all-btn" class="shrink-0 px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px]">Mark all read</button>
+                <div class="flex flex-wrap gap-2 shrink-0">
+                    <button type="button" onclick="toggleNotificationPrefsPanel()" id="notifications-prefs-toggle-btn" class="px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px] flex items-center gap-x-2">
+                        <i class="fa-solid fa-sliders" aria-hidden="true"></i> Preferences
+                    </button>
+                    <button type="button" onclick="markAllNotificationsRead()" id="notifications-mark-all-btn" class="px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px]">Mark all read</button>
+                    <button type="button" onclick="dismissAllReadNotifications()" id="notifications-dismiss-read-btn" class="hidden px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl text-sm min-h-[44px]">Dismiss read</button>
+                </div>
+            </div>
+            <div id="notifications-prefs-panel" class="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
+                <div id="notifications-prefs-body" class="hidden p-4 border-t border-zinc-800">
+                    <p class="text-xs text-zinc-500 mb-4">Saved per user on this device — WTL and TMO inboxes stay separate on shared tablets.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                        <label class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                            <input type="checkbox" id="notif-pref-approvals" class="w-5 h-5 rounded border-zinc-600">
+                            <span class="text-sm text-zinc-300">Approval updates</span>
+                        </label>
+                        <label id="notif-pref-reminders-wrap" class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                            <input type="checkbox" id="notif-pref-reminders" class="w-5 h-5 rounded border-zinc-600">
+                            <span class="text-sm text-zinc-300">Draft reminders</span>
+                        </label>
+                        <label class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                            <input type="checkbox" id="notif-pref-alerts" class="w-5 h-5 rounded border-zinc-600">
+                            <span class="text-sm text-zinc-300">Alerts &amp; nudges</span>
+                        </label>
+                        <label class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                            <input type="checkbox" id="notif-pref-dismiss-on-open" class="w-5 h-5 rounded border-zinc-600">
+                            <span class="text-sm text-zinc-300">Dismiss when opened</span>
+                        </label>
+                    </div>
+                    <button type="button" onclick="saveNotificationPrefsFromPanel()" class="w-full sm:w-auto px-6 py-2.5 bg-violet-700 hover:bg-violet-600 text-white font-semibold rounded-2xl text-sm min-h-[44px]">Save preferences</button>
+                </div>
             </div>
             <div id="notifications-filter-bar" class="flex flex-wrap gap-2" role="tablist" aria-label="Filter notifications">
                 <button type="button" role="tab" id="notif-filter-all" onclick="setNotificationFilter('all')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-amber-500 text-zinc-950">All</button>
@@ -1319,6 +1353,24 @@
             <div class="px-6 py-4 border-t border-zinc-700 flex justify-end gap-3">
                 <button onclick="closeDeleteReasonModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700">Cancel</button>
                 <button onclick="confirmDeleteWithReason()" class="px-6 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold">Delete Study</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reject Reason Modal -->
+    <div id="reject-reason-modal" onclick="if (event.target.id === 'reject-reason-modal') closeRejectReasonModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[420px]">
+            <div class="px-6 py-4 border-b border-zinc-700">
+                <div class="font-semibold text-xl">Reject Study</div>
+                <div class="text-xs text-zinc-400">Return this study to the TMO for revision. A reason is required.</div>
+            </div>
+            <div class="p-6">
+                <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="reject-reason-input">REASON FOR REJECTION (required)</label>
+                <textarea id="reject-reason-input" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-sm h-24 min-h-[44px]" placeholder="e.g. Missing key points on element 3, allowance needs justification..."></textarea>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end gap-3">
+                <button type="button" onclick="closeRejectReasonModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Cancel</button>
+                <button type="button" onclick="confirmRejectWithReason()" class="px-6 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold min-h-[44px]">Reject Study</button>
             </div>
         </div>
     </div>
@@ -2205,6 +2257,6 @@
 
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="newstandard-v4.js"></script>
+    <script src="newstandard-v4.js?v=4.0.5"></script>
 </body>
 </html>

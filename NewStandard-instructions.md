@@ -16,7 +16,7 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v4.0.3** |
+| **Current version** | **v4.0.5** |
 | **Primary files** | `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
@@ -84,7 +84,14 @@ This role sits **between the user and Grok Build**. It:
 
 ---
 
-## Current State (July 2026 — v4.0.3)
+## Current State (July 2026 — v4.0.5)
+
+### Shipped in v4.0.5
+- **Per-user notification preferences** — approvals / reminders / alerts toggles + dismiss-on-open; stored per user key on shared tablets (`stdwork_notification_prefs_v23`)
+- **Per-user dismissal rules** — `readBy` / `dismissedBy` on each notification; Dismiss per card; Dismiss read bulk action; badge/unread counts per logged-in user
+
+### Shipped in v4.0.4
+- **Study rejection flow** — WTL rejects submitted study with required reason; study returns to `draft`; TMO notified (`study_rejected`); `study.history[]` audit entry; rejection reason shown in studies list and capture banner
 
 ### Shipped in v4.0.3
 - **Record Element UX** — pill-shaped full-width button, desktop hover/press feedback, mobile haptic, Cycle Reset centered underneath on desktop/iPad
@@ -367,9 +374,7 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 2. Incomplete-standard **draft reminders** for TMOs (7-day threshold, area-scoped)
 
 **Next slices (in order — each fully reviewed before the next):**
-1. Study **rejection** flow (WTL reject with reason → TMO notified)
-2. Notification preferences and per-user dismissal rules
-3. Bulk WTL actions (approve multiple from notifications panel)
+1. Bulk WTL actions (approve multiple from notifications panel)
 4. Study history viewer in capture or studies list
 
 **Rules for WTL work:**
@@ -386,4 +391,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v4.0.2 (P0/P1 hardening: escapeHtml, backup import, optional PIN, WTL alerts, audit trail)*
+*Last updated: July 2026 — NewStandard v4.0.5 (per-user notification preferences + dismissal rules)*
