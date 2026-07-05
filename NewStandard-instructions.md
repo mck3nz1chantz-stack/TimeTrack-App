@@ -377,7 +377,7 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 2. Incomplete-standard **draft reminders** for TMOs (7-day threshold, area-scoped)
 
 **Next slices (in order — each fully reviewed before the next):**
-4. Study history viewer in capture or studies list
+1. Study history viewer in capture or studies list
 
 **Rules for WTL work:**
 - Extend existing `notifications[]` model and `saveToStorage()` — no parallel persistence layer
