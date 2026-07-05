@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v4.0.12 – Share app link + QR -->
+<!-- NewStandard v4.0.13 – Share data disclaimer -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v4.0.12</title>
+    <title>NewStandard • Standardized Work Studio v4.0.13</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -820,6 +820,23 @@
             height: 200px;
             border-radius: 0.35rem;
         }
+        .share-app-disclaimer {
+            display: flex;
+            gap: 0.6rem;
+            align-items: flex-start;
+            padding: 0.65rem 0.75rem;
+            border-radius: 0.85rem;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            background: rgba(251, 191, 36, 0.08);
+            font-size: 0.72rem;
+            line-height: 1.45;
+            color: #d4d4d8;
+        }
+        .share-app-disclaimer i {
+            color: #fbbf24;
+            margin-top: 0.1rem;
+            flex-shrink: 0;
+        }
 
         /* Admin manage modal — mobile-friendly tabs */
         #manage-modal > div {
@@ -883,7 +900,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.12</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.13</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -993,6 +1010,7 @@
             <button type="button" onclick="openShareAppModal()" class="w-full mt-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold py-3.5 rounded-2xl text-sm min-h-[48px] flex items-center justify-center gap-x-2 border border-zinc-700">
                 <i class="fa-solid fa-share-nodes text-amber-400" aria-hidden="true"></i> Share app link or QR code
             </button>
+            <p class="text-[10px] text-zinc-500 text-center mt-2 leading-snug px-1">Each device keeps its own studies — sharing only opens the app, not your data.</p>
         </div>
     </div>
 
@@ -1023,7 +1041,7 @@
             <div onclick="openShareAppModal()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-5 cursor-pointer min-h-[44px]">
                 <i class="fa-solid fa-share-nodes text-amber-400 text-2xl mb-3"></i>
                 <div class="font-semibold">Share App</div>
-                <p class="text-[10px] text-zinc-500 mt-1 leading-snug">Copy link or QR for shop-floor tablets</p>
+                <p class="text-[10px] text-zinc-500 mt-1 leading-snug">Link or QR — each device keeps its own studies</p>
             </div>
             <div onclick="showGlobalSettings()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-emerald-500 rounded-3xl p-5 cursor-pointer">
                 <i class="fa-solid fa-sliders-h text-emerald-400 text-2xl mb-3"></i>
@@ -2323,7 +2341,8 @@
             <div class="p-6 overflow-auto flex-1 space-y-5">
                 <section class="bg-zinc-950 border border-amber-800/50 rounded-2xl p-4">
                     <div class="text-xs text-amber-400 tracking-widest mb-2">SHARE APP</div>
-                    <p class="text-sm text-zinc-400 mb-3 leading-relaxed">Send coworkers the link or let them scan a QR code to open NewStandard on their phone or tablet. Each device keeps its own studies.</p>
+                    <p class="text-sm text-zinc-400 mb-3 leading-relaxed">Send coworkers the link or let them scan a QR code to open NewStandard on their phone or tablet.</p>
+                    <p class="share-app-disclaimer mb-3" role="note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span><strong class="text-zinc-300">Data stays on each device.</strong> Sharing the link or QR only opens the app — it does not copy studies, settings, or PDFs from this device.</span></p>
                     <button type="button" onclick="openShareAppModal()" class="w-full px-5 py-3 bg-amber-600 hover:bg-amber-500 text-zinc-950 font-semibold rounded-2xl min-h-[48px] flex items-center justify-center gap-x-2">
                         <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share link or QR code
                     </button>
@@ -2475,6 +2494,7 @@
                 <button type="button" onclick="closeShareAppModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Close share dialog">×</button>
             </div>
             <div class="p-5 sm:p-6 overflow-auto flex-1 space-y-4">
+                <p class="share-app-disclaimer m-0" role="note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span><strong class="text-zinc-300">Each device keeps its own studies.</strong> Sharing this link or QR code only opens the app — it does not copy studies, settings, or PDFs from your device.</span></p>
                 <div class="share-url-row">
                     <input id="share-app-url" type="text" readonly class="w-full bg-zinc-950 border border-zinc-700 rounded-2xl px-4 py-3 text-sm min-h-[48px]" aria-label="App link">
                     <button type="button" onclick="copyAppShareLink()" class="shrink-0 px-5 py-3 bg-zinc-800 hover:bg-zinc-700 text-white font-semibold rounded-2xl min-h-[48px] flex items-center justify-center gap-x-2 border border-zinc-700">
@@ -2525,6 +2545,6 @@
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js" crossorigin="anonymous"></script>
-    <script src="newstandard-v4.js?v=4.0.12"></script>
+    <script src="newstandard-v4.js?v=4.0.13"></script>
 </body>
 </html>

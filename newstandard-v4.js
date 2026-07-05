@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0.12 - Core Logic (external file)
+//  NewStandard v4.0.13 - Core Logic (external file)
 //  Dormant Ignition-ready integration (SCADA handoff export)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.12';
+        const APP_VERSION = '4.0.13';
         const INTEGRATION_SETTINGS_KEY = 'stdwork_integration_settings_v24';
         const SCADA_HANDOFF_SCHEMA = 1;
         const DRAFT_REMINDER_DAYS = 7;
