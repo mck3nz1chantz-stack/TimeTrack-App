@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v4.0.8 – Toast feedback, P2 self-tests, SW legacy cleanup -->
+<!-- NewStandard v4.0.9 – Dormant Ignition-ready SCADA handoff export -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v4.0.8</title>
+    <title>NewStandard • Standardized Work Studio v4.0.9</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -756,7 +756,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.8</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.9</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -1610,6 +1610,29 @@
                         <div class="text-xs text-zinc-500 pb-2">Standard Time = Avg × (1 + allowance%)</div>
                     </div>
                 </div>
+                <div id="scada-mapping-section" class="hidden">
+                    <div class="text-[10px] font-medium text-sky-400 tracking-widest mb-1">PLANT INTEGRATION (OPTIONAL)</div>
+                    <p class="text-xs text-zinc-500 mb-3 leading-snug">Ignition tag paths for HMI handoff — only used when Admin enables <strong class="text-zinc-400">Ignition-ready</strong> mode. Offline timing is unchanged.</p>
+                    <div class="grid grid-cols-1 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="scada-line-tag">LINE TAG PATH</label>
+                            <input id="scada-line-tag" type="text" placeholder="e.g. ASM02/Line1" oninput="onScadaMappingChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-sky-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="scada-station-tag">STATION TAG PATH</label>
+                            <input id="scada-station-tag" type="text" placeholder="e.g. ASM02/Station2" oninput="onScadaMappingChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-sky-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="scada-cycle-complete-tag">CYCLE COMPLETE TAG (optional)</label>
+                            <input id="scada-cycle-complete-tag" type="text" placeholder="e.g. ASM02/Station2/CycleComplete" oninput="onScadaMappingChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-sky-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="scada-part-count-tag">PART COUNT TAG (optional)</label>
+                            <input id="scada-part-count-tag" type="text" placeholder="e.g. ASM02/Station2/PartCount" oninput="onScadaMappingChange()" class="w-full bg-zinc-900 border border-zinc-800 focus:border-sky-500 rounded-2xl px-4 py-3 text-base font-mono min-h-[48px]">
+                        </div>
+                    </div>
+                    <button type="button" onclick="suggestScadaTagsForCapture()" class="mt-3 w-full px-4 py-3 text-sm bg-zinc-800 hover:bg-sky-500/20 text-sky-300 rounded-2xl border border-sky-800/60 min-h-[44px]"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Suggest tags from area + station</button>
+                </div>
                 <div class="flex flex-col gap-2 pt-1">
                     <button id="link-studies-btn" type="button" onclick="openLinkStudiesModal()" class="hidden flex items-center justify-center gap-x-2 px-4 py-3 text-sm bg-zinc-800 hover:bg-zinc-700 text-violet-300 rounded-2xl border border-violet-800 w-full min-h-[44px]" title="Link atomic studies as sub-processes" aria-label="Link sub-process studies">
                         <i class="fa-solid fa-link"></i> <span>Link Sub-Processes</span>
@@ -2187,6 +2210,32 @@
                     </div>
                     <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" onchange="handleImportAllStudiesJSON(event)">
                 </section>
+                <section class="bg-zinc-950 border border-sky-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-sky-400 tracking-widest mb-2">PLANT INTEGRATION (DORMANT BY DEFAULT)</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Default <strong class="text-zinc-300">Standalone</strong> keeps all timing and PDF work offline with no plant connection. Enable <strong class="text-zinc-300">Ignition-ready</strong> to unlock optional tag mapping and SCADA handoff JSON exports for Herman Miller / Inductive Automation rollout later.</p>
+                    <div class="space-y-3 mb-4">
+                        <label class="flex items-start gap-3 min-h-[44px] cursor-pointer">
+                            <input id="integration-mode-standalone" name="integration-mode" type="radio" value="standalone" onchange="onIntegrationModeChange()" class="mt-1 rounded-full border-zinc-600 text-sky-500 focus:ring-sky-500 w-5 h-5">
+                            <span class="text-sm text-zinc-300"><strong class="text-zinc-100">Standalone</strong> — testing &amp; shop-floor use only (recommended now)</span>
+                        </label>
+                        <label class="flex items-start gap-3 min-h-[44px] cursor-pointer">
+                            <input id="integration-mode-ignition-ready" name="integration-mode" type="radio" value="ignition-ready" onchange="onIntegrationModeChange()" class="mt-1 rounded-full border-zinc-600 text-sky-500 focus:ring-sky-500 w-5 h-5">
+                            <span class="text-sm text-zinc-300"><strong class="text-zinc-100">Ignition-ready</strong> — tag mapping in Study Details + SCADA handoff downloads</span>
+                        </label>
+                    </div>
+                    <div id="integration-ignition-extras" class="hidden space-y-3 mb-4">
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="integration-plant-id">PLANT / SITE ID (optional)</label>
+                            <input id="integration-plant-id" type="text" placeholder="e.g. HM-Zeeland-ASM" class="w-full bg-zinc-900 border border-zinc-700 focus:border-sky-500 rounded-2xl px-4 py-3 text-base min-h-[48px]">
+                        </div>
+                        <label class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                            <input id="integration-auto-handoff" type="checkbox" class="rounded border-zinc-600 text-sky-500 focus:ring-sky-500 w-5 h-5">
+                            <span class="text-sm text-zinc-300">Auto-download SCADA handoff when a study is approved</span>
+                        </label>
+                        <button type="button" onclick="exportAllApprovedScadaHandoff()" class="w-full px-5 py-3 bg-zinc-800 hover:bg-sky-500/20 text-sky-300 font-semibold rounded-2xl border border-sky-800/60 min-h-[48px]"><i class="fa-solid fa-industry mr-1"></i> Download batch SCADA handoff (all approved)</button>
+                    </div>
+                    <button type="button" onclick="saveIntegrationSettingsFromUI()" class="w-full px-5 py-3 bg-sky-700 hover:bg-sky-600 text-white font-semibold rounded-2xl min-h-[52px]">Save plant integration settings</button>
+                </section>
                 <section class="bg-zinc-950 border border-amber-800/50 rounded-2xl p-4">
                     <div class="text-xs text-amber-400 tracking-widest mb-2">SHARED DEVICE SECURITY</div>
                     <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Optional 4–6 digit PIN per role for shop-floor tablets. Leave blank to disable PIN for that role.</p>
@@ -2282,6 +2331,6 @@
 
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="newstandard-v4.js?v=4.0.8"></script>
+    <script src="newstandard-v4.js?v=4.0.9"></script>
 </body>
 </html>

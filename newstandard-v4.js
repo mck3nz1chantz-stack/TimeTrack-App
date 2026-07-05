@@ -1,10 +1,12 @@
 // ============================================================
-//  NewStandard v4.0.8 - Core Logic (external file)
-//  Toast feedback (alert migration), P2 self-tests, SW legacy shell cleanup
+//  NewStandard v4.0.9 - Core Logic (external file)
+//  Dormant Ignition-ready integration (SCADA handoff export)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.8';
+        const APP_VERSION = '4.0.9';
+        const INTEGRATION_SETTINGS_KEY = 'stdwork_integration_settings_v24';
+        const SCADA_HANDOFF_SCHEMA = 1;
         const DRAFT_REMINDER_DAYS = 7;
         const SECURITY_SETTINGS_KEY = 'stdwork_security_settings_v22';
         const NOTIFICATION_SETTINGS_KEY = 'stdwork_notification_settings_v22';
@@ -75,6 +77,11 @@
         };
         let notificationPrefsByUser = {};
         let notificationPrefsPanelOpen = false;
+        let integrationSettings = {
+            mode: 'standalone',
+            plantId: '',
+            autoHandoffOnApprove: false
+        };
 
         // Modal / per-element timer state
         let modalLapIndex = null;
@@ -142,6 +149,273 @@
 
         function saveNotificationSettings() {
             localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(notificationSettings));
+        }
+
+        function loadIntegrationSettings() {
+            try {
+                const raw = localStorage.getItem(INTEGRATION_SETTINGS_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                integrationSettings = {
+                    mode: parsed.mode === 'ignition-ready' ? 'ignition-ready' : 'standalone',
+                    plantId: String(parsed.plantId || '').trim(),
+                    autoHandoffOnApprove: !!parsed.autoHandoffOnApprove
+                };
+            } catch (_) { /* keep defaults */ }
+        }
+
+        function saveIntegrationSettings() {
+            localStorage.setItem(INTEGRATION_SETTINGS_KEY, JSON.stringify(integrationSettings));
+        }
+
+        function isIgnitionReadyMode() {
+            return integrationSettings.mode === 'ignition-ready';
+        }
+
+        function syncIntegrationSettingsUI() {
+            const standalone = document.getElementById('integration-mode-standalone');
+            const ignitionReady = document.getElementById('integration-mode-ignition-ready');
+            const plantId = document.getElementById('integration-plant-id');
+            const autoHandoff = document.getElementById('integration-auto-handoff');
+            const extras = document.getElementById('integration-ignition-extras');
+            if (standalone) standalone.checked = integrationSettings.mode === 'standalone';
+            if (ignitionReady) ignitionReady.checked = integrationSettings.mode === 'ignition-ready';
+            if (plantId) plantId.value = integrationSettings.plantId || '';
+            if (autoHandoff) {
+                autoHandoff.checked = integrationSettings.autoHandoffOnApprove;
+                autoHandoff.disabled = !isIgnitionReadyMode();
+            }
+            if (extras) extras.classList.toggle('hidden', !isIgnitionReadyMode());
+        }
+
+        function onIntegrationModeChange() {
+            const ignitionReady = document.getElementById('integration-mode-ignition-ready');
+            integrationSettings.mode = ignitionReady?.checked ? 'ignition-ready' : 'standalone';
+            syncIntegrationSettingsUI();
+            syncScadaMappingSectionVisibility();
+            renderStudiesList();
+        }
+
+        function saveIntegrationSettingsFromUI() {
+            const plantId = document.getElementById('integration-plant-id');
+            const autoHandoff = document.getElementById('integration-auto-handoff');
+            integrationSettings.plantId = (plantId?.value || '').trim();
+            integrationSettings.autoHandoffOnApprove = isIgnitionReadyMode() && !!autoHandoff?.checked;
+            saveIntegrationSettings();
+            syncIntegrationSettingsUI();
+            syncScadaMappingSectionVisibility();
+            renderStudiesList();
+            showToast('Plant integration settings saved', 'success');
+        }
+
+        function normalizeScadaMapping(mapping) {
+            if (!mapping || typeof mapping !== 'object') return null;
+            const normalized = {
+                lineTag: String(mapping.lineTag || '').trim(),
+                stationTag: String(mapping.stationTag || '').trim(),
+                cycleCompleteTag: String(mapping.cycleCompleteTag || '').trim(),
+                partCountTag: String(mapping.partCountTag || '').trim()
+            };
+            const hasValue = Object.values(normalized).some(Boolean);
+            return hasValue ? normalized : null;
+        }
+
+        function suggestScadaTagsFromStudy(area, station) {
+            const areaSlug = (area || 'AREA').replace(/[^A-Za-z0-9]/g, '') || 'AREA';
+            const stationSlug = (station || 'Station').replace(/[^A-Za-z0-9]/g, '_').replace(/_+/g, '_') || 'Station';
+            const prefix = `${areaSlug}/${stationSlug}`;
+            return {
+                lineTag: `${areaSlug}/Line1`,
+                stationTag: prefix,
+                cycleCompleteTag: `${prefix}/CycleComplete`,
+                partCountTag: `${prefix}/PartCount`
+            };
+        }
+
+        function getScadaMappingFromUI() {
+            if (!isIgnitionReadyMode()) return null;
+            return normalizeScadaMapping({
+                lineTag: document.getElementById('scada-line-tag')?.value,
+                stationTag: document.getElementById('scada-station-tag')?.value,
+                cycleCompleteTag: document.getElementById('scada-cycle-complete-tag')?.value,
+                partCountTag: document.getElementById('scada-part-count-tag')?.value
+            });
+        }
+
+        function syncScadaMappingUI(study) {
+            const mapping = normalizeScadaMapping(study?.scadaMapping) || {};
+            const fields = [
+                ['scada-line-tag', mapping.lineTag],
+                ['scada-station-tag', mapping.stationTag],
+                ['scada-cycle-complete-tag', mapping.cycleCompleteTag],
+                ['scada-part-count-tag', mapping.partCountTag]
+            ];
+            fields.forEach(([id, value]) => {
+                const el = document.getElementById(id);
+                if (el) el.value = value || '';
+            });
+        }
+
+        function syncScadaMappingSectionVisibility() {
+            const section = document.getElementById('scada-mapping-section');
+            if (!section) return;
+            section.classList.toggle('hidden', !isIgnitionReadyMode());
+        }
+
+        function onScadaMappingChange() {
+            if (isReadOnlyMode()) return;
+            persistCaptureStudyFields();
+        }
+
+        function suggestScadaTagsForCapture() {
+            if (isReadOnlyMode()) return;
+            const area = document.getElementById('area-select')?.value?.trim() || '';
+            const station = document.getElementById('station-input')?.value?.trim() || '';
+            const suggested = suggestScadaTagsFromStudy(area, station);
+            Object.entries({
+                'scada-line-tag': suggested.lineTag,
+                'scada-station-tag': suggested.stationTag,
+                'scada-cycle-complete-tag': suggested.cycleCompleteTag,
+                'scada-part-count-tag': suggested.partCountTag
+            }).forEach(([id, value]) => {
+                const el = document.getElementById(id);
+                if (el) el.value = value;
+            });
+            persistCaptureStudyFields();
+            showToast('Suggested Ignition tag paths from area + station', 'info');
+        }
+
+        function buildScadaHandoffElements(study) {
+            const allowance = study.allowancePct || 12;
+            const elements = [];
+            if (study.workflowMode === 'cycles' && study.cycleTimes?.length) {
+                const avg = study.cycleTimes.reduce((a, b) => a + b, 0) / study.cycleTimes.length;
+                const stdMs = getStandardTime(Math.round(avg), allowance);
+                elements.push({
+                    order: 0,
+                    name: 'Full cycle',
+                    type: 'cycle',
+                    standardMs: stdMs,
+                    standardSec: Math.round(stdMs) / 1000,
+                    vaCategory: null
+                });
+            }
+            (study.laps || []).forEach((lap, i) => {
+                if (!isRegularElement(lap)) return;
+                const st = calculateStats(lap.observations || []);
+                if (!st.count) return;
+                const stdMs = getStandardTime(st.avg, allowance);
+                elements.push({
+                    order: lap.number || (i + 1),
+                    name: lap.name || `Element ${i + 1}`,
+                    type: 'element',
+                    standardMs: stdMs,
+                    standardSec: Math.round(stdMs) / 1000,
+                    vaCategory: normalizeVaCategory(lap.vaCategory),
+                    avgMs: st.avg,
+                    fluctPct: st.avg > 0 ? Math.round(((st.max - st.min) / st.avg) * 100) : null
+                });
+            });
+            return elements;
+        }
+
+        function buildScadaHandoffPayload(study) {
+            const metrics = getStudyMetrics(study);
+            const wactMs = getStudyWACT(study);
+            const mapped = normalizeScadaMapping(study.scadaMapping);
+            const suggested = suggestScadaTagsFromStudy(study.area, study.station);
+            const tagPaths = mapped || suggested;
+            return {
+                handoffSchema: SCADA_HANDOFF_SCHEMA,
+                generatedAt: new Date().toISOString(),
+                source: {
+                    app: 'NewStandard',
+                    version: APP_VERSION,
+                    integrationMode: integrationSettings.mode,
+                    plantId: integrationSettings.plantId || null
+                },
+                study: {
+                    id: study.id,
+                    name: study.studyName || 'Untitled',
+                    area: study.area || study.ownerCell || null,
+                    station: study.station || null,
+                    status: getStudyStatus(study),
+                    approvedAt: study.approvedAt || null,
+                    approvedBy: study.approvedBy || null,
+                    submittedAt: study.submittedAt || null,
+                    workflowMode: study.workflowMode || 'elements',
+                    allowancePct: study.allowancePct || 12,
+                    wactMs,
+                    wactSec: metrics.wactSec > 0 ? metrics.wactSec : (wactMs > 0 ? Math.round(wactMs / 1000) : null),
+                    taktSec: metrics.taktSec,
+                    headroomPct: metrics.headroomPct,
+                    targetCycleMs: wactMs > 0 ? wactMs : null,
+                    elements: buildScadaHandoffElements(study),
+                    scadaMapping: mapped
+                },
+                ignition: {
+                    platform: 'inductive-automation-ignition',
+                    tagPaths,
+                    suggestedTagPaths: suggested,
+                    ingestNotes: 'Drop this file on a plant file share or ingest via Ignition Gateway script. No live connection from the NewStandard tablet app.'
+                }
+            };
+        }
+
+        function downloadScadaHandoffFile(study) {
+            const payload = buildScadaHandoffPayload(study);
+            const safeArea = (study.area || 'area').replace(/[^a-z0-9]/gi, '_');
+            const safeName = (study.studyName || 'study').replace(/[^a-z0-9]/gi, '_');
+            const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
+            const link = document.createElement('a');
+            link.href = uri;
+            link.download = `NewStandard_SCADA_${safeArea}_${safeName}_handoff.json`;
+            link.click();
+        }
+
+        function exportScadaHandoff(studyId) {
+            const study = studies.find(s => s.id === studyId);
+            if (!study) return;
+            if (getStudyStatus(study) !== 'approved') {
+                showToast('SCADA handoff requires an approved study', 'warn');
+                return;
+            }
+            downloadScadaHandoffFile(study);
+            showToast('SCADA handoff downloaded', 'success');
+        }
+
+        function exportAllApprovedScadaHandoff() {
+            if (!currentUser || currentUser.role !== 'ADMIN') return;
+            const approved = studies.filter(s => getStudyStatus(s) === 'approved');
+            if (!approved.length) {
+                showToast('No approved studies to export', 'info');
+                return;
+            }
+            const payload = {
+                handoffSchema: SCADA_HANDOFF_SCHEMA,
+                batch: true,
+                generatedAt: new Date().toISOString(),
+                source: {
+                    app: 'NewStandard',
+                    version: APP_VERSION,
+                    integrationMode: integrationSettings.mode,
+                    plantId: integrationSettings.plantId || null
+                },
+                handoffs: approved.map(buildScadaHandoffPayload)
+            };
+            const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
+            const link = document.createElement('a');
+            link.href = uri;
+            link.download = `NewStandard_SCADA_batch_${new Date().toISOString().slice(0, 10)}.json`;
+            link.click();
+            showToast(`SCADA batch handoff downloaded (${approved.length} studies)`, 'success');
+        }
+
+        function maybeAutoDownloadScadaHandoff(study) {
+            if (!isIgnitionReadyMode() || !integrationSettings.autoHandoffOnApprove || !study) return;
+            if (getStudyStatus(study) !== 'approved') return;
+            downloadScadaHandoffFile(study);
+            showToast('SCADA handoff file downloaded', 'info');
         }
 
         function syncSecuritySettingsUI() {
@@ -1915,6 +2189,7 @@
             loadCompanyBranding();
             loadSecuritySettings();
             loadNotificationSettings();
+            loadIntegrationSettings();
             loadNotificationPrefs();
             const savedAreas = localStorage.getItem('stdwork_areas_v20');
             const savedStudies = localStorage.getItem('stdwork_studies_v20');
@@ -1984,10 +2259,12 @@
 
         function normalizeStudyComposition(study) {
             const childStudyRefs = normalizeChildStudyRefs(study.childStudyRefs || []);
+            const scadaMapping = normalizeScadaMapping(study.scadaMapping);
             return {
                 ...study,
                 childStudyRefs,
-                studyType: childStudyRefs.length > 0 ? 'composite' : 'atomic'
+                studyType: childStudyRefs.length > 0 ? 'composite' : 'atomic',
+                ...(scadaMapping ? { scadaMapping } : {})
             };
         }
 
@@ -2907,6 +3184,11 @@
             if (!panel) return;
             panel.classList.remove('hidden');
             panel.classList.add('flex');
+            syncScadaMappingSectionVisibility();
+            if (captureStudyId) {
+                const study = studies.find(s => s.id === captureStudyId);
+                syncScadaMappingUI(study);
+            }
             syncCaptureMetaReadOnly();
             updateCopyTemplateButtonVisibility();
             updateLinkStudiesButtonVisibility();
@@ -3101,7 +3383,8 @@
         function syncCaptureMetaReadOnly() {
             const readOnly = isReadOnlyMode();
             ['station-input', 'study-observed-operator', 'study-part-number', 'study-goal-study-sec', 'study-goal-process-sec',
-                'study-name', 'study-date', 'study-shift', 'study-shift-custom', 'allowance-input'].forEach(id => {
+                'study-name', 'study-date', 'study-shift', 'study-shift-custom', 'allowance-input',
+                'scada-line-tag', 'scada-station-tag', 'scada-cycle-complete-tag', 'scada-part-count-tag'].forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
                 el.disabled = readOnly;
@@ -3366,6 +3649,11 @@
                     study.workInstructions = JSON.parse(JSON.stringify(workInstructions));
                     study.childStudyRefs = normalizeChildStudyRefs(captureChildStudyRefs);
                     study.studyType = study.childStudyRefs.length > 0 ? 'composite' : 'atomic';
+                    if (isIgnitionReadyMode()) {
+                        const mapping = getScadaMappingFromUI();
+                        if (mapping) study.scadaMapping = mapping;
+                        else delete study.scadaMapping;
+                    }
                 }
             }
             saveToStorage();
@@ -4455,6 +4743,10 @@
                     wasteMs: vaBreakdown.wasteMs
                 }
             };
+            if (isIgnitionReadyMode()) {
+                const scadaMapping = getScadaMappingFromUI();
+                if (scadaMapping) studyPayload.scadaMapping = scadaMapping;
+            }
 
             let savedStudyId = null;
             if (captureStudyId) {
@@ -4473,6 +4765,7 @@
                             rejectedBy: null
                         } : {})
                     };
+                    if (isIgnitionReadyMode() && !studyPayload.scadaMapping) delete studies[idx].scadaMapping;
                     savedStudyId = captureStudyId;
                 }
             } else {
@@ -4587,6 +4880,7 @@
             if (!result.ok) return;
             finalizeStudyApprovalUi(studyId);
             showToast('Study approved.', 'success');
+            maybeAutoDownloadScadaHandoff(result.study);
         }
 
         function bulkApprovePendingStudies() {
@@ -5371,6 +5665,7 @@
                                 ${canDelete ? `<button onclick="deleteStudy(${study.id}); event.stopImmediatePropagation()" class="inline-flex items-center justify-center px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Delete study (moves to Audit Log for recovery)" aria-label="Delete study"><i class="fa-solid fa-trash"></i></button>` : ''}
                                 <button onclick="openStudyHistoryModal(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-violet-500/20 hover:border-violet-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px] relative" title="View submit / approve / reject history${historyCount ? ` (${historyCount} events)` : ''}" aria-label="Study history"><i class="fa-solid fa-clock-rotate-left text-violet-400"></i>${historyCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 flex items-center justify-center rounded-full bg-violet-600 text-white text-[9px] font-bold">${historyCount > 9 ? '9+' : historyCount}</span>` : ''}</button>
                                 <button onclick="exportStudyJSON(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export this study as JSON" aria-label="Export study as JSON"><i class="fa-solid fa-file-code"></i></button>
+                                ${isIgnitionReadyMode() && getStudyStatus(study) === 'approved' ? `<button onclick="exportScadaHandoff(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-sky-500/20 hover:border-sky-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Download Ignition SCADA handoff JSON" aria-label="Export SCADA handoff"><i class="fa-solid fa-industry text-sky-400"></i></button>` : ''}
                                 <button onclick="exportStudyCSV(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export study as CSV (elements/cycles)" aria-label="Export study as CSV"><i class="fa-solid fa-file-csv"></i></button>
                                 <button ${idx === 0 ? 'id="tour-std-doc-btn" ' : ''}onclick="openStandardizationDocumentFromStudy(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-amber-500/20 hover:border-amber-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Generate Standardization Document" aria-label="Generate Standardization Document"><i class="fa-solid fa-file-lines text-amber-400"></i></button>
                             </div>
@@ -5513,6 +5808,7 @@
             bindLoginEnterKey();
             updateAppVersionBadge();
             syncRecordElementButtonChrome();
+            syncScadaMappingSectionVisibility();
 
             if (currentUser) {
                 updateUserInfo();
@@ -6023,6 +6319,7 @@
             syncCompanyBrandingFormUI();
             syncSecuritySettingsUI();
             syncNotificationSettingsUI();
+            syncIntegrationSettingsUI();
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
@@ -7249,6 +7546,8 @@
                 ? JSON.parse(JSON.stringify(study.periodicWorkItems))
                 : [];
             captureChildStudyRefs = normalizeChildStudyRefs(study.childStudyRefs || []);
+            syncScadaMappingSectionVisibility();
+            syncScadaMappingUI(study);
 
             const useCycles = (study.workflowMode === 'cycles') || (cycleTimes.length > 0 && laps.length === 0);
             setWorkflowMode(useCycles ? 'cycles' : 'elements');
@@ -7464,6 +7763,7 @@
                 notifications,
                 notificationSettings,
                 notificationPrefsByUser,
+                integrationSettings,
                 securitySettings: { pinEnabled: securitySettings.pinEnabled, rolePins: { ADMIN: '***', WTL: '***', TMO: '***' } }
             };
             const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
@@ -7548,11 +7848,20 @@
                         notificationPrefsByUser = data.notificationPrefsByUser;
                         saveNotificationPrefs();
                     }
+                    if (data.integrationSettings && typeof data.integrationSettings === 'object') {
+                        integrationSettings = {
+                            mode: data.integrationSettings.mode === 'ignition-ready' ? 'ignition-ready' : 'standalone',
+                            plantId: String(data.integrationSettings.plantId || '').trim(),
+                            autoHandoffOnApprove: !!data.integrationSettings.autoHandoffOnApprove
+                        };
+                        saveIntegrationSettings();
+                    }
                     pruneOldNotifications();
                     saveToStorage();
                     renderStudiesList();
                     syncNotificationBadge();
                     syncNotificationSettingsUI();
+                    syncIntegrationSettingsUI();
                     showToast(`Imported ${studyCount} studies (${mode})`);
                     closeAdminSettingsModal();
                 } catch (err) {
