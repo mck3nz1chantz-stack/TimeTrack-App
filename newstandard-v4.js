@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0.11 - Core Logic (external file)
+//  NewStandard v4.0.12 - Core Logic (external file)
 //  Dormant Ignition-ready integration (SCADA handoff export)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.11';
+        const APP_VERSION = '4.0.12';
         const INTEGRATION_SETTINGS_KEY = 'stdwork_integration_settings_v24';
         const SCADA_HANDOFF_SCHEMA = 1;
         const DRAFT_REMINDER_DAYS = 7;
@@ -58,13 +58,15 @@
         let guidedTourPreparing = false;
         let guidedTourNavGeneration = 0;
         let guidedTourScrollLockY = 0;
-        const HEADER_MOBILE_MENU_IDS = ['header-glossary-btn', 'header-help-btn', 'notifications-btn', 'logout-btn'];
+        const HEADER_MOBILE_MENU_IDS = ['header-share-btn', 'header-glossary-btn', 'header-help-btn', 'notifications-btn', 'logout-btn'];
         const HEADER_MOBILE_MENU_LABELS = {
+            'header-share-btn': 'Share app',
             'header-glossary-btn': 'Glossary',
             'header-help-btn': 'Quick tour',
             'notifications-btn': 'Notifications',
             'logout-btn': 'Logout'
         };
+        const APP_SHARE_ENTRY_FILE = 'NewStandardv4.html';
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -2888,6 +2890,11 @@
                 helpBtn.classList.toggle('hidden', !showHelp);
                 helpBtn.classList.toggle('flex', showHelp);
             }
+            const shareBtn = document.getElementById('header-share-btn');
+            if (shareBtn) {
+                shareBtn.classList.remove('hidden');
+                shareBtn.classList.add('flex');
+            }
             const glossaryBtn = document.getElementById('header-glossary-btn');
             if (glossaryBtn) {
                 glossaryBtn.classList.remove('hidden');
@@ -2915,8 +2922,11 @@
             if (logoutBtn) logoutBtn.classList.add('hidden');
             if (notifBtn) notifBtn.classList.add('hidden');
             if (overflowToggle) overflowToggle.classList.add('hidden');
+            const shareBtn = document.getElementById('header-share-btn');
+            if (shareBtn) shareBtn.classList.add('hidden');
             const glossaryBtn = document.getElementById('header-glossary-btn');
             if (glossaryBtn) glossaryBtn.classList.add('hidden');
+            closeShareAppModal();
             closeGlossaryModal();
             closeHeaderOverflowMenu();
             if (window.innerWidth < 640) {
@@ -2971,7 +2981,7 @@
         function getOpenOverlayId() {
             const overlays = [
                 'study-details-panel', 'takt-wact-modal', 'or-rate-modal', 'elemental-modal',
-                'std-doc-modal', 'manage-modal', 'admin-help-modal', 'admin-settings-modal', 'copy-template-modal',
+                'std-doc-modal', 'manage-modal', 'admin-help-modal', 'admin-settings-modal', 'share-app-modal', 'copy-template-modal',
                 'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'glossary-modal', 'delete-reason-modal',
                 'reject-reason-modal', 'audit-log-modal', 'study-history-modal'
             ];
@@ -2994,7 +3004,7 @@
                 'manage-modal': closeManageModal,
                 'admin-help-modal': closeAdminHelpModal,
                 'admin-settings-modal': closeAdminSettingsModal,
-
+                'share-app-modal': closeShareAppModal,
                 'copy-template-modal': closeCopyTemplateModal,
                 'link-studies-modal': closeLinkStudiesModal,
                 'line-report-modal': closeLineReportModal,
@@ -3625,6 +3635,129 @@
             };
             if (document.readyState === 'complete') doRegister();
             else window.addEventListener('load', doRegister);
+        }
+
+        function getAppShareUrl() {
+            if (window.location.protocol === 'file:') {
+                return 'https://mck3nz1chantz-stack.github.io/NewStandard-app/NewStandardv4.html';
+            }
+            const url = new URL(window.location.href);
+            let path = url.pathname;
+            const legacyEntry = /\/(?:index\.html|NewStandardv3(?:\.\d+)?\.html)$/i.test(path);
+            const folderRoot = /\/NewStandard-app\/?$/i.test(path);
+            if (legacyEntry || folderRoot) {
+                const base = path.replace(/\/[^/]*$/, '').replace(/\/?$/, '');
+                path = `${base}/${APP_SHARE_ENTRY_FILE}`;
+            }
+            url.pathname = path;
+            url.hash = '';
+            url.search = '';
+            return url.toString();
+        }
+
+        async function renderShareAppQr(url) {
+            const canvas = document.getElementById('share-app-qr');
+            const fallback = document.getElementById('share-app-qr-fallback');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (typeof QRCode === 'undefined') {
+                if (fallback) {
+                    fallback.textContent = 'QR code unavailable offline — use Copy link.';
+                    fallback.classList.remove('hidden');
+                }
+                return;
+            }
+            try {
+                await QRCode.toCanvas(canvas, url, {
+                    width: 200,
+                    margin: 1,
+                    color: { dark: '#18181b', light: '#ffffff' },
+                    errorCorrectionLevel: 'M'
+                });
+                if (fallback) fallback.classList.add('hidden');
+            } catch (err) {
+                console.warn('Share QR render failed:', err);
+                if (fallback) {
+                    fallback.textContent = 'Could not draw QR code — copy the link instead.';
+                    fallback.classList.remove('hidden');
+                }
+            }
+        }
+
+        function syncShareAppModal() {
+            const url = getAppShareUrl();
+            const input = document.getElementById('share-app-url');
+            if (input) input.value = url;
+
+            const nativeBtn = document.getElementById('share-app-native-btn');
+            if (nativeBtn) {
+                const canShare = typeof navigator.share === 'function';
+                nativeBtn.classList.toggle('hidden', !canShare);
+                nativeBtn.classList.toggle('flex', canShare);
+            }
+
+            const fileHint = document.getElementById('share-app-file-hint');
+            if (fileHint) fileHint.classList.toggle('hidden', window.location.protocol !== 'file:');
+
+            renderShareAppQr(url);
+        }
+
+        function openShareAppModal() {
+            const modal = document.getElementById('share-app-modal');
+            if (!modal) return;
+            syncShareAppModal();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeShareAppModal() {
+            const modal = document.getElementById('share-app-modal');
+            if (!modal) return;
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        async function copyAppShareLink() {
+            const url = getAppShareUrl();
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(url);
+                } else {
+                    throw new Error('clipboard unavailable');
+                }
+                showToast('App link copied');
+            } catch {
+                const input = document.getElementById('share-app-url');
+                if (input) {
+                    input.focus();
+                    input.select();
+                    input.setSelectionRange(0, url.length);
+                    try {
+                        document.execCommand('copy');
+                        showToast('App link copied');
+                    } catch {
+                        showToast('Select the link and copy manually', 'info');
+                    }
+                }
+            }
+        }
+
+        async function shareAppNative() {
+            const url = getAppShareUrl();
+            if (typeof navigator.share !== 'function') {
+                copyAppShareLink();
+                return;
+            }
+            try {
+                await navigator.share({
+                    title: 'NewStandard',
+                    text: 'Open NewStandard on your phone or tablet',
+                    url
+                });
+            } catch (err) {
+                if (err?.name !== 'AbortError') copyAppShareLink();
+            }
         }
 
         function getStationLabel(study) {
