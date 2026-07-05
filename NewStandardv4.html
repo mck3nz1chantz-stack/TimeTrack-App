@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NewStandard v4.0.1 – First-visit login note (per-device data, hard-refresh guidance) -->
+<!-- NewStandard v4.0.3 – Record Element button UX (pill shape, haptic, hover feedback) -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>NewStandard • Standardized Work Studio v4.0.1</title>
+    <title>NewStandard • Standardized Work Studio v4.0.3</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -391,6 +391,76 @@
 
         #element-lap-btn:disabled { pointer-events: none; }
 
+        /* Record Element — pill shape, centered row, strong hover/press (desktop) */
+        .record-element-btn {
+            border-radius: 9999px !important;
+            border: 3px solid rgba(0, 0, 0, 0.38) !important;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28), 0 10px 28px rgba(245, 158, 11, 0.22);
+            font-weight: 800 !important;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            min-height: 56px !important;
+            transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+        }
+        #tour-capture-controls .record-element-btn {
+            grid-column: 1 / -1;
+            width: 100%;
+            max-width: 22rem;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        @media (min-width: 640px) {
+            #tour-capture-controls .record-element-btn {
+                max-width: 26rem;
+            }
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .record-element-btn:not(:disabled):not(.opacity-50):hover {
+                transform: scale(1.045);
+                box-shadow: 0 4px 0 rgba(0, 0, 0, 0.22), 0 0 0 4px rgba(251, 191, 36, 0.5), 0 14px 32px rgba(245, 158, 11, 0.38);
+                filter: brightness(1.06);
+            }
+        }
+        .record-element-btn:not(:disabled):not(.opacity-50):active,
+        .record-element-btn.record-element-btn--pressed {
+            transform: scale(0.94) !important;
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35), inset 0 3px 10px rgba(0, 0, 0, 0.18) !important;
+            filter: brightness(1.12);
+        }
+        .record-cycle-btn {
+            border-radius: 1rem !important;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.22);
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .record-cycle-btn:not(:disabled):hover {
+                transform: scale(1.02);
+                box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 8px 20px rgba(16, 185, 129, 0.2);
+            }
+        }
+        .record-cycle-btn:active {
+            transform: scale(0.97);
+        }
+        #elemental-modal .record-element-btn {
+            max-width: none;
+            margin: 0;
+        }
+        /* Center secondary timer actions under Record Element (desktop + iPad) */
+        #tour-capture-controls .record-cycle-btn,
+        #tour-capture-controls #cycle-reset-btn {
+            grid-column: 1 / -1;
+            width: 100%;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        #tour-capture-controls .record-cycle-btn {
+            max-width: 26rem;
+        }
+        #tour-capture-controls #cycle-reset-btn {
+            max-width: 18rem;
+        }
+
         /* Time Cycles first-visit combo tip */
         #cycles-combo-tip {
             background-color: color-mix(in srgb, var(--accent-color) 8%, var(--modal-content-bg)) !important;
@@ -686,7 +756,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/ns-logo.png" alt="NewStandard" width="32" height="32" class="ns-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter hidden min-[400px]:inline">NewStandard</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.1</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.0.3</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -755,7 +825,7 @@
                 <div class="flex-1 min-w-0">
                     <div class="first-visit-title">First visit on this device</div>
                     <div class="first-visit-body">
-                        <p>No password needed — pick your name and role, then tap <strong class="text-zinc-300">Sign In</strong>.</p>
+                        <p>No account password by default — pick your name and role, then tap <strong class="text-zinc-300">Sign In</strong>. Your Admin can enable an optional role PIN on shared tablets.</p>
                         <p class="mt-2">Studies and settings stay on <strong class="text-zinc-300">this phone or browser</strong> only. Opening the shared link does not copy someone else&rsquo;s data here.</p>
                         <p class="mt-2">If the app looks outdated, hard-refresh for the latest version: <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> on Mac, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> on Windows. On phone, close the tab and reopen the link; if installed to your home screen, close the app fully and reopen.</p>
                     </div>
@@ -785,7 +855,11 @@
                 <label class="block text-xs font-medium text-zinc-400 mb-1.5">ASSIGNED AREAS (WTL — select one or more)</label>
                 <div id="login-wtl-areas" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
             </div>
-            <button onclick="performLogin()" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-4 rounded-2xl text-lg min-h-[48px]">Sign In</button>
+            <div id="login-pin-field" class="mb-6" style="display: none;">
+                <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="login-pin">ROLE PIN (Admin-configured)</label>
+                <input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="4–6 digit PIN" class="w-full bg-zinc-800 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg min-h-[52px]">
+            </div>
+            <button onclick="performLogin()" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-4 rounded-2xl text-lg min-h-[52px]">Sign In</button>
         </div>
     </div>
 
@@ -876,6 +950,11 @@
                 <div class="font-semibold text-xl">Area Studies</div>
                 <p class="text-xs text-zinc-500 mt-2">Browse studies in your assigned areas (read-only review).</p>
             </div>
+            <div onclick="openWtlAlertModal()" class="dashboard-card bg-zinc-900 border border-emerald-500/70 hover:border-emerald-500 rounded-3xl p-6 cursor-pointer md:col-span-2">
+                <i class="fa-solid fa-bullhorn text-emerald-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-xl">Send Alert to TMOs</div>
+                <p class="text-xs text-zinc-500 mt-2">Compose a manual message to TMOs in one of your assigned areas.</p>
+            </div>
         </div>
     </div>
 
@@ -929,18 +1008,18 @@
                 <span class="cycle-next-label text-amber-400 font-semibold">Next:</span>
                 Element <span id="cycle-next-element-num">1</span> of <span id="cycle-next-element-total">0</span>
                 — <span id="cycle-next-element-name" class="font-medium text-white">—</span>.
-                <span id="cycle-next-element-status" class="block sm:inline sm:ml-1 text-xs text-zinc-400 mt-1 sm:mt-0">Element Lap records a split observation to this element.</span>
+                <span id="cycle-next-element-status" class="block sm:inline sm:ml-1 text-xs text-zinc-400 mt-1 sm:mt-0">Tap RECORD ELEMENT to log a split for the current element.</span>
             </div>
 
             <div id="tour-capture-controls" class="control-row grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                 <button id="start-pause-btn" onclick="toggleStartPause()" class="sm:col-span-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xl py-4 px-8 rounded-2xl flex items-center justify-center gap-x-3 min-h-[52px]" title="Start or pause the main stopwatch" aria-label="Start or pause main timer">
                     <i class="fa-solid fa-play mr-2" aria-hidden="true"></i> <span id="start-pause-text">START</span>
                 </button>
-                <button id="element-lap-btn" onclick="handleElementLapInCycles()" class="hidden bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Record split time to the next element (does not reset the cycle timer)" aria-label="Element Lap — record observation for next element">
-                    <i class="fa-solid fa-stopwatch" aria-hidden="true"></i> <span>ELEMENT LAP</span>
+                <button id="element-lap-btn" onclick="handleElementLapInCycles()" class="record-element-btn hidden bg-amber-500 hover:bg-amber-400 text-zinc-950 text-lg sm:text-xl py-4 px-8 flex items-center justify-center gap-x-2 min-h-[56px]" title="Record split time to the current element (timer keeps running)" aria-label="Record Element — split observation for current element">
+                    <i class="fa-solid fa-circle-dot text-xl" aria-hidden="true"></i> <span>RECORD ELEMENT</span>
                 </button>
-                <button id="lap-btn" onclick="handleLapButton()" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-lg sm:text-xl py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Split and define the next work element" aria-label="Element Lap — split next element">
-                    <i class="fa-solid fa-flag mr-1" aria-hidden="true"></i> <span id="lap-btn-text">ELEMENT LAP</span>
+                <button id="lap-btn" onclick="handleLapButton()" class="record-element-btn bg-amber-500 hover:bg-amber-400 text-zinc-950 text-lg sm:text-xl py-4 px-8 flex items-center justify-center gap-x-2 min-h-[56px]" title="Record this element and advance to the next (Define Elements mode)" aria-label="Record Element — split and define next element">
+                    <i class="fa-solid fa-circle-dot text-xl" aria-hidden="true"></i> <span id="lap-btn-text">RECORD ELEMENT</span>
                 </button>
                 <button id="cycle-reset-btn" onclick="cycleReset()" class="bg-zinc-700 hover:bg-zinc-600 text-white font-semibold py-4 px-6 rounded-2xl flex items-center justify-center gap-x-2 text-lg border border-zinc-600 min-h-[52px]" title="Reset main timer to zero without deleting saved cycles or observations" aria-label="Cycle Reset — clear main timer">
                     <i class="fa-solid fa-redo" aria-hidden="true"></i> <span>Cycle Reset</span>
@@ -1219,6 +1298,7 @@
                 <button type="button" role="tab" id="notif-filter-unread" onclick="setNotificationFilter('unread')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">Unread</button>
                 <button type="button" role="tab" id="notif-filter-approvals" onclick="setNotificationFilter('approvals')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">Approvals</button>
                 <button type="button" role="tab" id="notif-filter-reminders" onclick="setNotificationFilter('reminders')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">Reminders</button>
+                <button type="button" role="tab" id="notif-filter-alerts" onclick="setNotificationFilter('alerts')" class="notif-filter-chip px-4 py-2 rounded-2xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">Alerts</button>
             </div>
         </div>
         <div id="notifications-panel-list"></div>
@@ -1349,8 +1429,8 @@
                     <button onclick="toggleModalTimer()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-4 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Start or pause elemental timer" aria-label="Start or pause elemental timer">
                         <i class="fa-solid fa-play mr-2" id="modal-play-icon" aria-hidden="true"></i> <span id="modal-start-pause-text">START</span>
                     </button>
-                    <button type="button" onclick="recordElementalObservation()" class="flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-4 rounded-2xl flex items-center justify-center gap-x-2 min-h-[52px]" title="Save current elemental time as an observation" aria-label="Record elemental observation">
-                        <span>RECORD OBSERVATION</span>
+                    <button type="button" id="modal-record-obs-btn" onclick="recordElementalObservation()" class="record-element-btn flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 py-4 px-6 flex items-center justify-center gap-x-2 min-h-[56px]" title="Save current elemental time as an observation" aria-label="Record Element observation">
+                        <i class="fa-solid fa-circle-dot" aria-hidden="true"></i> <span>RECORD ELEMENT</span>
                     </button>
                 </div>
 
@@ -1655,6 +1735,31 @@
             </div>
             <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
                 <button onclick="closeCopyTemplateModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== WTL MANUAL ALERT MODAL ========== -->
+    <div id="wtl-alert-modal" onclick="if (event.target.id === 'wtl-alert-modal') closeWtlAlertModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[480px]">
+            <div class="px-6 py-4 border-b border-zinc-700">
+                <div class="text-emerald-400 text-xs tracking-widest">WTL</div>
+                <div class="font-semibold text-xl">Send Alert to TMOs</div>
+                <p class="text-xs text-zinc-400 mt-1">Message appears in assigned TMOs&rsquo; notification inbox for the selected area.</p>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="wtl-alert-area">AREA</label>
+                    <select id="wtl-alert-area" class="w-full bg-zinc-800 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-base min-h-[52px]"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-zinc-400 mb-1.5" for="wtl-alert-message">MESSAGE</label>
+                    <textarea id="wtl-alert-message" rows="4" placeholder="e.g. Please finish the ASM02 draft standards by end of shift." class="w-full bg-zinc-800 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-base min-h-[120px]"></textarea>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-zinc-700 flex flex-col sm:flex-row gap-2 justify-end">
+                <button type="button" onclick="closeWtlAlertModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[52px]">Cancel</button>
+                <button type="button" onclick="sendWtlManualAlert()" class="px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold min-h-[52px]">Send alert</button>
             </div>
         </div>
     </div>
@@ -1995,6 +2100,57 @@
                             </div>
                         </div>
                     </div>
+                </section>
+                <section class="bg-zinc-950 border border-emerald-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-emerald-400 tracking-widest mb-2">BACKUP &amp; RESTORE</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Export creates a full JSON backup. Import merges or replaces studies — always export before importing on a live device.</p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <button type="button" onclick="exportAllStudiesJSON()" class="flex-1 px-5 py-3 bg-zinc-800 hover:bg-zinc-700 text-white font-semibold rounded-2xl min-h-[52px]"><i class="fa-solid fa-download mr-1"></i> Export all JSON</button>
+                        <button type="button" onclick="triggerImportAllStudiesJSON()" class="flex-1 px-5 py-3 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded-2xl min-h-[52px]"><i class="fa-solid fa-upload mr-1"></i> Import JSON</button>
+                    </div>
+                    <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" onchange="handleImportAllStudiesJSON(event)">
+                </section>
+                <section class="bg-zinc-950 border border-amber-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-amber-400 tracking-widest mb-2">SHARED DEVICE SECURITY</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Optional 4–6 digit PIN per role for shop-floor tablets. Leave blank to disable PIN for that role.</p>
+                    <label class="flex items-center gap-3 mb-4 min-h-[44px] cursor-pointer">
+                        <input id="security-pin-enabled" type="checkbox" class="rounded border-zinc-600 text-amber-500 focus:ring-amber-500 w-5 h-5">
+                        <span class="text-sm text-zinc-300">Require PIN at login when set for role</span>
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                        <div>
+                            <label class="text-[10px] text-zinc-500" for="security-pin-admin">ADMIN PIN</label>
+                            <input id="security-pin-admin" type="password" inputmode="numeric" maxlength="6" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-3 py-2.5 text-sm min-h-[44px]">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500" for="security-pin-wtl">WTL PIN</label>
+                            <input id="security-pin-wtl" type="password" inputmode="numeric" maxlength="6" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-3 py-2.5 text-sm min-h-[44px]">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500" for="security-pin-tmo">TMO PIN</label>
+                            <input id="security-pin-tmo" type="password" inputmode="numeric" maxlength="6" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-3 py-2.5 text-sm min-h-[44px]">
+                        </div>
+                    </div>
+                    <button type="button" onclick="saveSecuritySettingsFromUI()" class="w-full px-5 py-3 bg-amber-600 hover:bg-amber-500 text-zinc-950 font-semibold rounded-2xl min-h-[52px]">Save security settings</button>
+                </section>
+                <section class="bg-zinc-950 border border-violet-800/50 rounded-2xl p-4">
+                    <div class="text-xs text-violet-400 tracking-widest mb-2">NOTIFICATION TIMING</div>
+                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Auto-alert thresholds (days). Draft reminders go to TMOs; stale/nudge alerts go to WTLs.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                        <div>
+                            <label class="text-[10px] text-zinc-500" for="notif-setting-draft-days">TMO draft reminder (days)</label>
+                            <input id="notif-setting-draft-days" type="number" min="1" max="90" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-3 py-2.5 text-sm min-h-[44px]">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500" for="notif-setting-stale-days">WTL stale submitted (days)</label>
+                            <input id="notif-setting-stale-days" type="number" min="1" max="90" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-3 py-2.5 text-sm min-h-[44px]">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-zinc-500" for="notif-setting-nudge-days">WTL approval nudge (days)</label>
+                            <input id="notif-setting-nudge-days" type="number" min="1" max="90" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-3 py-2.5 text-sm min-h-[44px]">
+                        </div>
+                    </div>
+                    <button type="button" onclick="saveNotificationSettingsFromUI()" class="w-full px-5 py-3 bg-violet-700 hover:bg-violet-600 text-white font-semibold rounded-2xl min-h-[52px]">Save notification settings</button>
                 </section>
                 <section class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
                     <div class="text-xs text-amber-400 tracking-widest mb-2">STUDIES</div>

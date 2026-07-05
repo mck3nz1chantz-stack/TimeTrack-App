@@ -1,11 +1,15 @@
 // ============================================================
-//  NewStandard v4.0.1 - Core Logic (external file)
-//  First-visit login note (per-device data, hard-refresh guidance)
+//  NewStandard v4.0.2 - Core Logic (external file)
+//  P0/P1 hardening: escapeHtml, backup import, optional PIN, WTL alerts, audit trail
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.1';
+        const APP_VERSION = '4.0.3';
         const DRAFT_REMINDER_DAYS = 7;
+        const SECURITY_SETTINGS_KEY = 'stdwork_security_settings_v22';
+        const NOTIFICATION_SETTINGS_KEY = 'stdwork_notification_settings_v22';
+        const NOTIFICATION_ID_COUNTER_KEY = 'stdwork_notification_id_counter_v22';
+        const NOTIFICATION_PRUNE_DAYS = 90;
         const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
         const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
@@ -61,6 +65,12 @@
         let notifications = [];
         let densityMode = 'comfortable';
         let showWactContribution = localStorage.getItem(WACT_CONTRIB_PREF_KEY) !== '0';
+        let securitySettings = { pinEnabled: false, rolePins: { ADMIN: '', WTL: '', TMO: '' } };
+        let notificationSettings = {
+            draftReminderDays: DRAFT_REMINDER_DAYS,
+            wtlApprovalNudgeDays: 3,
+            wtlStaleSubmittedDays: 7
+        };
 
         // Modal / per-element timer state
         let modalLapIndex = null;
@@ -75,6 +85,162 @@
         let manageModalBackdropDown = false;
 
         // ==================== 2. DEFAULTS & HELPERS ====================
+        function escapeHtml(str) {
+            if (str == null) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function generateNotificationId() {
+            let counter = parseInt(localStorage.getItem(NOTIFICATION_ID_COUNTER_KEY) || '0', 10);
+            if (!Number.isFinite(counter)) counter = 0;
+            counter += 1;
+            localStorage.setItem(NOTIFICATION_ID_COUNTER_KEY, String(counter));
+            return Date.now() * 1000 + (counter % 1000);
+        }
+
+        function loadSecuritySettings() {
+            try {
+                const raw = localStorage.getItem(SECURITY_SETTINGS_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                securitySettings = {
+                    pinEnabled: !!parsed.pinEnabled,
+                    rolePins: {
+                        ADMIN: String(parsed.rolePins?.ADMIN || ''),
+                        WTL: String(parsed.rolePins?.WTL || ''),
+                        TMO: String(parsed.rolePins?.TMO || '')
+                    }
+                };
+            } catch (_) { /* keep defaults */ }
+        }
+
+        function saveSecuritySettings() {
+            localStorage.setItem(SECURITY_SETTINGS_KEY, JSON.stringify(securitySettings));
+        }
+
+        function loadNotificationSettings() {
+            try {
+                const raw = localStorage.getItem(NOTIFICATION_SETTINGS_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                notificationSettings = {
+                    draftReminderDays: Math.max(1, parseInt(parsed.draftReminderDays, 10) || DRAFT_REMINDER_DAYS),
+                    wtlApprovalNudgeDays: Math.max(1, parseInt(parsed.wtlApprovalNudgeDays, 10) || 3),
+                    wtlStaleSubmittedDays: Math.max(1, parseInt(parsed.wtlStaleSubmittedDays, 10) || 7)
+                };
+            } catch (_) { /* keep defaults */ }
+        }
+
+        function saveNotificationSettings() {
+            localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(notificationSettings));
+        }
+
+        function syncSecuritySettingsUI() {
+            const enabled = document.getElementById('security-pin-enabled');
+            const adminPin = document.getElementById('security-pin-admin');
+            const wtlPin = document.getElementById('security-pin-wtl');
+            const tmoPin = document.getElementById('security-pin-tmo');
+            if (enabled) enabled.checked = securitySettings.pinEnabled;
+            if (adminPin) adminPin.value = securitySettings.rolePins.ADMIN || '';
+            if (wtlPin) wtlPin.value = securitySettings.rolePins.WTL || '';
+            if (tmoPin) tmoPin.value = securitySettings.rolePins.TMO || '';
+            toggleLoginPinField();
+        }
+
+        function syncNotificationSettingsUI() {
+            const draftDays = document.getElementById('notif-setting-draft-days');
+            const nudgeDays = document.getElementById('notif-setting-nudge-days');
+            const staleDays = document.getElementById('notif-setting-stale-days');
+            if (draftDays) draftDays.value = String(notificationSettings.draftReminderDays);
+            if (nudgeDays) nudgeDays.value = String(notificationSettings.wtlApprovalNudgeDays);
+            if (staleDays) staleDays.value = String(notificationSettings.wtlStaleSubmittedDays);
+        }
+
+        function saveSecuritySettingsFromUI() {
+            const enabled = document.getElementById('security-pin-enabled');
+            const adminPin = document.getElementById('security-pin-admin');
+            const wtlPin = document.getElementById('security-pin-wtl');
+            const tmoPin = document.getElementById('security-pin-tmo');
+            securitySettings.pinEnabled = !!enabled?.checked;
+            securitySettings.rolePins.ADMIN = (adminPin?.value || '').replace(/\D/g, '').slice(0, 6);
+            securitySettings.rolePins.WTL = (wtlPin?.value || '').replace(/\D/g, '').slice(0, 6);
+            securitySettings.rolePins.TMO = (tmoPin?.value || '').replace(/\D/g, '').slice(0, 6);
+            saveSecuritySettings();
+            toggleLoginPinField();
+            showToast('Security settings saved');
+        }
+
+        function saveNotificationSettingsFromUI() {
+            const draftDays = parseInt(document.getElementById('notif-setting-draft-days')?.value, 10);
+            const nudgeDays = parseInt(document.getElementById('notif-setting-nudge-days')?.value, 10);
+            const staleDays = parseInt(document.getElementById('notif-setting-stale-days')?.value, 10);
+            notificationSettings.draftReminderDays = Math.max(1, draftDays || DRAFT_REMINDER_DAYS);
+            notificationSettings.wtlApprovalNudgeDays = Math.max(1, nudgeDays || 3);
+            notificationSettings.wtlStaleSubmittedDays = Math.max(1, staleDays || 7);
+            saveNotificationSettings();
+            showToast('Notification settings saved');
+        }
+
+        function toggleLoginPinField() {
+            const field = document.getElementById('login-pin-field');
+            const role = document.getElementById('login-role')?.value;
+            if (!field) return;
+            const pinRequired = securitySettings.pinEnabled && role && securitySettings.rolePins[role];
+            field.style.display = pinRequired ? 'block' : 'none';
+        }
+
+        function validateLoginPin(role) {
+            if (!securitySettings.pinEnabled) return true;
+            const expected = securitySettings.rolePins[role];
+            if (!expected) return true;
+            const entered = (document.getElementById('login-pin')?.value || '').replace(/\D/g, '');
+            if (entered !== expected) {
+                alert('Incorrect PIN for this role. Ask your Admin if you forgot it.');
+                return false;
+            }
+            return true;
+        }
+
+        function pruneOldNotifications() {
+            const cutoff = Date.now() - NOTIFICATION_PRUNE_DAYS * 86400000;
+            const before = notifications.length;
+            notifications = notifications.filter(n => {
+                if (!n.read) return true;
+                const ts = n.createdAt ? new Date(n.createdAt).getTime() : 0;
+                return !ts || ts > cutoff;
+            });
+            if (notifications.length !== before) saveToStorage();
+        }
+
+        function appendStudyHistory(study, action, note) {
+            if (!study) return;
+            if (!Array.isArray(study.history)) study.history = [];
+            study.history.unshift({
+                at: new Date().toISOString(),
+                action,
+                by: currentUser?.name || 'System',
+                byRole: currentUser?.role || 'System',
+                note: note || ''
+            });
+        }
+
+        function getNotificationTypeLabel(type) {
+            const labels = {
+                approval_request: 'APPROVAL',
+                study_approved: 'APPROVED',
+                draft_reminder: 'REMINDER',
+                wtl_alert: 'ALERT',
+                wtl_stale_submitted: 'STALE',
+                approval_nudge: 'NUDGE'
+            };
+            return labels[type] || 'ALERT';
+        }
+
         function formatTime(ms) {
             if (!ms || ms < 0) ms = 0;
             const totalSeconds = Math.floor(ms / 1000);
@@ -87,6 +253,8 @@
         let captureHapticSupported = null;
         const CAPTURE_HAPTIC_PATTERNS = {
             lap: [30],
+            element: [48, 28, 52],
+            cycle: [22, 40, 22],
             finalize: [35, 55, 35],
         };
 
@@ -110,6 +278,28 @@
                 navigator.vibrate(pattern);
             } catch (_) {
                 // Blocked or unsupported — no-op on desktop
+            }
+        }
+
+        function flashRecordElementButton(buttonEl) {
+            if (!buttonEl || buttonEl.disabled || buttonEl.classList.contains('opacity-50')) return;
+            buttonEl.classList.add('record-element-btn--pressed');
+            window.setTimeout(() => buttonEl.classList.remove('record-element-btn--pressed'), 200);
+        }
+
+        function syncRecordElementButtonChrome() {
+            const lapBtn = document.getElementById('lap-btn');
+            const elLapBtn = document.getElementById('element-lap-btn');
+            if (lapBtn) {
+                lapBtn.classList.remove('record-element-btn', 'record-cycle-btn');
+                if (workflowMode === 'elements') {
+                    lapBtn.classList.add('record-element-btn');
+                } else {
+                    lapBtn.classList.add('record-cycle-btn');
+                }
+            }
+            if (elLapBtn) {
+                elLapBtn.classList.toggle('record-element-btn', workflowMode === 'cycles');
             }
         }
 
@@ -1374,6 +1564,8 @@
 
         function loadFromStorage() {
             loadCompanyBranding();
+            loadSecuritySettings();
+            loadNotificationSettings();
             const savedAreas = localStorage.getItem('stdwork_areas_v20');
             const savedStudies = localStorage.getItem('stdwork_studies_v20');
             const savedDeleted = localStorage.getItem('stdwork_deleted_studies_v20');
@@ -1409,6 +1601,7 @@
                 });
             }
 
+            pruneOldNotifications();
         }
 
         // ==================== 3b. STUDY COMPOSITION (v3.4.4) ====================
@@ -1639,7 +1832,7 @@
                 if (!child) {
                     const missing = document.createElement('div');
                     missing.className = 'flex-1 min-w-0';
-                    missing.innerHTML = `<div class="text-sm font-semibold text-red-400">Missing study #${ref.studyId}</div><div class="text-xs text-zinc-500">${ref.processLabel} — link broken</div>`;
+                    missing.innerHTML = `<div class="text-sm font-semibold text-red-400">Missing study #${ref.studyId}</div><div class="text-xs text-zinc-500">${escapeHtml(ref.processLabel)} — link broken</div>`;
                     row.appendChild(missing);
                     if (canEdit) {
                         const rm = document.createElement('button');
@@ -1793,10 +1986,14 @@
                 candidates.slice(0, 20).forEach(study => {
                     const div = document.createElement('div');
                     div.className = 'bg-zinc-950 border border-zinc-700 hover:border-violet-500 rounded-2xl px-4 py-3 cursor-pointer flex justify-between items-center';
+                    const safeName = escapeHtml(study.studyName || 'Untitled');
+                    const safeArea = escapeHtml(study.area || '');
+                    const safeStation = study.station ? escapeHtml(study.station) : '';
+                    const safeDate = escapeHtml(study.date || '');
                     div.innerHTML = `
                         <div>
-                            <div class="font-semibold">${study.studyName}</div>
-                            <div class="text-xs text-zinc-400">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.date || ''}</div>
+                            <div class="font-semibold">${safeName}</div>
+                            <div class="text-xs text-zinc-400">${safeArea}${safeStation ? ' • ' + safeStation : ''} • ${study.laps?.length || 0} elements • ${safeDate}</div>
                         </div>
                         <div class="text-violet-400"><i class="fa-solid fa-link"></i></div>
                     `;
@@ -1948,6 +2145,7 @@
                 wtlField.style.display = (role === 'WTL') ? 'block' : 'none';
                 if (role === 'WTL') populateLoginWTLAreas();
             }
+            toggleLoginPinField();
         }
 
         function populateLoginWTLAreas() {
@@ -2006,6 +2204,7 @@
         function performLogin() {
             const name = document.getElementById('login-name').value.trim() || "User";
             const role = document.getElementById('login-role').value;
+            if (!validateLoginPin(role)) return;
             let assignedCell = null;
             let assignedCells = [];
 
@@ -2246,6 +2445,8 @@
                 const wtlAreasEl = document.getElementById('wtl-areas');
                 const wtlPendingEl = document.getElementById('wtl-pending-count');
                 if (wtlAreasEl) wtlAreasEl.textContent = (currentUser.assignedCells || []).join(', ') || 'None';
+                maybeCreateWtlStaleSubmittedAlerts();
+                maybeCreateWtlApprovalNudges();
                 if (wtlPendingEl) {
                     const pending = studies.filter(s => getStudyStatus(s) === 'submitted' && canApproveStudy(currentUser, s)).length;
                     wtlPendingEl.textContent = pending > 0 ? `${pending} pending approval${pending === 1 ? '' : 's'}` : 'No pending approvals';
@@ -3664,8 +3865,9 @@
             if (statusEl) {
                 statusEl.textContent = isLastElement
                     ? 'Final element — press RECORD CYCLE to finish this cycle.'
-                    : 'Element Lap records a split observation to this element.';
+                    : 'Tap RECORD ELEMENT to log a split for the current element.';
             }
+            syncRecordElementButtonChrome();
         }
 
         function handleElementLapInCycles() {
@@ -3691,6 +3893,8 @@
             updateCycleElementLapUI();
             saveToStorage();
             refreshTAKT();
+            flashRecordElementButton(document.getElementById('element-lap-btn'));
+            triggerCaptureHaptic('element');
         }
 
         function recordCycleTime() {
@@ -3747,7 +3951,7 @@
                 updateStats();
             }
 
-            triggerCaptureHaptic('lap');
+            triggerCaptureHaptic('cycle');
         }
 
         function handleLapButton() {
@@ -3759,7 +3963,8 @@
                 if (splitTime <= 0) return;
                 pushElementsModeLapFromSplit(splitTime);
                 renderLaps();
-                triggerCaptureHaptic('lap');
+                flashRecordElementButton(document.getElementById('lap-btn'));
+                triggerCaptureHaptic('element');
             } else {
                 recordCycleTime();
             }
@@ -3913,7 +4118,10 @@
             }
             if (submitForApproval && savedStudyId) {
                 const study = studies.find(s => s.id === savedStudyId);
-                if (study) createApprovalNotification(study);
+                if (study) {
+                    appendStudyHistory(study, 'submitted', 'Submitted for WTL approval');
+                    createApprovalNotification(study);
+                }
             }
             saveToStorage();
             syncNotificationBadge();
@@ -3930,7 +4138,7 @@
         function createApprovalNotification(study) {
             if (!study) return;
             notifications.unshift({
-                id: Date.now(),
+                id: generateNotificationId(),
                 type: 'approval_request',
                 studyId: study.id,
                 area: study.area || study.ownerCell,
@@ -3956,11 +4164,12 @@
             study.status = 'approved';
             study.approvedAt = new Date().toISOString();
             study.approvedBy = currentUser?.name || 'Unknown';
+            appendStudyHistory(study, 'approved', `Approved by ${currentUser?.name || 'WTL'}`);
             notifications.forEach(n => {
-                if (n.studyId === studyId && n.type === 'approval_request') n.read = true;
+                if (n.studyId === studyId && (n.type === 'approval_request' || n.type === 'approval_nudge')) n.read = true;
             });
             notifications.unshift({
-                id: Date.now() + 1,
+                id: generateNotificationId(),
                 type: 'study_approved',
                 studyId: study.id,
                 area: study.area || study.ownerCell,
@@ -4062,12 +4271,18 @@
                 deletedStudies.forEach((entry, index) => {
                     const div = document.createElement('div');
                     div.className = 'bg-zinc-950 border border-zinc-700 rounded-2xl p-4 mb-3';
+                    const safeName = escapeHtml(entry.studyName || 'Untitled');
+                    const safeArea = escapeHtml(entry.area || '');
+                    const safeDeletedBy = escapeHtml(entry.deletedBy || '');
+                    const safeRole = escapeHtml(entry.deletedByRole || '');
+                    const safeReason = escapeHtml(entry.deleteReason || '');
+                    const safeDeletedAt = escapeHtml(new Date(entry.deletedAt).toLocaleString());
                     div.innerHTML = `
                         <div class="flex justify-between items-start">
                             <div>
-                                <div class="font-semibold">${entry.studyName} <span class="text-xs text-zinc-500">(${entry.area})</span></div>
-                                <div class="text-xs text-zinc-400 mt-0.5">Deleted by ${entry.deletedBy} (${entry.deletedByRole}) on ${new Date(entry.deletedAt).toLocaleString()}</div>
-                                <div class="text-xs text-amber-400 mt-1">Reason: ${entry.deleteReason}</div>
+                                <div class="font-semibold">${safeName} <span class="text-xs text-zinc-500">(${safeArea})</span></div>
+                                <div class="text-xs text-zinc-400 mt-0.5">Deleted by ${safeDeletedBy} (${safeRole}) on ${safeDeletedAt}</div>
+                                <div class="text-xs text-amber-400 mt-1">Reason: ${safeReason}</div>
                             </div>
                             <div class="flex gap-2">
                                 <button onclick="recoverStudy(${index}); event.stopImmediatePropagation()" class="px-4 py-2 text-xs bg-emerald-600 hover:bg-emerald-500 rounded-xl text-white min-h-[44px]">Recover</button>
@@ -4125,6 +4340,9 @@
             if (notificationFilter === 'unread') return items.filter(n => !n.read);
             if (notificationFilter === 'approvals') return items.filter(n => n.type === 'approval_request' || n.type === 'study_approved');
             if (notificationFilter === 'reminders') return items.filter(n => n.type === 'draft_reminder');
+            if (notificationFilter === 'alerts') {
+                return items.filter(n => n.type === 'wtl_alert' || n.type === 'wtl_stale_submitted' || n.type === 'approval_nudge');
+            }
             return items;
         }
 
@@ -4145,7 +4363,8 @@
                 all: document.getElementById('notif-filter-all'),
                 unread: document.getElementById('notif-filter-unread'),
                 approvals: document.getElementById('notif-filter-approvals'),
-                reminders: document.getElementById('notif-filter-reminders')
+                reminders: document.getElementById('notif-filter-reminders'),
+                alerts: document.getElementById('notif-filter-alerts')
             };
             Object.entries(chips).forEach(([key, el]) => {
                 if (!el) return;
@@ -4213,20 +4432,22 @@
                 const card = document.createElement('div');
                 card.className = `border rounded-2xl p-4 mb-3 min-h-[52px] ${n.read ? 'bg-zinc-950 border-zinc-800 opacity-80' : 'bg-zinc-900 border-amber-500/40'}`;
                 const time = n.createdAt ? new Date(n.createdAt).toLocaleString() : '';
-                const typeLabel = n.type === 'approval_request' ? 'APPROVAL'
-                    : (n.type === 'study_approved' ? 'APPROVED' : (n.type === 'draft_reminder' ? 'REMINDER' : 'ALERT'));
+                const typeLabel = getNotificationTypeLabel(n.type);
                 const study = n.studyId ? studies.find(s => s.id === n.studyId) : null;
                 const approveBtn = (n.type === 'approval_request' && study && canApproveStudy(currentUser, study))
                     ? `<button type="button" onclick="approveStudy(${n.studyId}); event.stopImmediatePropagation();" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs min-h-[44px]">Approve</button>`
                     : '';
+                const safeTime = escapeHtml(time);
+                const safeArea = n.area ? escapeHtml(n.area) : '';
+                const safeMessage = escapeHtml(n.message || 'Notification');
                 card.innerHTML = `
                     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                         <button type="button" onclick="handleNotificationClick(${n.id})" class="flex-1 text-left min-h-[44px]">
                             <div class="text-xs text-zinc-500 mb-1 flex flex-wrap gap-x-2 items-center">
                                 <span class="text-amber-500/90 tracking-wider">${typeLabel}</span>
-                                <span>${time}${n.area ? ' • ' + n.area : ''}</span>
+                                <span>${safeTime}${safeArea ? ' • ' + safeArea : ''}</span>
                             </div>
-                            <div class="text-sm ${n.read ? 'text-zinc-300' : 'text-white font-medium'}">${n.message || 'Notification'}</div>
+                            <div class="text-sm ${n.read ? 'text-zinc-300' : 'text-white font-medium'}">${safeMessage}</div>
                         </button>
                         <div class="flex gap-2 shrink-0">${approveBtn}</div>
                     </div>`;
@@ -4249,9 +4470,135 @@
             renderNotificationsPanel();
         }
 
+        function maybeCreateWtlStaleSubmittedAlerts() {
+            if (!currentUser || currentUser.role !== 'WTL') return;
+            const days = notificationSettings.wtlStaleSubmittedDays;
+            const cutoff = Date.now() - days * 86400000;
+            let added = false;
+            studies.forEach(study => {
+                if (getStudyStatus(study) !== 'submitted') return;
+                if (!canApproveStudy(currentUser, study)) return;
+                const submitted = study.submittedAt || study.lastModified || study.date;
+                if (!submitted) return;
+                const ts = new Date(submitted).getTime();
+                if (Number.isNaN(ts) || ts > cutoff) return;
+                const exists = notifications.some(n =>
+                    n.type === 'wtl_stale_submitted' && n.studyId === study.id && n.forRole === 'WTL'
+                );
+                if (exists) return;
+                notifications.unshift({
+                    id: generateNotificationId(),
+                    type: 'wtl_stale_submitted',
+                    studyId: study.id,
+                    area: study.area || study.ownerCell,
+                    forRole: 'WTL',
+                    message: `Submitted study "${study.studyName || 'Untitled'}" has waited ${days}+ days for your approval.`,
+                    createdAt: new Date().toISOString(),
+                    read: false
+                });
+                added = true;
+            });
+            if (added) {
+                saveToStorage();
+                syncNotificationBadge();
+            }
+        }
+
+        function maybeCreateWtlApprovalNudges() {
+            if (!currentUser || currentUser.role !== 'WTL') return;
+            const days = notificationSettings.wtlApprovalNudgeDays;
+            const cutoff = Date.now() - days * 86400000;
+            let added = false;
+            getNotificationsForUser(currentUser).forEach(n => {
+                if (n.type !== 'approval_request' || n.read) return;
+                const ts = n.createdAt ? new Date(n.createdAt).getTime() : 0;
+                if (Number.isNaN(ts) || ts > cutoff) return;
+                const exists = notifications.some(x =>
+                    x.type === 'approval_nudge' && x.studyId === n.studyId && x.forRole === 'WTL' && !x.read
+                );
+                if (exists) return;
+                notifications.unshift({
+                    id: generateNotificationId(),
+                    type: 'approval_nudge',
+                    studyId: n.studyId,
+                    area: n.area,
+                    forRole: 'WTL',
+                    message: `Reminder: approval request unread for ${days}+ days — "${n.message || 'Study pending'}"`,
+                    createdAt: new Date().toISOString(),
+                    read: false
+                });
+                added = true;
+            });
+            if (added) {
+                saveToStorage();
+                syncNotificationBadge();
+            }
+        }
+
+        function openWtlAlertModal() {
+            if (!currentUser || currentUser.role !== 'WTL') return;
+            const modal = document.getElementById('wtl-alert-modal');
+            const areaSel = document.getElementById('wtl-alert-area');
+            const msg = document.getElementById('wtl-alert-message');
+            if (!modal || !areaSel) return;
+            areaSel.innerHTML = '';
+            (currentUser.assignedCells || []).forEach(area => {
+                const opt = document.createElement('option');
+                opt.value = area;
+                opt.textContent = area;
+                areaSel.appendChild(opt);
+            });
+            if (msg) msg.value = '';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (msg) msg.focus();
+        }
+
+        function closeWtlAlertModal() {
+            const modal = document.getElementById('wtl-alert-modal');
+            if (!modal) return;
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function sendWtlManualAlert() {
+            if (!currentUser || currentUser.role !== 'WTL') return;
+            const area = document.getElementById('wtl-alert-area')?.value;
+            const message = (document.getElementById('wtl-alert-message')?.value || '').trim();
+            if (!area || !userHasAreaAccess(currentUser, area)) {
+                alert('Select a valid area.');
+                return;
+            }
+            if (!message) {
+                alert('Enter a message for your TMOs.');
+                return;
+            }
+            const tmoCount = users.filter(u => u.role === 'TMO' && u.assignedCell === area).length;
+            if (!tmoCount) {
+                alert(`No TMOs are assigned to ${area}. Add assignments in Workspace Setup first.`);
+                return;
+            }
+            notifications.unshift({
+                id: generateNotificationId(),
+                type: 'wtl_alert',
+                area,
+                forRole: 'TMO',
+                forCell: area,
+                message: `${currentUser.name}: ${message}`,
+                createdAt: new Date().toISOString(),
+                read: false,
+                fromWtl: currentUser.name
+            });
+            saveToStorage();
+            syncNotificationBadge();
+            closeWtlAlertModal();
+            showToast(`Alert sent to TMOs in ${area}`);
+        }
+
         function maybeCreateDraftReminders() {
             if (!currentUser || currentUser.role !== 'TMO' || !currentUser.assignedCell) return;
-            const cutoff = Date.now() - DRAFT_REMINDER_DAYS * 86400000;
+            const days = notificationSettings.draftReminderDays;
+            const cutoff = Date.now() - days * 86400000;
             let added = false;
             studies.forEach(study => {
                 if (getStudyStatus(study) !== 'draft') return;
@@ -4265,13 +4612,13 @@
                 );
                 if (exists) return;
                 notifications.unshift({
-                    id: Date.now() + Math.floor(Math.random() * 1000),
+                    id: generateNotificationId(),
                     type: 'draft_reminder',
                     studyId: study.id,
                     area: study.area || study.ownerCell,
                     forRole: 'TMO',
                     forCell: currentUser.assignedCell,
-                    message: `Draft "${study.studyName || 'Untitled'}" is ${DRAFT_REMINDER_DAYS}+ days old — finish timing or submit for WTL approval.`,
+                    message: `Draft "${study.studyName || 'Untitled'}" is ${days}+ days old — finish timing or submit for WTL approval.`,
                     createdAt: new Date().toISOString(),
                     read: false
                 });
@@ -4384,12 +4731,17 @@
                     ? `<button onclick="approveStudy(${study.id}); event.stopImmediatePropagation();" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-xs min-h-[44px]" title="Approve study" aria-label="Approve study"><i class="fa-solid fa-check mr-1"></i>Approve</button>`
                     : '';
 
+                const safeName = escapeHtml(study.studyName || 'Untitled');
+                const safeArea = escapeHtml(study.area || '');
+                const safeStation = study.station ? escapeHtml(study.station) : '';
+                const safeCreatedBy = escapeHtml(study.createdBy || '');
+                const safeDate = escapeHtml(study.date || '');
                 div.innerHTML = `
                     <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
                         <div class="flex-1 min-w-0">
-                            <div class="font-semibold flex items-center gap-x-2 flex-wrap">${study.studyName} ${modeLabel} ${compositeBadge} ${statusBadge}</div>
-                            <div class="text-sm text-zinc-400 mt-0.5 break-words">${study.area}${study.station ? ' • ' + study.station : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}${childApprovalNote}</div>
-                            <div class="text-xs text-zinc-500 mt-1">by ${study.createdBy} • ${study.date || ''}</div>
+                            <div class="font-semibold flex items-center gap-x-2 flex-wrap">${safeName} ${modeLabel} ${compositeBadge} ${statusBadge}</div>
+                            <div class="text-sm text-zinc-400 mt-0.5 break-words">${safeArea}${safeStation ? ' • ' + safeStation : ''} • ${study.laps?.length || 0} elements • ${study.allowancePct || 12}% allowance${brokenNote}${childApprovalNote}</div>
+                            <div class="text-xs text-zinc-500 mt-1">by ${safeCreatedBy} • ${safeDate}</div>
                         </div>
                         <div class="flex flex-col gap-2 w-full sm:w-auto sm:items-end shrink-0">
                             ${approveBtn}
@@ -4537,6 +4889,7 @@
             bindSwipeBackNavigation();
             bindLoginEnterKey();
             updateAppVersionBadge();
+            syncRecordElementButtonChrome();
 
             if (currentUser) {
                 updateUserInfo();
@@ -4706,10 +5059,10 @@
                 if (lapBtn) {
                     lapBtn.classList.remove(...lapEmeraldClasses);
                     lapAmberClasses.forEach(c => lapBtn.classList.add(c));
-                    lapBtn.title = 'Split and define the next work element';
-                    lapBtn.setAttribute('aria-label', 'Element Lap — split next element');
+                    lapBtn.title = 'Record this element and advance to the next';
+                    lapBtn.setAttribute('aria-label', 'Record Element — split and define next element');
                 }
-                if (lapText) lapText.textContent = 'ELEMENT LAP';
+                if (lapText) lapText.textContent = 'RECORD ELEMENT';
                 if (instr) {
                     instr.innerHTML = `<strong>Define Elements:</strong> Time each task element once. Use <strong>ELEMENT LAP</strong> to split, or <strong>FINALIZE ELEMENTS</strong> on the last task to record it and pause without losing time.`;
                     instr.className = `mb-4 px-4 py-3 rounded-2xl text-sm border bg-zinc-900 border-zinc-700 text-zinc-300`;
@@ -4744,6 +5097,7 @@
             updateLinkStudiesButtonVisibility();
             updateCyclesComboTip();
             updateFinalizeElementsUI();
+            syncRecordElementButtonChrome();
         }
 
         // ---------- Entry points ----------
@@ -5044,6 +5398,8 @@
             const modal = document.getElementById('admin-settings-modal');
             if (!modal) return;
             syncCompanyBrandingFormUI();
+            syncSecuritySettingsUI();
+            syncNotificationSettingsUI();
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
@@ -6011,6 +6367,8 @@
             renderModalObservations();
             saveToStorage();
             resetModalTimerToZero();
+            flashRecordElementButton(document.getElementById('modal-record-obs-btn'));
+            triggerCaptureHaptic('element');
         }
 
         function renderModalObservations() {
@@ -6464,12 +6822,108 @@
         }
 
         function exportAllStudiesJSON() {
-            const data = { exportedAt: new Date().toISOString(), studies, deletedStudies, areas, users };
+            const data = {
+                exportedAt: new Date().toISOString(),
+                appVersion: APP_VERSION,
+                studies,
+                deletedStudies,
+                areas,
+                users,
+                notifications,
+                notificationSettings,
+                securitySettings: { pinEnabled: securitySettings.pinEnabled, rolePins: { ADMIN: '***', WTL: '***', TMO: '***' } }
+            };
             const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
             const link = document.createElement('a');
             link.href = uri;
             link.download = `NewStandard_All_Export_${new Date().toISOString().slice(0,10)}.json`;
             link.click();
+        }
+
+        function triggerImportAllStudiesJSON() {
+            const input = document.getElementById('import-json-input');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        function validateImportPayload(data) {
+            const errors = [];
+            if (!data || typeof data !== 'object') errors.push('File is not a valid JSON object.');
+            if (!Array.isArray(data.studies)) errors.push('Missing studies array.');
+            if (data.areas && !Array.isArray(data.areas)) errors.push('areas must be an array.');
+            if (data.users && !Array.isArray(data.users)) errors.push('users must be an array.');
+            if (data.deletedStudies && !Array.isArray(data.deletedStudies)) errors.push('deletedStudies must be an array.');
+            return { ok: errors.length === 0, errors };
+        }
+
+        function mergeStudiesById(imported) {
+            const map = new Map(studies.map(s => [s.id, s]));
+            imported.forEach(s => {
+                if (!s || s.id == null) return;
+                const existing = map.get(s.id);
+                if (!existing) {
+                    map.set(s.id, normalizeStudyComposition({ ...s, status: s.status || 'draft' }));
+                    return;
+                }
+                const existingTs = new Date(existing.lastModified || existing.date || 0).getTime();
+                const incomingTs = new Date(s.lastModified || s.date || 0).getTime();
+                if (incomingTs >= existingTs) {
+                    map.set(s.id, normalizeStudyComposition({ ...existing, ...s, status: s.status || existing.status || 'draft' }));
+                }
+            });
+            studies = [...map.values()];
+        }
+
+        function handleImportAllStudiesJSON(event) {
+            if (!currentUser || currentUser.role !== 'ADMIN') return;
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(reader.result);
+                    const validation = validateImportPayload(data);
+                    if (!validation.ok) {
+                        alert('Import failed:\n' + validation.errors.join('\n'));
+                        return;
+                    }
+                    const studyCount = data.studies.length;
+                    const mode = confirm(
+                        `Import ${studyCount} studies from backup?\n\nOK = Merge (keep newer copy per study ID)\nCancel = Replace all current studies`
+                    ) ? 'merge' : 'replace';
+                    if (mode === 'replace' && !confirm('Replace will overwrite ALL current studies. Continue?')) return;
+
+                    if (mode === 'replace') {
+                        studies = data.studies.map(s => normalizeStudyComposition({ ...s, status: s.status || 'draft' }));
+                    } else {
+                        mergeStudiesById(data.studies);
+                    }
+                    if (Array.isArray(data.deletedStudies)) deletedStudies = data.deletedStudies;
+                    if (Array.isArray(data.areas) && data.areas.length) areas = data.areas;
+                    if (Array.isArray(data.users) && data.users.length) users = data.users;
+                    if (Array.isArray(data.notifications)) notifications = data.notifications;
+                    if (data.notificationSettings) {
+                        notificationSettings = {
+                            draftReminderDays: Math.max(1, parseInt(data.notificationSettings.draftReminderDays, 10) || DRAFT_REMINDER_DAYS),
+                            wtlApprovalNudgeDays: Math.max(1, parseInt(data.notificationSettings.wtlApprovalNudgeDays, 10) || 3),
+                            wtlStaleSubmittedDays: Math.max(1, parseInt(data.notificationSettings.wtlStaleSubmittedDays, 10) || 7)
+                        };
+                        saveNotificationSettings();
+                    }
+                    pruneOldNotifications();
+                    saveToStorage();
+                    renderStudiesList();
+                    syncNotificationBadge();
+                    syncNotificationSettingsUI();
+                    showToast(`Imported ${studyCount} studies (${mode})`);
+                    closeAdminSettingsModal();
+                } catch (err) {
+                    alert('Import failed: invalid JSON file.');
+                    console.error('Import error:', err);
+                }
+            };
+            reader.readAsText(file);
         }
 
         function exportVisibleStudiesJSON() {
@@ -6747,12 +7201,7 @@
 
         // ---------- Standardization Document ----------
         function escapeStdDocHtml(str) {
-            if (!str) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+            return escapeHtml(str);
         }
 
         function sanitizeStdDocRichHtml(html) {

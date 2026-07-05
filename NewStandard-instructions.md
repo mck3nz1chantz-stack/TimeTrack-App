@@ -16,7 +16,7 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 | Item | Value |
 |------|-------|
 | **Official name** | NewStandard |
-| **Current version** | **v4.0.1** |
+| **Current version** | **v4.0.3** |
 | **Primary files** | `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic) |
 | **Compact mark** | **NS** — used in the header logo badge |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
@@ -84,7 +84,19 @@ This role sits **between the user and Grok Build**. It:
 
 ---
 
-## Current State (July 2026 — v4.0.1)
+## Current State (July 2026 — v4.0.3)
+
+### Shipped in v4.0.3
+- **Record Element UX** — pill-shaped full-width button, desktop hover/press feedback, mobile haptic, Cycle Reset centered underneath on desktop/iPad
+
+### Shipped in v4.0.2 (P0/P1 hardening pass)
+- **escapeHtml hardening** — shared `escapeHtml()` for notifications, studies list, audit log, and link picker UI
+- **Backup import** — Admin Settings: import JSON (merge by study ID or full replace)
+- **Optional role PIN** — Admin-configurable 4–6 digit PIN per role for shared tablets
+- **WTL manual alerts** — compose + send alerts to TMOs in assigned areas (`wtl_alert`)
+- **WTL auto-alerts** — configurable stale-submitted threshold; approval nudge for unread requests
+- **Approval audit trail** — `study.history[]` entries on submit and approve
+- **Notification hygiene** — stable IDs via counter; auto-prune read notifications older than 90 days
 
 ### Shipped in v4.0.1
 - **First-visit login note** — dismissible callout on the login screen explaining no-password sign-in, per-device data (shared link does not sync studies), and hard-refresh steps for desktop and mobile/PWA
@@ -118,9 +130,7 @@ This role sits **between the user and Grok Build**. It:
 - TMO **draft reminders** after 7 days (automatic on TMO home)
 
 ### Not Yet Complete (planned — build in thin slices)
-- WTL **manual alerts** to assigned TMOs
-- WTL-configurable **auto-alerts after X days** for stale drafts/submitted studies
-- Deeper WTL workflow polish (filters, bulk actions, audit trail)
+- Deeper WTL workflow polish (bulk actions, rejection flow, notification preferences UI)
 - **Hierarchical / composable studies** (see direction below — not started; requires design slices)
 
 ### Hierarchical Studies — Recommended Direction (v3.4.2 analysis, not implemented)
@@ -357,10 +367,10 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 2. Incomplete-standard **draft reminders** for TMOs (7-day threshold, area-scoped)
 
 **Next slices (in order — each fully reviewed before the next):**
-1. WTL **manual alerts** to assigned TMOs (compose + send from WTL dashboard)
-2. WTL-configurable **auto-alerts after X days** for stale drafts/submitted studies
-3. Notification preferences, dismissal rules, and audit trail for approval events
-4. Submitted-study **nudge** notifications for WTLs when approvals sit unread
+1. Study **rejection** flow (WTL reject with reason → TMO notified)
+2. Notification preferences and per-user dismissal rules
+3. Bulk WTL actions (approve multiple from notifications panel)
+4. Study history viewer in capture or studies list
 
 **Rules for WTL work:**
 - Extend existing `notifications[]` model and `saveToStorage()` — no parallel persistence layer
@@ -376,4 +386,4 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 
 ---
 
-*Last updated: July 2026 — NewStandard v4.0.1 (First-visit login note, per-device data guidance, hard-refresh tips)*
+*Last updated: July 2026 — NewStandard v4.0.2 (P0/P1 hardening: escapeHtml, backup import, optional PIN, WTL alerts, audit trail)*

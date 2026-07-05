@@ -1,8 +1,8 @@
-# NewStandard — Standardized Work Studio (v4.0.1)
+# NewStandard — Standardized Work Studio (v4.0.3)
 
 Active rebranded app (StdWork → NewStandard). Deploy **this folder** to [NewStandard-app](https://github.com/mck3nz1chantz-stack/NewStandard-app).
 
-**Current version:** v4.0.1 · **Entry files:** `NewStandardv4.html` + `newstandard-v4.js`
+**Current version:** v4.0.3 · **Entry files:** `NewStandardv4.html` + `newstandard-v4.js`
 
 **Legacy files:** Older version pairs remain in the repo as frozen snapshots — see [LEGACY.md](LEGACY.md).
 
@@ -10,7 +10,7 @@ Active rebranded app (StdWork → NewStandard). Deploy **this folder** to [NewSt
 
 | Context | Entry URL |
 |---------|-----------|
-| GitHub Pages | `https://mck3nz1chantz-stack.github.io/NewStandard-app/` → `index.html` → v4.0.1 |
+| GitHub Pages | `https://mck3nz1chantz-stack.github.io/NewStandard-app/` → `index.html` → v4.0.3 |
 | VS Code Live Server | Open this folder → **Open with Live Server** on `index.html` |
 | Local file | Open `NewStandardv4.html` directly (PDF export may need a server) |
 
@@ -18,7 +18,7 @@ Active rebranded app (StdWork → NewStandard). Deploy **this folder** to [NewSt
 
 | Status | Files | Notes |
 |--------|-------|-------|
-| **Production (v4.0.1)** | `index.html`, `NewStandardv4.html`, `newstandard-v4.js` | `index.html` redirects here. `APP_VERSION`, header badge, `sw.js` cache names all say v4.0.1. |
+| **Production (v4.0.3)** | `index.html`, `NewStandardv4.html`, `newstandard-v4.js` | `index.html` redirects here. `APP_VERSION`, header badge, `sw.js` cache names all say v4.0.3. |
 | **Frozen snapshot** | `NewStandardv3.3.html`, `newstandard-v3.3.js` | v3.6.x lineage — kept for rollback/audit. Do not edit for new features. |
 | **Redirect only** | `NewStandardv3.2.html` | Legacy bookmark shell → forwards to v4.0 via `index.html`. |
 | **Pre-rebrand archive** | `StdWorkv3.1.html`, `stdwork-v3.1.js` (if present) | StdWork-era naming. Not current. |

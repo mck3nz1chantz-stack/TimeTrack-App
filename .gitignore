@@ -39,3 +39,8 @@ build/
 # IDE / Editor folders
 .vscode/
 .idea/
+
+# GrokBuild / ChantzMediaLauncher (local AI workflow — do not deploy to GitHub Pages)
+ChantzMediaLauncher/
+HANDOFF_STATE.json
+HANDOFF_PROMPT.md
