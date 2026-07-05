@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0.9 - Core Logic (external file)
+//  NewStandard v4.0.10 - Core Logic (external file)
 //  Dormant Ignition-ready integration (SCADA handoff export)
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.9';
+        const APP_VERSION = '4.0.10';
         const INTEGRATION_SETTINGS_KEY = 'stdwork_integration_settings_v24';
         const SCADA_HANDOFF_SCHEMA = 1;
         const DRAFT_REMINDER_DAYS = 7;
@@ -8758,10 +8758,17 @@
         }
 
         function applyStdDocOrientationPreview(orientation) {
-            const paper = document.querySelector('#std-doc-content .std-doc-paper');
-            if (!paper) return;
             const isLandscape = orientation !== 'portrait';
-            paper.classList.toggle('std-doc-paper--landscape', isLandscape);
+            const paper = document.querySelector('#std-doc-content .std-doc-paper');
+            if (paper) paper.classList.toggle('std-doc-paper--landscape', isLandscape);
+
+            const toolbarHint = document.getElementById('std-doc-preview-toolbar-hint');
+            if (toolbarHint) {
+                toolbarHint.textContent = isLandscape
+                    ? 'Landscape fits full element rows and time columns on one page.'
+                    : 'Portrait uses standard letter layout — scroll horizontally for wide tables.';
+            }
+
             const hint = document.getElementById('std-doc-mobile-hint');
             if (hint) {
                 hint.innerHTML = isLandscape
