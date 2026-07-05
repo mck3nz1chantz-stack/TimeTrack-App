@@ -1,10 +1,10 @@
 // ============================================================
-//  NewStandard v4.0.7 - Core Logic (external file)
-//  Study history viewer (capture toolbar + studies list)
+//  NewStandard v4.0.8 - Core Logic (external file)
+//  Toast feedback (alert migration), P2 self-tests, SW legacy shell cleanup
 //  Loaded by NewStandardv4.html
 // ============================================================
 
-        const APP_VERSION = '4.0.7';
+        const APP_VERSION = '4.0.8';
         const DRAFT_REMINDER_DAYS = 7;
         const SECURITY_SETTINGS_KEY = 'stdwork_security_settings_v22';
         const NOTIFICATION_SETTINGS_KEY = 'stdwork_notification_settings_v22';
@@ -204,7 +204,7 @@
             if (!expected) return true;
             const entered = (document.getElementById('login-pin')?.value || '').replace(/\D/g, '');
             if (entered !== expected) {
-                alert('Incorrect PIN for this role. Ask your Admin if you forgot it.');
+                showToast('Incorrect PIN for this role. Ask your Admin if you forgot it.', 'warn');
                 return false;
             }
             return true;
@@ -952,7 +952,7 @@
             const file = event.target.files?.[0];
             if (!file) return;
             if (file.size > 800000) {
-                alert('Image is too large. Please use a logo under 800 KB to avoid filling browser storage.');
+                showToast('Image is too large. Please use a logo under 800 KB to avoid filling browser storage.', 'warn');
                 event.target.value = '';
                 return;
             }
@@ -1686,6 +1686,7 @@
             console.log('auditMobileLayout:', result);
             return result;
         }
+        window.auditMobileLayout = auditMobileLayout;
 
         function maybeAutoStartGuidedTour() {
             if (!currentUser || !['TMO', 'ADMIN'].includes(currentUser.role)) return;
@@ -1732,6 +1733,108 @@
             return allOk;
         }
         window.selfTestGuidedTourSteps = selfTestGuidedTourSteps;
+
+        /** P2 self-test: pure standard-time math */
+        function selfTestStandardTimeMath() {
+            const cases = [
+                { avg: 10000, pct: 12, expect: 11200 },
+                { avg: 0, pct: 12, expect: 0 },
+                { avg: 5000, pct: 0, expect: 5000 }
+            ];
+            const results = cases.map((c, i) => ({
+                case: i + 1,
+                ok: getStandardTime(c.avg, c.pct) === c.expect,
+                got: getStandardTime(c.avg, c.pct),
+                expect: c.expect
+            }));
+            return { name: 'standardTimeMath', pass: results.every(r => r.ok), results };
+        }
+
+        /** P2 self-test: observation stats */
+        function selfTestCalculateStats() {
+            const empty = calculateStats([]);
+            const sample = calculateStats([10000, 12000, 14000]);
+            const results = [
+                { case: 'empty', ok: empty.count === 0 && empty.avg === 0 },
+                { case: 'avg', ok: sample.avg === 12000 },
+                { case: 'minmax', ok: sample.min === 10000 && sample.max === 14000 }
+            ];
+            return { name: 'calculateStats', pass: results.every(r => r.ok), results };
+        }
+
+        /** P2 self-test: WTL approval guards (restores live state) */
+        function selfTestCanApproveStudy() {
+            const saved = { users: users.slice(), studies: studies.slice() };
+            try {
+                const wtl = { role: 'WTL', name: 'WTL_TEST', assignedCells: ['ASM02'] };
+                const study = { id: 9001, status: 'submitted', area: 'ASM02', childStudyRefs: [] };
+                const results = [
+                    { case: 'wtl matching area', ok: canApproveStudy(wtl, study) === true },
+                    { case: 'wtl wrong area', ok: canApproveStudy({ ...wtl, assignedCells: ['ASM05'] }, study) === false },
+                    { case: 'draft blocked', ok: canApproveStudy(wtl, { ...study, status: 'draft' }) === false },
+                    { case: 'operator blocked', ok: canApproveStudy({ role: 'OPERATOR', name: 'OP' }, study) === false }
+                ];
+                return { name: 'canApproveStudy', pass: results.every(r => r.ok), results };
+            } finally {
+                users = saved.users;
+                studies = saved.studies;
+            }
+        }
+
+        /** P2 self-test: toast types render with expected styles */
+        function selfTestToastTypes() {
+            const types = ['success', 'info', 'warn', 'error'];
+            const results = types.map((type) => {
+                showToast(`P2 toast probe: ${type}`, type);
+                const el = document.getElementById('stdwork-toast');
+                const style = TOAST_STYLES[type] || '';
+                const ok = !!el && style.split(' ').every(cls => el.className.includes(cls));
+                return { case: type, ok };
+            });
+            return { name: 'toastTypes', pass: results.every(r => r.ok), results };
+        }
+
+        /** P2 self-test: SW shell must not cache legacy v3 pairs */
+        async function selfTestSwShellAssets() {
+            if (!('serviceWorker' in navigator)) {
+                return { name: 'swShellAssets', pass: true, skipped: true, results: [] };
+            }
+            try {
+                const res = await fetch('./sw.js', { cache: 'no-store' });
+                const text = await res.text();
+                const legacy = ['NewStandardv3.2.html', 'NewStandardv3.3.html', 'newstandard-v3.3.js'];
+                const results = legacy.map((asset) => ({
+                    case: asset,
+                    ok: !text.includes(asset)
+                }));
+                const hasV4 = text.includes('NewStandardv4.html') && text.includes('newstandard-v4.js');
+                results.push({ case: 'v4 shell present', ok: hasV4 });
+                return { name: 'swShellAssets', pass: results.every(r => r.ok), results };
+            } catch (err) {
+                return { name: 'swShellAssets', pass: false, error: String(err), results: [] };
+            }
+        }
+
+        /** Console runner: await selfTestP2() */
+        async function selfTestP2() {
+            const suites = [
+                selfTestStandardTimeMath(),
+                selfTestCalculateStats(),
+                selfTestCanApproveStudy(),
+                selfTestToastTypes(),
+                await selfTestSwShellAssets()
+            ];
+            suites.forEach((suite) => console.table(suite.results));
+            const allOk = suites.every(s => s.pass || s.skipped);
+            console.log(allOk ? 'P2 self-tests PASSED' : 'P2 self-tests FAILED', suites);
+            return { pass: allOk, suites };
+        }
+        window.selfTestP2 = selfTestP2;
+        window.selfTestStandardTimeMath = selfTestStandardTimeMath;
+        window.selfTestCalculateStats = selfTestCalculateStats;
+        window.selfTestCanApproveStudy = selfTestCanApproveStudy;
+        window.selfTestToastTypes = selfTestToastTypes;
+        window.selfTestSwShellAssets = selfTestSwShellAssets;
 
         /** Console audit: await auditGuidedTourLayout() at 390px width after login */
         async function auditGuidedTourLayout() {
@@ -2161,7 +2264,7 @@
                 captureStudyId
             );
             if (!validation.ok) {
-                alert(validation.errors.join('\n'));
+                showToast(validation.errors, 'warn');
                 return;
             }
             const wasEmpty = captureChildStudyRefs.length === 0;
@@ -2461,7 +2564,7 @@
             if (role === 'WTL') {
                 assignedCells = [...document.querySelectorAll('#login-wtl-areas input:checked')].map(cb => cb.value);
                 if (assignedCells.length === 0) {
-                    alert('Select at least one area for WTL access.');
+                    showToast('Select at least one area for WTL access.', 'warn');
                     return;
                 }
             }
@@ -3043,6 +3146,18 @@
             renderLaps();
         }
 
+        const TOAST_STYLES = {
+            success: 'bg-emerald-600 text-white',
+            info: 'bg-zinc-700 text-zinc-100 border border-zinc-600',
+            warn: 'bg-amber-500 text-zinc-950',
+            error: 'bg-red-600 text-white'
+        };
+
+        function formatToastMessage(message) {
+            if (Array.isArray(message)) return message.join(' · ');
+            return String(message).replace(/\n+/g, ' · ');
+        }
+
         function showToast(message, type = 'success') {
             let el = document.getElementById('stdwork-toast');
             if (!el) {
@@ -3052,18 +3167,19 @@
                 el.setAttribute('aria-live', 'polite');
                 document.body.appendChild(el);
             }
-            el.textContent = message;
+            el.textContent = formatToastMessage(message);
             el.className = [
                 'fixed left-1/2 -translate-x-1/2 z-[200] px-5 py-3 rounded-2xl text-sm font-semibold shadow-xl',
                 'transition-all duration-300 max-w-[90vw] text-center',
-                type === 'success' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-zinc-950'
+                TOAST_STYLES[type] || TOAST_STYLES.info
             ].join(' ');
             el.style.bottom = 'max(1.5rem, env(safe-area-inset-bottom, 0px))';
             el.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
             clearTimeout(el._hideTimer);
+            const duration = type === 'warn' || type === 'error' ? 4200 : 3200;
             el._hideTimer = setTimeout(() => {
                 el.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
-            }, 3200);
+            }, duration);
         }
 
         function isStandaloneDisplay() {
@@ -3379,7 +3495,7 @@
             const file = event.target.files?.[0];
             if (!file) return;
             if (file.size > 800000) {
-                alert('Image is too large. Please use a photo under 800 KB to avoid filling browser storage.');
+                showToast('Image is too large. Please use a photo under 800 KB to avoid filling browser storage.', 'warn');
                 event.target.value = '';
                 return;
             }
@@ -3989,14 +4105,14 @@
             const hasElapsed = getMainTimerElapsed() > 0;
 
             if (laps.length === 0 && !hasElapsed) {
-                alert('Start the timer first, then use ELEMENT LAP or FINALIZE ELEMENTS as you complete each task.');
+                showToast('Start the timer first, then use ELEMENT LAP or FINALIZE ELEMENTS as you complete each task.', 'info');
                 return;
             }
 
             if (pendingSplit > 0) {
                 pushElementsModeLapFromSplit(pendingSplit);
             } else if (laps.length === 0) {
-                alert('No element time to record — complete at least one element or press ELEMENT LAP as you go.');
+                showToast('No element time to record — complete at least one element or press ELEMENT LAP as you go.', 'info');
                 return;
             }
 
@@ -4122,7 +4238,7 @@
         function handleElementLapInCycles() {
             if (isReadOnlyMode() || workflowMode !== 'cycles') return;
             if (!laps.length) {
-                alert('Define elements first in Define Elements mode, then switch to Time Cycles.');
+                showToast('Define elements first in Define Elements mode, then switch to Time Cycles.', 'info');
                 return;
             }
             if (cycleElementLapIndex >= laps.length) return;
@@ -4253,7 +4369,7 @@
         // ==================== 10. STUDY FINALIZE & DELETE (with Audit) ====================
         function finalizeAndSaveStudy(submitForApproval = false) {
             if (isReadOnlyMode()) {
-                alert('Read-only — cannot save changes.');
+                showToast('Read-only — cannot save changes.', 'warn');
                 return;
             }
             const area = document.getElementById('area-select').value || 'Unspecified';
@@ -4271,7 +4387,7 @@
 
             const refValidation = validateChildStudyRefs(captureChildStudyRefs, captureStudyId);
             if (!refValidation.ok) {
-                alert(refValidation.errors.join('\n'));
+                showToast(refValidation.errors, 'warn');
                 return;
             }
             const normalizedChildRefs = refValidation.normalized;
@@ -4282,7 +4398,7 @@
                     childStudyRefs: normalizedChildRefs
                 });
                 if (!childApproval.ok) {
-                    alert(formatCompositeApprovalBlockers(childApproval));
+                    showToast(formatCompositeApprovalBlockers(childApproval), 'warn');
                     return;
                 }
             }
@@ -4380,9 +4496,9 @@
             }
             saveToStorage();
             syncNotificationBadge();
-            alert(submitForApproval
+            showToast(submitForApproval
                 ? 'Study submitted for WTL approval!'
-                : 'Study saved with standard times and history tracking!');
+                : 'Study saved with standard times and history tracking!', 'success');
             goToRoleHome();
         }
 
@@ -4429,11 +4545,11 @@
             if (!study) return { ok: false, reason: 'missing' };
             const childApproval = getCompositeChildApprovalStatus(study);
             if (!childApproval.ok) {
-                if (!quiet) alert(formatCompositeApprovalBlockers(childApproval));
+                if (!quiet) showToast(formatCompositeApprovalBlockers(childApproval), 'warn');
                 return { ok: false, reason: 'composite', study };
             }
             if (!canApproveStudy(currentUser, study)) {
-                if (!quiet) alert('You do not have permission to approve this study.');
+                if (!quiet) showToast('You do not have permission to approve this study.', 'warn');
                 return { ok: false, reason: 'permission', study };
             }
             study.status = 'approved';
@@ -4470,7 +4586,7 @@
             const result = approveStudyCore(studyId);
             if (!result.ok) return;
             finalizeStudyApprovalUi(studyId);
-            alert('Study approved.');
+            showToast('Study approved.', 'success');
         }
 
         function bulkApprovePendingStudies() {
@@ -4519,7 +4635,7 @@
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
             if (!canRejectStudy(currentUser, study)) {
-                alert('You do not have permission to reject this study.');
+                showToast('You do not have permission to reject this study.', 'warn');
                 return;
             }
             pendingRejectStudyId = studyId;
@@ -4536,7 +4652,7 @@
             const reasonInput = document.getElementById('reject-reason-input');
             const reason = reasonInput?.value.trim() || '';
             if (!reason) {
-                alert('Please provide a reason for rejection.');
+                showToast('Please provide a reason for rejection.', 'warn');
                 return;
             }
             rejectStudy(pendingRejectStudyId, reason);
@@ -4556,12 +4672,12 @@
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
             if (!canRejectStudy(currentUser, study)) {
-                alert('You do not have permission to reject this study.');
+                showToast('You do not have permission to reject this study.', 'warn');
                 return;
             }
             const trimmedReason = (reason || '').trim();
             if (!trimmedReason) {
-                alert('Please provide a reason for rejection.');
+                showToast('Please provide a reason for rejection.', 'warn');
                 return;
             }
 
@@ -4590,7 +4706,7 @@
             renderStudiesList();
             syncNotificationBadge();
             if (captureStudyId === studyId) updateWtlReviewActions(study);
-            alert('Study rejected and returned to the TMO for revision.');
+            showToast('Study rejected and returned to the TMO for revision.', 'info');
         }
 
         function deleteStudy(studyId) {
@@ -4601,7 +4717,7 @@
 
             const isOwner = currentUser.role === 'TMO' && study.ownerCell === currentUser.assignedCell;
             if (currentUser.role !== 'ADMIN' && !isOwner) {
-                alert('You do not have permission to delete this study.');
+                showToast('You do not have permission to delete this study.', 'warn');
                 return;
             }
 
@@ -4631,7 +4747,7 @@
             const reasonInput = document.getElementById('delete-reason-input');
             const reason = reasonInput.value.trim();
             if (!reason) {
-                alert('Please provide a reason for deletion.');
+                showToast('Please provide a reason for deletion.', 'warn');
                 return;
             }
             performSoftDelete(pendingDeleteStudyId, reason);
@@ -4655,7 +4771,7 @@
             studies.splice(idx, 1);
             saveToStorage();
             renderStudiesList();
-            alert('Study moved to Admin Audit Log. It can be recovered by an Administrator.');
+            showToast('Study moved to Admin Audit Log. It can be recovered by an Administrator.', 'info');
         }
 
         function closeDeleteReasonModal() {
@@ -4714,7 +4830,7 @@
             saveToStorage();
             closeAuditLogModal();
             renderStudiesList();
-            alert('Study recovered successfully.');
+            showToast('Study recovered successfully.', 'success');
         }
 
         function permanentDeleteFromAudit(deletedIndex) {
@@ -5065,16 +5181,16 @@
             const area = document.getElementById('wtl-alert-area')?.value;
             const message = (document.getElementById('wtl-alert-message')?.value || '').trim();
             if (!area || !userHasAreaAccess(currentUser, area)) {
-                alert('Select a valid area.');
+                showToast('Select a valid area.', 'warn');
                 return;
             }
             if (!message) {
-                alert('Enter a message for your TMOs.');
+                showToast('Enter a message for your TMOs.', 'warn');
                 return;
             }
             const tmoCount = users.filter(u => u.role === 'TMO' && u.assignedCell === area).length;
             if (!tmoCount) {
-                alert(`No TMOs are assigned to ${area}. Add assignments in Workspace Setup first.`);
+                showToast(`No TMOs are assigned to . Add assignments in Workspace Setup first.`, 'warn');
                 return;
             }
             notifications.unshift({
@@ -5764,7 +5880,7 @@
             if (!input) return;
             const name = input.value.trim().toUpperCase();
             if (!name) return;
-            if (areas.includes(name)) { alert('Area already exists'); return; }
+            if (areas.includes(name)) { showToast('Area already exists', 'warn'); return; }
 
             areas.push(name);
 
@@ -5854,10 +5970,10 @@
             if (!nameInput) return;
             const name = nameInput.value.trim().toUpperCase();
             const selectedAreas = [...document.querySelectorAll('#new-wtl-areas input:checked')].map(cb => cb.value);
-            if (!name) { alert('Enter a WTL name.'); return; }
-            if (selectedAreas.length === 0) { alert('Select at least one area.'); return; }
+            if (!name) { showToast('Enter a WTL name.', 'warn'); return; }
+            if (selectedAreas.length === 0) { showToast('Select at least one area.', 'warn'); return; }
             if (users.find(u => u.name === name && u.role === 'WTL')) {
-                alert('This WTL name already exists.');
+                showToast('This WTL name already exists.', 'warn');
                 return;
             }
             users.push({ id: Date.now(), name, role: 'WTL', assignedCells: selectedAreas });
@@ -5885,7 +6001,7 @@
             const cell = cellSel.value;
             if (!name || !cell) return;
             if (users.find(u => u.name === name && u.assignedCell === cell)) {
-                alert('This TMO is already assigned to that cell');
+                showToast('This TMO is already assigned to that cell', 'warn');
                 return;
             }
             users.push({ id: Date.now(), name, role: 'TMO', assignedCell: cell });
@@ -6439,12 +6555,12 @@
         function exportLineReportCSV() {
             const selectedAreas = lineReportSelectedAreas.filter(a => areas.includes(a));
             if (selectedAreas.length === 0) {
-                alert('Select at least one area to export.');
+                showToast('Select at least one area to export.', 'warn');
                 return;
             }
             const allStudies = getLineReportStudiesForAreas(selectedAreas);
             if (allStudies.length === 0) {
-                alert('No studies to export for the selected area(s).');
+                showToast('No studies to export for the selected area(s).', 'warn');
                 return;
             }
 
@@ -7192,7 +7308,7 @@
 
         // ---------- Exports ----------
         function exportKaizenReport() {
-            if (laps.length === 0) { alert('No element data to export.'); return; }
+            if (laps.length === 0) { showToast('No element data to export.', 'warn'); return; }
             const area = document.getElementById('area-select')?.value || 'Unknown';
             const studyName = document.getElementById('study-name')?.value.trim() || 'Untitled';
             const allowance = getAllowance();
@@ -7402,7 +7518,7 @@
                     const data = JSON.parse(reader.result);
                     const validation = validateImportPayload(data);
                     if (!validation.ok) {
-                        alert('Import failed:\n' + validation.errors.join('\n'));
+                        showToast(['Import failed', ...validation.errors], 'warn');
                         return;
                     }
                     const studyCount = data.studies.length;
@@ -7440,7 +7556,7 @@
                     showToast(`Imported ${studyCount} studies (${mode})`);
                     closeAdminSettingsModal();
                 } catch (err) {
-                    alert('Import failed: invalid JSON file.');
+                    showToast('Import failed: invalid JSON file.', 'warn');
                     console.error('Import error:', err);
                 }
             };
@@ -7450,7 +7566,7 @@
         function exportVisibleStudiesJSON() {
             const visible = getFilteredStudiesForList();
             if (visible.length === 0) {
-                alert('No studies to export for the current filters.');
+                showToast('No studies to export for the current filters.', 'warn');
                 return;
             }
             const areaFilter = document.getElementById('studies-area-filter');
@@ -8284,7 +8400,7 @@
 
         function openStandardizationDocument(study) {
             if (!studyHasDocumentData(study)) {
-                alert('No timing data available to generate a standardization document.');
+                showToast('No timing data available to generate a standardization document.', 'warn');
                 return;
             }
             const content = document.getElementById('std-doc-content');
