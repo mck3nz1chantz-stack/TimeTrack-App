@@ -1,18 +1,18 @@
-/* NewStandard v4.0.13 — app-shell + offline data cache for GitHub Pages / home-screen install */
-const CACHE_NAME = 'newstandard-v4.0.13-cache';
+/* TimeTrack v4.1.0 — app-shell + offline data cache for GitHub Pages / home-screen install */
+const CACHE_NAME = 'timetrack-v4.1.0-cache';
 const OFFLINE_DATA_PATH = './__offline-data__/snapshot.json';
 const SHELL_ASSETS = [
     './',
     './index.html',
-    './NewStandardv4.html',
-    './newstandard-v4.js',
+    './TimeTrackv4.html',
+    './timetrack-v4.js',
     './manifest.json',
     './sw.js',
     './icons/icon-192.svg',
     './icons/icon-512.svg',
-    './assets/ns-logo.png'
+    './assets/tt-logo.png'
 ];
-const CDN_CACHE = 'newstandard-v4.0.13-cdn-cache';
+const CDN_CACHE = 'timetrack-v4.1.0-cdn-cache';
 const CDN_HOSTS = new Set([
     'cdn.tailwindcss.com',
     'cdnjs.cloudflare.com',
@@ -75,7 +75,7 @@ async function staleWhileRevalidate(request) {
             return response;
         })
         .catch(() => null);
-    return cached || networkFetch || caches.match('./NewStandardv4.html');
+    return cached || networkFetch || caches.match('./TimeTrackv4.html');
 }
 
 async function networkFirstWithCache(request, cacheName) {
@@ -129,7 +129,7 @@ self.addEventListener('fetch', (event) => {
                     return response;
                 })
                 .catch(() => caches.match(event.request).then((cached) =>
-                    cached || caches.match('./NewStandardv4.html') || caches.match('./index.html')
+                    cached || caches.match('./TimeTrackv4.html') || caches.match('./index.html')
                 ))
         );
         return;

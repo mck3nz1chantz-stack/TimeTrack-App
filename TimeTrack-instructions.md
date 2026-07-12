@@ -1,13 +1,15 @@
-# NewStandard – Project Instructions & Consistency Guardrails
-Version: July 2026 (v4.0.1) – Post Rebrand
+# TimeTrack – Project Instructions & Consistency Guardrails
+Version: July 2026 (v4.1.0) – Product name **TimeTrack** (formerly NewStandard / StdWork)
 
 ---
 
 ## What This Document Is
 
-This is the **single source of truth** for anyone (including future Grok Build sessions) working on **NewStandard** — the industrial time study and standardized work tool for shop-floor teams.
+This is the **single source of truth** for anyone (including future Grok Build sessions) working on **TimeTrack** — the industrial time study and standardized work tool for shop-floor teams.
 
-NewStandard (rebranded from StdWork) is a browser-based, local-first app used daily by TMOs, Work Team Leaders, operators, and admins on phones and laptops. It must stay trustworthy, lean, and professional under real manufacturing conditions.
+TimeTrack (formerly NewStandard, earlier StdWork) is a browser-based, local-first app used daily by TMOs, Work Team Leaders, operators, and admins on phones and laptops. It must stay trustworthy, lean, and professional under real manufacturing conditions.
+
+**Naming note:** The product is **TimeTrack** only. “NewStandard” is not the product name (avoids confusion with unrelated local businesses). Do not reintroduce “NewStandard” in user-facing copy.
 
 ---
 
@@ -15,27 +17,23 @@ NewStandard (rebranded from StdWork) is a browser-based, local-first app used da
 
 | Item | Value |
 |------|-------|
-| **Official name** | NewStandard |
-| **Current version** | **v4.0.7** |
-| **Primary files** | `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic) |
-| **Compact mark** | **NS** — used in the header logo badge |
+| **Official name** | **TimeTrack** |
+| **Current version** | **v4.1.0** |
+| **Primary files** | `TimeTrackv4.html` (UI shell, styles, modals) + `timetrack-v4.js` (core logic) |
+| **Compact mark** | **TT** — icons / monogram |
+| **Logo** | Stopwatch mark `assets/tt-logo.png` (same visual family as prior ns-logo) |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
 
 **Legacy files (transition only — do not treat as current):**
-- `StdWorkv3.1.html` + `stdwork-v3.1.js`
-- Older versions in `Old Version Std Work/`
+- `TimeTrackv4.html` — redirect shell → TimeTrack
 
-New features ship as **new versioned file pairs** (e.g. `NewStandardv4.html` + `newstandard-v4.js`). Previous versions are never overwritten.
-
-**Prior production pairs (frozen — do not overwrite):**
-- `NewStandardv3.3.html` + `newstandard-v3.3.js` (v3.6.x lineage)
-- `NewStandardv3.2.html` (redirect shell only; no paired JS in root)
+New features ship as **versioned file pairs** (e.g. `TimeTrackv4.html` + `timetrack-v4.js`). Previous pairs are never overwritten.
 
 ---
 
 ## Rebrand Status (Complete)
 
-The StdWork → NewStandard rebrand is **complete** for:
+The product name is **TimeTrack**. Historical names (StdWork, NewStandard) are retired. UI/copy is complete for:
 - UI copy, branding, and header
 - Page titles and PWA metadata
 - Standardization Document output
@@ -53,7 +51,7 @@ The StdWork → NewStandard rebrand is **complete** for:
 
 A dedicated role now governs all technical work:
 
-### StdWork / NewStandard Consistency Guardian and Language Intercessor
+### TimeTrack Consistency Guardian and Language Intercessor
 
 This role sits **between the user and Grok Build**. It:
 - Deeply understands intent before any code changes
@@ -200,7 +198,7 @@ This role sits **between the user and Grok Build**. It:
 
 ## Core Architecture (Memorize)
 
-- **Two-file deploy**: `NewStandardv4.html` + `newstandard-v4.js` (Tailwind CDN + FontAwesome)
+- **Two-file deploy**: `TimeTrackv4.html` + `timetrack-v4.js` (Tailwind CDN + FontAwesome)
 - **Dual workflow** (`workflowMode`): `'elements'` (per-element laps + observations) vs `'cycles'` (full `cycleTimes[]`, auto-reset on lap, Element Lap for splits)
 - **State**: `laps[]`, `cycleTimes[]`, `elapsedTime`, `startTime`, modal timer vars, `studies[]`, `notifications[]`, `users[]`
 - **Persistence**: Every meaningful mutation → `renderLaps()` and/or `renderCycleObservations()` + `saveToStorage()`
@@ -237,7 +235,7 @@ This role sits **between the user and Grok Build**. It:
 
 ## Important Rules
 
-- **Read before write** — Always read the current `NewStandardv4.html` and `newstandard-v4.js` (or the active version pair) before editing. Use exact line numbers and existing patterns.
+- **Read before write** — Always read the current `TimeTrackv4.html` and `timetrack-v4.js` (or the active version pair) before editing. Use exact line numbers and existing patterns.
 
 - **Surgical diffs only** — Smallest possible change that achieves the goal. No drive-by refactors, no unrelated cleanup, no scope creep.
 
@@ -249,7 +247,7 @@ This role sits **between the user and Grok Build**. It:
 
 - **CDN portability** — Keep Tailwind and FontAwesome CDN links unless user explicitly requests removal. Acknowledge `file://` limitations honestly.
 
-- **Version discipline** — Bump `APP_VERSION`, header badge, and file names together when releasing a new version. Go-live shipping steps are defined in `NewStandard-refinement-deployment-project.md` (Automated Deployment Workflow).
+- **Version discipline** — Bump `APP_VERSION`, header badge, and file names together when releasing a new version. Go-live shipping steps are defined in `README.md § Deploy` (Automated Deployment Workflow).
 
 - **Fragile zones** (watch closely):
   - `renderLaps()` contenteditable blur handlers and delete buttons
@@ -274,12 +272,12 @@ GitHub Pages deploys automatically when changes land on `main`.
 | **Workflow file** | `.github/workflows/deploy.yml` |
 | **What it deploys** | Repository root (`index.html` redirects to the active HTML shell) |
 | **Monitor runs** | GitHub repo → **Actions** tab → **Deploy to GitHub Pages** |
-| **Live site** | [https://mck3nz1chantz-stack.github.io/NewStandard-app/](https://mck3nz1chantz-stack.github.io/NewStandard-app/) — updates after a successful workflow run (usually 1–2 minutes) |
+| **Live site** | [https://mck3nz1chantz-stack.github.io/TimeTrack-app/](https://mck3nz1chantz-stack.github.io/TimeTrack-app/) — updates after a successful workflow run (usually 1–2 minutes) |
 | **After pushing** | Hard-refresh the live URL (**Ctrl/Cmd + Shift + R**) to bypass browser/PWA cache and confirm the new version |
 
 **One-time repo setup:** Settings → Pages → Build and deployment → Source: **GitHub Actions** (not “Deploy from a branch”).
 
-Agentic go-live steps (audit → implement → version bump → commit/push) remain in `NewStandard-refinement-deployment-project.md`.
+Agentic go-live steps (audit → implement → version bump → commit/push) remain in `README.md § Deploy`.
 
 ---
 
@@ -313,10 +311,10 @@ All keys use the `stdwork_` prefix and `_v20` suffix intentionally:
 
 ---
 
-## Response Style (When Working on NewStandard)
+## Response Style (When Working on TimeTrack)
 
 ### Before Any Code Change
-1. Read `NewStandard-instructions.md` (this file)
+1. Read `TimeTrack-instructions.md` (this file)
 2. Read `stdwork-consistency-reviewer/SKILL.md`
 3. If UI/layout/responsive: read `.grok/skills/mobile-ux-crosscheck/SKILL.md`
 4. Run the **Pre-Change Audit** from the relevant skill(s)
@@ -329,7 +327,7 @@ All keys use the `stdwork_` prefix and `_v20` suffix intentionally:
 - Lead with the deliverable (code change, prompt, or decision)
 - Keep changes surgical — reuse existing patterns
 - Never break timer integrity or role safety
-- For go-live changes, follow **Automated Deployment Workflow (Agentic but Safe)** in `NewStandard-refinement-deployment-project.md` (audit → implement → verify → version bump → instructions update → commit/push only after clean audit → hard-refresh reminder)
+- For go-live changes, follow **Automated Deployment Workflow (Agentic but Safe)** in `README.md § Deploy` (audit → implement → verify → version bump → instructions update → commit/push only after clean audit → hard-refresh reminder)
 - End with a **Consistency Audit** section containing:
   - **Preserved** — 3–5 key invariants (include Lean & DRY)
   - **Risks mitigated** — what could have broken but didn't
@@ -352,14 +350,14 @@ Every prompt for Grok Build must:
 - For UI work: also reference `mobile-ux-crosscheck`
 - Include a **Pre-Change Audit** section at the top
 - Require a **Consistency Audit** section at the end (+ **Mobile UX Cross-Check** when UI touched)
-- Specify exact files to edit (`NewStandardv3.2.html`, `newstandard-v3.2.js`)
+- Specify exact files to edit (`TimeTrackv4.html`, `timetrack-v4.js`)
 - Forbid timer/role compromises
 
 ---
 
 ## Philosophy
 
-NewStandard must remain a **trustworthy daily driver** for real manufacturing time studies. Every change should increase clarity and capability **without** increasing cognitive load or maintenance burden.
+TimeTrack must remain a **trustworthy daily driver** for real manufacturing time studies. Every change should increase clarity and capability **without** increasing cognitive load or maintenance burden.
 
 **Priority order:**
 1. Timer integrity and role safety
@@ -389,11 +387,11 @@ Use the Consistency Guardian + reviewer skill as the primary quality control sys
 - Test approval flow on phone: TMO submit → WTL badge → open → approve → TMO notified
 
 ### Ongoing Maintenance
-- Keep `NewStandard-instructions.md` updated when version, architecture, or invariants change
+- Keep `TimeTrack-instructions.md` updated when version, architecture, or invariants change
 - Align `stdwork-consistency-reviewer/SKILL.md` with current file names (`_v20` keys, HTML+JS split) when drift appears
 - Keep `mobile-ux-crosscheck` skill aligned with tap-target patterns and known violation zones in HTML/JS
 - Retire legacy StdWork file references from docs as v4.0 becomes the sole production entry point
 
 ---
 
-*Last updated: July 2026 — NewStandard v4.0.7 (study history viewer)*
+*Last updated: July 2026 — TimeTrack v4.1.0 (product rename + clean repo)*

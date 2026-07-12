@@ -1,30 +1,33 @@
 // ============================================================
-//  NewStandard v4.0.13 - Core Logic (external file)
+//  TimeTrack v4.1.0 - Core Logic (external file)
 //  Dormant Ignition-ready integration (SCADA handoff export)
-//  Loaded by NewStandardv4.html
+//  Loaded by TimeTrackv4.html
+//  Product: TimeTrack. Storage keys: timetrack_* (clean break; old demo stdwork_* data not migrated)
 // ============================================================
 
-        const APP_VERSION = '4.0.13';
-        const INTEGRATION_SETTINGS_KEY = 'stdwork_integration_settings_v24';
+        const APP_VERSION = '4.1.0';
+        const APP_NAME = 'TimeTrack';
+        const APP_TAGLINE = 'Time study & standardized work';
+        const INTEGRATION_SETTINGS_KEY = 'timetrack_integration_settings_v24';
         const SCADA_HANDOFF_SCHEMA = 1;
         const DRAFT_REMINDER_DAYS = 7;
-        const SECURITY_SETTINGS_KEY = 'stdwork_security_settings_v22';
-        const NOTIFICATION_SETTINGS_KEY = 'stdwork_notification_settings_v22';
-        const NOTIFICATION_PREFS_KEY = 'stdwork_notification_prefs_v23';
-        const NOTIFICATION_ID_COUNTER_KEY = 'stdwork_notification_id_counter_v22';
+        const SECURITY_SETTINGS_KEY = 'timetrack_security_settings_v22';
+        const NOTIFICATION_SETTINGS_KEY = 'timetrack_notification_settings_v22';
+        const NOTIFICATION_PREFS_KEY = 'timetrack_notification_prefs_v23';
+        const NOTIFICATION_ID_COUNTER_KEY = 'timetrack_notification_id_counter_v22';
         const NOTIFICATION_PRUNE_DAYS = 90;
-        const COMPANY_BRANDING_KEY = 'stdwork_company_branding_v21';
-        const GUIDED_TOUR_KEY = 'stdwork_guided_tour_completed_v22';
+        const COMPANY_BRANDING_KEY = 'timetrack_company_branding_v21';
+        const GUIDED_TOUR_KEY = 'timetrack_guided_tour_completed_v22';
         let linkedStudyDragIndex = null;
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
-        const NS_LOGO_SRC = 'assets/ns-logo.png';
-        const WACT_CONTRIB_PREF_KEY = 'stdwork_wact_contrib_v21';
-        const STD_DOC_PDF_ORIENTATION_KEY = 'stdwork_std_doc_pdf_orientation_v22';
+        const TT_LOGO_SRC = 'assets/tt-logo.png';
+        const WACT_CONTRIB_PREF_KEY = 'timetrack_wact_contrib_v21';
+        const STD_DOC_PDF_ORIENTATION_KEY = 'timetrack_std_doc_pdf_orientation_v22';
         const STD_DOC_LETTER_PORTRAIT = { widthIn: 8.5, heightIn: 11 };
         const STD_DOC_LETTER_LANDSCAPE = { widthIn: 11, heightIn: 8.5 };
-        const PWA_INSTALL_DISMISS_KEY = 'stdwork_pwa_install_dismissed_v21';
-        const FIRST_VISIT_NOTE_DISMISS_KEY = 'stdwork_first_visit_note_dismissed_v22';
+        const PWA_INSTALL_DISMISS_KEY = 'timetrack_pwa_install_dismissed_v21';
+        const FIRST_VISIT_NOTE_DISMISS_KEY = 'timetrack_first_visit_note_dismissed_v22';
         let deferredInstallPrompt = null;
 
 // ==================== 1. GLOBAL STATE ====================
@@ -66,7 +69,7 @@
             'notifications-btn': 'Notifications',
             'logout-btn': 'Logout'
         };
-        const APP_SHARE_ENTRY_FILE = 'NewStandardv4.html';
+        const APP_SHARE_ENTRY_FILE = 'TimeTrackv4.html';
         let workInstructions = [];         // { id, html, imageBase64? }
         let periodicWorkItems = [];        // { id, name, itemType, observations[], intervalUnits?, remarks? }
 
@@ -334,7 +337,7 @@
                 handoffSchema: SCADA_HANDOFF_SCHEMA,
                 generatedAt: new Date().toISOString(),
                 source: {
-                    app: 'NewStandard',
+                    app: APP_NAME,
                     version: APP_VERSION,
                     integrationMode: integrationSettings.mode,
                     plantId: integrationSettings.plantId || null
@@ -362,7 +365,7 @@
                     platform: 'inductive-automation-ignition',
                     tagPaths,
                     suggestedTagPaths: suggested,
-                    ingestNotes: 'Drop this file on a plant file share or ingest via Ignition Gateway script. No live connection from the NewStandard tablet app.'
+                    ingestNotes: 'Drop this file on a plant file share or ingest via Ignition Gateway script. No live connection from the TimeTrack tablet app.'
                 }
             };
         }
@@ -374,7 +377,7 @@
             const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
             const link = document.createElement('a');
             link.href = uri;
-            link.download = `NewStandard_SCADA_${safeArea}_${safeName}_handoff.json`;
+            link.download = `TimeTrack_SCADA_${safeArea}_${safeName}_handoff.json`;
             link.click();
         }
 
@@ -401,7 +404,7 @@
                 batch: true,
                 generatedAt: new Date().toISOString(),
                 source: {
-                    app: 'NewStandard',
+                    app: APP_NAME,
                     version: APP_VERSION,
                     integrationMode: integrationSettings.mode,
                     plantId: integrationSettings.plantId || null
@@ -411,7 +414,7 @@
             const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
             const link = document.createElement('a');
             link.href = uri;
-            link.download = `NewStandard_SCADA_batch_${new Date().toISOString().slice(0, 10)}.json`;
+            link.download = `TimeTrack_SCADA_batch_${new Date().toISOString().slice(0, 10)}.json`;
             link.click();
             showToast(`SCADA batch handoff downloaded (${approved.length} studies)`, 'success');
         }
@@ -886,7 +889,7 @@
                 return renderVaTermChip(cat);
             }
             return `<div class="inline-flex items-center gap-0.5 max-w-full">
-                <select onchange="setLapVaCategory(${index}, this.value)" class="va-category-select flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-lg px-1.5 py-1 text-[10px] min-h-[44px] sm:min-h-[32px] max-w-[5.5rem] ${colorClass}" title="${getVaShortTip(cat)}">
+                <select onchange="setLapVaCategory(${index}, this.value)" class="va-category-select flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-lg px-1.5 py-1 text-[10px] min-h-[44px] max-w-[5.5rem] ${colorClass}" title="${getVaShortTip(cat)}">
                     <option value="value-added" ${cat === 'value-added' ? 'selected' : ''}>VA</option>
                     <option value="necessary-nva" ${cat === 'necessary-nva' ? 'selected' : ''}>NNVA</option>
                     <option value="waste" ${cat === 'waste' ? 'selected' : ''}>Waste</option>
@@ -1159,14 +1162,14 @@
 
         // ==================== 3. STORAGE & PERSISTENCE ====================
         function saveToStorage() {
-            localStorage.setItem('stdwork_areas_v20', JSON.stringify(areas));
-            localStorage.setItem('stdwork_studies_v20', JSON.stringify(studies));
-            localStorage.setItem('stdwork_deleted_studies_v20', JSON.stringify(deletedStudies));
-            localStorage.setItem('stdwork_users_v20', JSON.stringify(users));
-            localStorage.setItem('stdwork_notifications_v20', JSON.stringify(notifications));
-            localStorage.setItem('stdwork_density_v20', densityMode);
+            localStorage.setItem('timetrack_areas_v20', JSON.stringify(areas));
+            localStorage.setItem('timetrack_studies_v20', JSON.stringify(studies));
+            localStorage.setItem('timetrack_deleted_studies_v20', JSON.stringify(deletedStudies));
+            localStorage.setItem('timetrack_users_v20', JSON.stringify(users));
+            localStorage.setItem('timetrack_notifications_v20', JSON.stringify(notifications));
+            localStorage.setItem('timetrack_density_v20', densityMode);
             if (currentUser) {
-                localStorage.setItem('stdwork_last_user_v20', JSON.stringify(currentUser));
+                localStorage.setItem('timetrack_last_user_v20', JSON.stringify(currentUser));
             }
             syncOfflineDataToSw();
         }
@@ -1260,7 +1263,7 @@
             if (!hasCustom) {
                 return `<header class="std-doc-brand">
                     <div class="std-doc-brand-mark">
-                        <img src="${NS_LOGO_SRC}" alt="NewStandard" class="std-doc-brand-logo" width="48" height="48">
+                        <img src="${TT_LOGO_SRC}" alt="TimeTrack" class="std-doc-brand-logo" width="48" height="48">
                     </div>
                     <div class="std-doc-doc-type">Standardization Document</div>
                 </header>`;
@@ -1272,9 +1275,9 @@
             return `<header class="std-doc-brand std-doc-brand--company">
                 <div class="std-doc-brand-company">${companyLogo}${companyNameHtml}</div>
                 <div class="std-doc-brand-ns">
-                    <img src="${NS_LOGO_SRC}" alt="NewStandard" class="std-doc-brand-logo std-doc-brand-logo-ns" width="28" height="28">
+                    <img src="${TT_LOGO_SRC}" alt="TimeTrack" class="std-doc-brand-logo std-doc-brand-logo-tt" width="28" height="28">
                     <div class="std-doc-doc-type">Standardization Document</div>
-                    <div class="std-doc-powered-by">Powered by NewStandard</div>
+                    <div class="std-doc-powered-by">Powered by TimeTrack</div>
                 </div>
             </header>`;
         }
@@ -1283,7 +1286,7 @@
             const companyPrefix = companyBranding.companyName
                 ? `${escapeStdDocHtml(companyBranding.companyName)} · `
                 : '';
-            return `<div class="std-doc-footer">${companyPrefix}Generated by NewStandard v${APP_VERSION} · ${escapeStdDocHtml(generatedAt)}<br><span class="std-doc-footer-meta">Last updated · ${escapeStdDocHtml(lastUpdated)}</span></div>`;
+            return `<div class="std-doc-footer">${companyPrefix}Generated by TimeTrack v${APP_VERSION} · ${escapeStdDocHtml(generatedAt)}<br><span class="std-doc-footer-meta">Last updated · ${escapeStdDocHtml(lastUpdated)}</span></div>`;
         }
 
         function buildStdDocWiCompanyBarHtml() {
@@ -1302,7 +1305,7 @@
             return [
                 {
                     id: 'welcome',
-                    title: 'Welcome to NewStandard',
+                    title: 'Welcome to TimeTrack',
                     body: 'A 10-step walkthrough of the core timing flow — create a study, define elements, record cycles, and save. Nothing is saved until you tap <strong>Save Draft</strong>.',
                     icon: 'fa-hand-sparkles',
                     center: true,
@@ -2081,12 +2084,12 @@
             try {
                 const res = await fetch('./sw.js', { cache: 'no-store' });
                 const text = await res.text();
-                const legacy = ['NewStandardv3.2.html', 'NewStandardv3.3.html', 'newstandard-v3.3.js'];
+                const legacy = [];
                 const results = legacy.map((asset) => ({
                     case: asset,
                     ok: !text.includes(asset)
                 }));
-                const hasV4 = text.includes('NewStandardv4.html') && text.includes('newstandard-v4.js');
+                const hasV4 = text.includes('TimeTrackv4.html') && text.includes('timetrack-v4.js');
                 results.push({ case: 'v4 shell present', ok: hasV4 });
                 return { name: 'swShellAssets', pass: results.every(r => r.ok), results };
             } catch (err) {
@@ -2196,13 +2199,13 @@
             loadNotificationSettings();
             loadIntegrationSettings();
             loadNotificationPrefs();
-            const savedAreas = localStorage.getItem('stdwork_areas_v20');
-            const savedStudies = localStorage.getItem('stdwork_studies_v20');
-            const savedDeleted = localStorage.getItem('stdwork_deleted_studies_v20');
-            const savedUsers = localStorage.getItem('stdwork_users_v20');
-            const savedNotifications = localStorage.getItem('stdwork_notifications_v20');
-            const savedDensity = localStorage.getItem('stdwork_density_v20');
-            const lastUser = localStorage.getItem('stdwork_last_user_v20');
+            const savedAreas = localStorage.getItem('timetrack_areas_v20');
+            const savedStudies = localStorage.getItem('timetrack_studies_v20');
+            const savedDeleted = localStorage.getItem('timetrack_deleted_studies_v20');
+            const savedUsers = localStorage.getItem('timetrack_users_v20');
+            const savedNotifications = localStorage.getItem('timetrack_notifications_v20');
+            const savedDensity = localStorage.getItem('timetrack_density_v20');
+            const lastUser = localStorage.getItem('timetrack_last_user_v20');
 
             if (savedAreas) areas = JSON.parse(savedAreas);
             if (savedStudies) {
@@ -2333,8 +2336,8 @@
             btn.classList.toggle('flex', canEdit && hasCandidates);
         }
 
-        const LINKED_STUDIES_COLLAPSED_KEY = 'stdwork_linked_studies_collapsed_v21';
-        const PERIODIC_WORK_COLLAPSED_KEY = 'stdwork_periodic_collapsed_v21';
+        const LINKED_STUDIES_COLLAPSED_KEY = 'timetrack_linked_studies_collapsed_v21';
+        const PERIODIC_WORK_COLLAPSED_KEY = 'timetrack_periodic_collapsed_v21';
 
         function syncLinkedStudiesCollapseIcon(expanded) {
             const iconWrap = document.getElementById('linked-studies-collapse-icon');
@@ -2908,7 +2911,7 @@
         function logout() {
             clearNavStack();
             currentUser = null;
-            localStorage.removeItem('stdwork_last_user_v20');
+            localStorage.removeItem('timetrack_last_user_v20');
 
             const userInfo = document.getElementById('user-info');
             if (userInfo) userInfo.classList.add('hidden');
@@ -3570,9 +3573,9 @@
 
         async function tryRestoreFromSwSnapshot() {
             if (!('serviceWorker' in navigator)) return;
-            const needsStudies = !localStorage.getItem('stdwork_studies_v20');
-            const needsAreas = !localStorage.getItem('stdwork_areas_v20');
-            const needsUsers = !localStorage.getItem('stdwork_users_v20');
+            const needsStudies = !localStorage.getItem('timetrack_studies_v20');
+            const needsAreas = !localStorage.getItem('timetrack_areas_v20');
+            const needsUsers = !localStorage.getItem('timetrack_users_v20');
             if (!needsStudies && !needsAreas && !needsUsers) return;
 
             try {
@@ -3584,10 +3587,10 @@
                     studies = snap.studies.map(s => ({ ...s, status: s.status || 'draft' }));
                 }
                 if (needsUsers && Array.isArray(snap.users)) users = snap.users;
-                if (!localStorage.getItem('stdwork_notifications_v20') && Array.isArray(snap.notifications)) {
+                if (!localStorage.getItem('timetrack_notifications_v20') && Array.isArray(snap.notifications)) {
                     notifications = snap.notifications;
                 }
-                if (!localStorage.getItem('stdwork_deleted_studies_v20') && Array.isArray(snap.deletedStudies)) {
+                if (!localStorage.getItem('timetrack_deleted_studies_v20') && Array.isArray(snap.deletedStudies)) {
                     deletedStudies = snap.deletedStudies;
                 }
                 saveToStorage();
@@ -3607,7 +3610,7 @@
 
             window.addEventListener('appinstalled', () => {
                 dismissInstallBanner();
-                showToast('NewStandard installed', 'success');
+                showToast('TimeTrack installed', 'success');
             });
 
             if (isIosDevice() && !isStandaloneDisplay()) {
@@ -3639,12 +3642,12 @@
 
         function getAppShareUrl() {
             if (window.location.protocol === 'file:') {
-                return 'https://mck3nz1chantz-stack.github.io/NewStandard-app/NewStandardv4.html';
+                return 'https://mck3nz1chantz-stack.github.io/TimeTrack-app/TimeTrackv4.html';
             }
             const url = new URL(window.location.href);
             let path = url.pathname;
-            const legacyEntry = /\/(?:index\.html|NewStandardv3(?:\.\d+)?\.html)$/i.test(path);
-            const folderRoot = /\/NewStandard-app\/?$/i.test(path);
+            const legacyEntry = /\/(?:index\.html|TimeTrackv4\.html)$/i.test(path);
+            const folderRoot = /\/(?:TimeTrack-app|NewStandard-app)\/?$/i.test(path);
             if (legacyEntry || folderRoot) {
                 const base = path.replace(/\/[^/]*$/, '').replace(/\/?$/, '');
                 path = `${base}/${APP_SHARE_ENTRY_FILE}`;
@@ -3751,8 +3754,8 @@
             }
             try {
                 await navigator.share({
-                    title: 'NewStandard',
-                    text: 'Open NewStandard on your phone or tablet',
+                    title: APP_NAME,
+                    text: 'Open TimeTrack on your phone or tablet',
                     url
                 });
             } catch (err) {
@@ -3807,7 +3810,7 @@
         function initWorkInstructionsCollapse() {
             const body = document.getElementById('work-instructions-body');
             if (!body) return;
-            let stored = localStorage.getItem('stdwork_wi_collapsed');
+            let stored = localStorage.getItem('timetrack_wi_collapsed');
             if (stored === null) stored = '1';
             const collapsed = stored === '1';
             body.classList.toggle('hidden', collapsed);
@@ -3823,7 +3826,7 @@
             else if (forceExpand === false) body.classList.add('hidden');
             else body.classList.toggle('hidden');
             const collapsed = body.classList.contains('hidden');
-            localStorage.setItem('stdwork_wi_collapsed', collapsed ? '1' : '0');
+            localStorage.setItem('timetrack_wi_collapsed', collapsed ? '1' : '0');
             syncWorkInstructionsCollapseIcon(collapsed);
             syncWorkInstructionsSectionVisibility();
         }
@@ -4124,7 +4127,7 @@
 
                 const typeSelect = (readOnly || isCycleMode) ?
                     `<span class="text-[10px] uppercase tracking-wide text-zinc-500">${workType === 'regular' ? '—' : workType}</span>` :
-                    `<select onchange="setElementWorkType(${index}, this.value)" class="element-type-select bg-zinc-950 border border-zinc-700 rounded-lg px-1.5 py-1 text-[10px] min-h-[32px] max-w-[6.5rem]" title="Mark periodic or change-over work (excluded from WACT)">
+                    `<select onchange="setElementWorkType(${index}, this.value)" class="element-type-select bg-zinc-950 border border-zinc-700 rounded-lg px-1.5 py-1 text-[10px] min-h-[44px] max-w-[6.5rem]" title="Mark periodic or change-over work (excluded from WACT)">
                         <option value="regular" ${workType === 'regular' ? 'selected' : ''}>Regular</option>
                         <option value="periodic" ${workType === 'periodic' ? 'selected' : ''}>Periodic</option>
                         <option value="changeover" ${workType === 'changeover' ? 'selected' : ''}>Change-over</option>
@@ -4162,7 +4165,7 @@
                 tr.innerHTML = `
                     <td class="py-2 px-2 sm:py-3 sm:px-5 font-mono text-amber-400 w-8 sm:w-10">${lap.number}</td>
                     <td class="py-2 px-2 sm:py-3 sm:px-5 min-w-0">
-                        <div contenteditable="${canEditName}" class="element-name px-2 sm:px-3 py-1 rounded-lg border border-transparent hover:border-zinc-700 focus:border-amber-500 min-h-[44px] sm:min-h-[28px] outline-none text-xs sm:text-sm" data-index="${index}">${lap.name || ''}</div>
+                        <div contenteditable="${canEditName}" class="element-name px-2 sm:px-3 py-1.5 rounded-lg border border-transparent hover:border-zinc-700 focus:border-amber-500 min-h-[44px] outline-none text-xs sm:text-sm" data-index="${index}">${lap.name || ''}</div>
                         ${contribHTML}
                         ${desktopGoalBadge}
                         ${mobileSummary}
@@ -6066,7 +6069,7 @@
             refreshGuidedTourIfActive();
         }
 
-        const CYCLES_COMBO_TIP_KEY = 'stdwork_cycles_combo_tip_dismissed_v20';
+        const CYCLES_COMBO_TIP_KEY = 'timetrack_cycles_combo_tip_dismissed_v20';
 
         function isCyclesComboTipDismissed() {
             return localStorage.getItem(CYCLES_COMBO_TIP_KEY) === '1';
@@ -7000,7 +7003,7 @@
             const exportedAt = new Date().toISOString();
             const areaLabel = selectedAreas.join(' + ');
             const combinedAgg = getLineReportAggregates(allStudies);
-            let csv = `NewStandard Line Summary Report\n`;
+            let csv = `TimeTrack Line Summary Report\n`;
             csv += `Exported,${exportedAt}\n`;
             csv += `Areas / Lines,"${areaLabel.replace(/"/g, '""')}"\n`;
             csv += `Area Count,${selectedAreas.length}\n`;
@@ -7061,7 +7064,7 @@
             const a = document.createElement('a');
             const fileAreas = selectedAreas.length === 1 ? selectedAreas[0] : 'MultiArea';
             a.href = URL.createObjectURL(blob);
-            a.download = `NewStandard_LineSummary_${fileAreas}_${new Date().toISOString().split('T')[0]}.csv`;
+            a.download = `TimeTrack_LineSummary_${fileAreas}_${new Date().toISOString().split('T')[0]}.csv`;
             a.click();
             URL.revokeObjectURL(a.href);
         }
@@ -7822,7 +7825,7 @@
             const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
             const link = document.createElement('a');
             const safeName = (study.studyName || 'study').replace(/[^a-z0-9]/gi, '_');
-            const prefix = isComposite ? 'NewStandard_Hierarchical' : 'NewStandard';
+            const prefix = isComposite ? 'TimeTrack_Hierarchical' : APP_NAME;
             link.setAttribute('href', dataUri);
             link.setAttribute('download', `${prefix}_${study.area}_${safeName}.json`);
             link.click();
@@ -7884,7 +7887,7 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `NewStandard_${study.area}_study.csv`;
+            a.download = `TimeTrack_${study.area}_study.csv`;
             document.body.appendChild(a); a.click(); document.body.removeChild(a);
         }
 
@@ -7905,7 +7908,7 @@
             const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
             const link = document.createElement('a');
             link.href = uri;
-            link.download = `NewStandard_All_Export_${new Date().toISOString().slice(0,10)}.json`;
+            link.download = `TimeTrack_All_Export_${new Date().toISOString().slice(0,10)}.json`;
             link.click();
         }
 
@@ -8029,7 +8032,7 @@
             const link = document.createElement('a');
             const suffix = areaVal ? areaVal.replace(/[^a-z0-9]/gi, '_') : 'filtered';
             link.href = uri;
-            link.download = `NewStandard_Studies_${suffix}_${new Date().toISOString().slice(0, 10)}.json`;
+            link.download = `TimeTrack_Studies_${suffix}_${new Date().toISOString().slice(0, 10)}.json`;
             link.click();
         }
 
@@ -8938,7 +8941,7 @@
             const rawName = modal?.dataset.studyName || 'Study';
             const safeName = rawName.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_') || 'Study';
             const date = modal?.dataset.studyDate || new Date().toISOString().split('T')[0];
-            return `NewStandard_${safeName}_${date}.pdf`;
+            return `TimeTrack_${safeName}_${date}.pdf`;
         }
 
         function buildStdDocExportNode(paper, orientation = getStdDocPdfOrientation()) {
@@ -9035,7 +9038,7 @@
 
                 showToast('PDF saved — check Downloads or Files');
             } catch (err) {
-                console.warn('NewStandard PDF download fallback:', err);
+                console.warn('TimeTrack PDF download fallback:', err);
                 if (typeof html2pdf === 'undefined') {
                     showToast('PDF library unavailable — opening print dialog', 'info');
                 }

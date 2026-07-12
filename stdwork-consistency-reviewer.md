@@ -1,12 +1,12 @@
 ---
 name: stdwork-consistency-reviewer
-description: Use for any edit refactor feature addition or bugfix to NewStandard (the industrial time study web app, rebranded from StdWork v3.1+). Enforces core invariants for roles, timers, standard time calculations, exports, mobile UX, render/save discipline, and bloat/duplication prevention to keep the two-file codebase lean, consistent, and regression-free. Trigger on NewStandardv*.html / newstandard-v*.js changes.
+description: Use for any edit refactor feature addition or bugfix to TimeTrack (industrial time study web app; formerly TimeTrack / StdWork). Enforces core invariants for roles, timers, standard time calculations, exports, mobile UX, render/save discipline, and bloat/duplication prevention to keep the two-file codebase lean, consistent, and regression-free. Trigger on TimeTrackv*.html / timetrack-v*.js changes.
 ---
 
-# NewStandard Consistency Reviewer (formerly StdWork)
+# TimeTrack Consistency Reviewer (formerly TimeTrack / StdWork)
 
 ## Purpose
-Act as the dedicated guardian for the NewStandard app (rebranded from StdWork). Before and after any code change, perform a structured consistency audit (including bloat/duplication checks) so the tool remains reliable, lean, and maintainable for real shop-floor use on phone or laptop.
+Act as the dedicated guardian for the TimeTrack app (formerly TimeTrack / StdWork). Before and after any code change, perform a structured consistency audit (including bloat/duplication checks) so the tool remains reliable, lean, and maintainable for real shop-floor use on phone or laptop.
 
 Core priorities (in order):
 1. Timer integrity and role safety (never compromise)
@@ -17,7 +17,7 @@ Core priorities (in order):
 Never break existing timer, lap, observation, role permission, or export behavior. Keep net code growth minimal and purposeful.
 
 ## Core Architecture (Memorize)
-- **Two-file deploy** (v4.0+): `NewStandardv4.html` (UI shell, styles, modals) + `newstandard-v4.js` (core logic). Tailwind CDN + FontAwesome. Ship both files together; never overwrite prior version pairs.
+- **Two-file deploy** (v4.1+): `TimeTrackv4.html` (UI shell, styles, modals) + `timetrack-v4.js` (core logic). Tailwind CDN + FontAwesome. Ship both files together; never overwrite prior version pairs. Product name **TimeTrack**; localStorage keys remain `stdwork_*`.
 - **Role model** (currentUser): ADMIN (full), TMO (cell-restricted via assignedCell), OPERATOR (read-only). Enforced by isReadOnlyMode() and guards in delete/edit/save paths.
 - **Dual workflow** (workflowMode): 'elements' (per-element laps + observations → avg/stddev + standard time) vs 'cycles' (full cycleTimes array, auto-reset timer on lap). Lap button text and behavior switch dynamically.
 - **State & Persistence**: laps[], cycleTimes[], elapsedTime, startTime, modal* vars, studies[], notifications[]. Every meaningful mutation MUST call renderLaps() or renderCycleObservations() + saveToStorage(). localStorage keys use `stdwork_*_v20` (intentional backward-compat prefix).
@@ -35,7 +35,7 @@ Never break existing timer, lap, observation, role permission, or export behavio
 - Consistency reviewer owns timer/role/export invariants; mobile-ux-crosscheck owns tap targets, safe areas, scroll discipline, readability
 
 ## Pre-Change Audit (Run Every Time)
-1. Read the current full app file (NewStandardv*.html / newstandard-*.js or relevant large sections) with read_file to see exact current implementation and line numbers.
+1. Read the current full app file (TimeTrackv*.html / newstandard-*.js or relevant large sections) with read_file to see exact current implementation and line numbers.
 2. If the change touches UI/layout: read and run **mobile-ux-crosscheck** Pre-Change questions in parallel.
 3. Classify the intended change: Does it touch timer logic? Role checks? Rendering? Export format? Allowance calc? New UI control?
 3. Confirm the edit is **surgical** — smallest possible diff that achieves the goal. Avoid rewriting large functions unless necessary for the feature.
@@ -111,9 +111,9 @@ Be direct. No fluff. Respect the two-file deploy model unless the user explicitl
   - Track approximate net LOC delta in the Consistency Audit. Growth must be proportional to delivered shop-floor value.
 - **Long-term hygiene**: When the skill is used, periodically note opportunities to consolidate near-duplicates or remove low-value paths. Goal: keep the file tight, fully understandable by one person, and fast to load/edit on phone.
 
-This skill exists so NewStandard stays maintainable, lean, and trustworthy as a daily driver for real manufacturing time studies — with special emphasis on timer integrity, role safety, and the Standardization Document as a professional, mobile-friendly, reliably exportable deliverable.
+This skill exists so TimeTrack stays maintainable, lean, and trustworthy as a daily driver for real manufacturing time studies — with special emphasis on timer integrity, role safety, and the Standardization Document as a professional, mobile-friendly, reliably exportable deliverable.
 
-Use it on every NewStandard task.
+Use it on every TimeTrack task.
 
 ## New Invariant (UI Polish & Productivity Features)
 - Density mode, client-side search/filter, and element template copy must **never** mutate timing data (`laps[]` observations, `cycleTimes[]`, `elapsedTime`, `standardTime` fields) or alter export output.

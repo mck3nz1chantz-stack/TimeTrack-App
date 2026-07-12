@@ -40,7 +40,6 @@ build/
 .vscode/
 .idea/
 
-# GrokBuild / ChantzMediaLauncher (local AI workflow — do not deploy to GitHub Pages)
-ChantzMediaLauncher/
+# GrokBuild handoff (local only — launcher lives at ~/Desktop/ChantzMediaLauncher)
 HANDOFF_STATE.json
 HANDOFF_PROMPT.md

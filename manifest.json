@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "NewStandard — Standardized Work Studio",
-  "short_name": "NewStandard",
+  "name": "TimeTrack — Time Study & Standardized Work",
+  "short_name": "TimeTrack",
   "description": "Industrial time study and standardized work documentation for shop-floor teams.",
   "start_url": "./index.html",
   "scope": "./",

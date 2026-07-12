@@ -10,7 +10,7 @@ description: Reviews code changes from a mobile-first and tablet perspective, wi
 
 ## Purpose
 
-This skill ensures that NewStandard remains highly usable on phones and tablets — especially in real manufacturing environments (gloves, bright lighting, one-handed use, variable screen sizes).
+This skill ensures that TimeTrack remains highly usable on phones and tablets — especially in real manufacturing environments (gloves, bright lighting, one-handed use, variable screen sizes).
 
 It acts as a quality gate for any UI, layout, or interaction changes.
 
@@ -93,4 +93,4 @@ After making changes, verify:
 3. Combine with `stdwork-consistency-reviewer` for all UI-related changes
 4. End technical responses with **Mobile UX Cross-Check** section (see skill for format)
 
-This skill exists to protect the mobile experience as NewStandard continues to grow in features and complexity.
+This skill exists to protect the mobile experience as TimeTrack continues to grow in features and complexity.
