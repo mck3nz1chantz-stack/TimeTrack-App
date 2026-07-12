@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- TimeTrack v4.1.1 – TimeTrack production; share data disclaimer -->
+<!-- TimeTrack v4.1.2 – TimeTrack production; share data disclaimer -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>TimeTrack • Time Study & Standardized Work v4.1.1</title>
+    <title>TimeTrack • Time Study & Standardized Work v4.1.2</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -900,7 +900,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/tt-mark.svg" alt="" width="32" height="32" class="tt-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter">TimeTrack</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.1.1</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.1.2</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -1046,6 +1046,11 @@
                 <i class="fa-solid fa-sliders-h text-emerald-400 text-2xl mb-3"></i>
                 <div class="font-semibold">Global Settings</div>
             </div>
+            <div onclick="openDataBackupPanel()" class="dashboard-card bg-zinc-900 border border-emerald-500/60 hover:border-emerald-500 rounded-3xl p-5 cursor-pointer min-h-[44px]">
+                <i class="fa-solid fa-shield-halved text-emerald-400 text-2xl mb-3"></i>
+                <div class="font-semibold">Backup &amp; Restore</div>
+                <p class="text-[10px] text-zinc-500 mt-1 leading-snug">Export / import JSON so updates never lose studies</p>
+            </div>
             <div onclick="openAdminHelpModal()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-violet-500 rounded-3xl p-5 cursor-pointer min-h-[44px]">
                 <i class="fa-solid fa-book text-violet-400 text-2xl mb-3"></i>
                 <div class="font-semibold">Help &amp; Advanced</div>
@@ -1072,6 +1077,11 @@
             <div id="tour-new-study-tmo" onclick="startNewStudyAsTMO()" class="dashboard-card bg-zinc-900 border border-amber-500/70 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
                 <i class="fa-solid fa-plus text-amber-400 text-3xl mb-4"></i>
                 <div class="font-semibold text-xl">Create New Std Work</div>
+            </div>
+            <div onclick="exportDeviceBackup()" class="dashboard-card bg-zinc-900 border border-emerald-500/50 hover:border-emerald-500 rounded-3xl p-6 cursor-pointer min-h-[44px]">
+                <i class="fa-solid fa-download text-emerald-400 text-3xl mb-4"></i>
+                <div class="font-semibold text-lg">Backup my data</div>
+                <p class="text-xs text-zinc-500 mt-1 leading-snug">Download a JSON file of studies on this device — safe before updates</p>
             </div>
             <div id="tour-my-studies-card" onclick="switchView('studies')" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-6 cursor-pointer">
                 <i class="fa-solid fa-folder-open text-amber-400 text-3xl mb-4"></i>
@@ -2184,9 +2194,11 @@
                     <h3>Data &amp; roles</h3>
                     <ul>
                         <li>Data lives in <strong class="text-zinc-300">browser localStorage</strong> on this device</li>
+                        <li><strong class="text-zinc-300">Backup &amp; Restore</strong> — export JSON anytime; import as Merge (safe) or Replace (Admin only)</li>
                         <li>TMO: edit own cell · WTL: read + approve · Operator: read-only · Admin: full access</li>
                         <li>PWA install — offline read of saved studies via service worker</li>
                     </ul>
+                    <button type="button" onclick="closeAdminHelpModal(); openDataBackupPanel();" class="mt-3 w-full sm:w-auto px-4 py-3 bg-emerald-800 hover:bg-emerald-700 rounded-2xl text-sm min-h-[48px] border border-emerald-700"><i class="fa-solid fa-shield-halved mr-1"></i> Open Backup &amp; Restore</button>
                 </div>
 
                 <div class="admin-docs-section bg-zinc-950 border border-zinc-800 rounded-2xl p-4">
@@ -2378,12 +2390,19 @@
                         </div>
                     </div>
                 </section>
-                <section class="bg-zinc-950 border border-emerald-800/50 rounded-2xl p-4">
-                    <div class="text-xs text-emerald-400 tracking-widest mb-2">BACKUP &amp; RESTORE</div>
-                    <p class="text-sm text-zinc-400 mb-4 leading-relaxed">Export creates a full JSON backup. Import merges or replaces studies — always export before importing on a live device.</p>
+                <section id="admin-backup-restore-section" class="bg-zinc-950 border border-emerald-800/50 rounded-2xl p-4 scroll-mt-4">
+                    <div class="text-xs text-emerald-400 tracking-widest mb-2">BACKUP &amp; RESTORE · DATA SAFETY</div>
+                    <p class="text-sm text-zinc-300 mb-2 leading-relaxed font-medium">Your studies live in this browser only. A backup file is the insurance policy against updates, cleared cache, or a new device.</p>
+                    <ul class="text-sm text-zinc-400 mb-4 leading-relaxed list-disc pl-5 space-y-1">
+                        <li><strong class="text-zinc-300">Export</strong> downloads a full TimeTrack backup JSON (studies, areas, users, settings).</li>
+                        <li><strong class="text-zinc-300">Import → Merge</strong> adds/updates by study ID (keeps the newer copy) — safe default.</li>
+                        <li><strong class="text-zinc-300">Import → Replace</strong> overwrites everything on this device — use only when restoring deliberately.</li>
+                        <li>App updates do <strong class="text-zinc-300">not</strong> delete local data, but a backup still protects you if storage is wiped.</li>
+                    </ul>
+                    <p id="backup-status-line" class="text-xs text-zinc-500 mb-3 font-mono"></p>
                     <div class="flex flex-col sm:flex-row gap-2">
-                        <button type="button" onclick="exportAllStudiesJSON()" class="flex-1 px-5 py-3 bg-zinc-800 hover:bg-zinc-700 text-white font-semibold rounded-2xl min-h-[52px]"><i class="fa-solid fa-download mr-1"></i> Export all JSON</button>
-                        <button type="button" onclick="triggerImportAllStudiesJSON()" class="flex-1 px-5 py-3 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded-2xl min-h-[52px]"><i class="fa-solid fa-upload mr-1"></i> Import JSON</button>
+                        <button type="button" onclick="exportDeviceBackup()" class="flex-1 px-5 py-3 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded-2xl min-h-[52px]"><i class="fa-solid fa-download mr-1"></i> Export full backup</button>
+                        <button type="button" onclick="triggerImportAllStudiesJSON()" class="flex-1 px-5 py-3 bg-zinc-800 hover:bg-zinc-700 text-white font-semibold rounded-2xl min-h-[52px] border border-emerald-800/60"><i class="fa-solid fa-upload mr-1"></i> Import backup</button>
                     </div>
                     <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" onchange="handleImportAllStudiesJSON(event)">
                 </section>
@@ -2476,7 +2495,32 @@
                 </section>
             </div>
             <div class="px-6 py-4 border-t border-zinc-700 flex justify-end flex-shrink-0">
-                <button onclick="closeAdminSettingsModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
+                <button type="button" onclick="closeAdminSettingsModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== BACKUP IMPORT CHOICE MODAL ========== -->
+    <div id="backup-import-modal" onclick="if (event.target.id === 'backup-import-modal') closeBackupImportModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[110] p-4">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-emerald-800/50 rounded-3xl w-full max-w-md overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-zinc-700 flex justify-between items-start gap-3">
+                <div>
+                    <div class="text-emerald-400 text-xs tracking-widest">IMPORT BACKUP</div>
+                    <div class="font-semibold text-lg mt-0.5">How should we apply this file?</div>
+                    <p id="backup-import-summary" class="text-sm text-zinc-400 mt-2 leading-relaxed"></p>
+                </div>
+                <button type="button" onclick="closeBackupImportModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Cancel import">×</button>
+            </div>
+            <div class="p-5 space-y-3">
+                <button type="button" onclick="confirmBackupImport('merge')" class="w-full text-left px-4 py-4 bg-emerald-900/40 hover:bg-emerald-800/50 border border-emerald-700/50 rounded-2xl min-h-[52px]">
+                    <span class="font-semibold text-emerald-300 block"><i class="fa-solid fa-code-merge mr-1"></i> Merge (recommended)</span>
+                    <span class="text-xs text-zinc-400 mt-1 block leading-snug">Keep existing studies. Update matching IDs only when the backup is newer. Add missing studies.</span>
+                </button>
+                <button type="button" onclick="confirmBackupImport('replace')" class="w-full text-left px-4 py-4 bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 rounded-2xl min-h-[52px]">
+                    <span class="font-semibold text-amber-300 block"><i class="fa-solid fa-rotate mr-1"></i> Replace all on this device</span>
+                    <span class="text-xs text-zinc-400 mt-1 block leading-snug">Wipe current studies on this browser and load the backup exactly. Double confirmation required.</span>
+                </button>
+                <button type="button" onclick="closeBackupImportModal()" class="w-full px-4 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-2xl min-h-[48px] text-sm">Cancel</button>
             </div>
         </div>
     </div>
@@ -2544,6 +2588,6 @@
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js" crossorigin="anonymous"></script>
-    <script src="timetrack-v4.js?v=4.1.1"></script>
+    <script src="timetrack-v4.js?v=4.1.2"></script>
 </body>
 </html>

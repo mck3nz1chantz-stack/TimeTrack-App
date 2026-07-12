@@ -5,9 +5,11 @@
 //  Product: TimeTrack. Storage keys: timetrack_* (clean break; old demo stdwork_* data not migrated)
 // ============================================================
 
-        const APP_VERSION = '4.1.1';
+        const APP_VERSION = '4.1.2';
         const APP_NAME = 'TimeTrack';
         const APP_TAGLINE = 'Time study & standardized work';
+        const BACKUP_SCHEMA = 'TimeTrackBackup.v1';
+        let pendingBackupImport = null;
         const INTEGRATION_SETTINGS_KEY = 'timetrack_integration_settings_v24';
         const SCADA_HANDOFF_SCHEMA = 1;
         const DRAFT_REMINDER_DAYS = 7;
@@ -2984,7 +2986,7 @@
         function getOpenOverlayId() {
             const overlays = [
                 'study-details-panel', 'takt-wact-modal', 'or-rate-modal', 'elemental-modal',
-                'std-doc-modal', 'manage-modal', 'admin-help-modal', 'admin-settings-modal', 'share-app-modal', 'copy-template-modal',
+                'std-doc-modal', 'manage-modal', 'admin-help-modal', 'admin-settings-modal', 'backup-import-modal', 'share-app-modal', 'copy-template-modal',
                 'link-studies-modal', 'line-report-modal', 'metric-info-modal', 'glossary-modal', 'delete-reason-modal',
                 'reject-reason-modal', 'audit-log-modal', 'study-history-modal'
             ];
@@ -3007,6 +3009,7 @@
                 'manage-modal': closeManageModal,
                 'admin-help-modal': closeAdminHelpModal,
                 'admin-settings-modal': closeAdminSettingsModal,
+                'backup-import-modal': closeBackupImportModal,
                 'share-app-modal': closeShareAppModal,
                 'copy-template-modal': closeCopyTemplateModal,
                 'link-studies-modal': closeLinkStudiesModal,
@@ -6459,6 +6462,7 @@
             syncSecuritySettingsUI();
             syncNotificationSettingsUI();
             syncIntegrationSettingsUI();
+            updateBackupStatusLine();
             modal.classList.remove('hidden');
             modal.classList.add('flex');
         }
@@ -7891,28 +7895,93 @@
             document.body.appendChild(a); a.click(); document.body.removeChild(a);
         }
 
-        function exportAllStudiesJSON() {
-            const data = {
-                exportedAt: new Date().toISOString(),
+        function buildDeviceBackupPayload() {
+            return {
+                schema: BACKUP_SCHEMA,
+                app: APP_NAME,
                 appVersion: APP_VERSION,
-                studies,
-                deletedStudies,
-                areas,
-                users,
-                notifications,
-                notificationSettings,
-                notificationPrefsByUser,
-                integrationSettings,
-                securitySettings: { pinEnabled: securitySettings.pinEnabled, rolePins: { ADMIN: '***', WTL: '***', TMO: '***' } }
+                exportedAt: new Date().toISOString(),
+                exportedBy: currentUser ? {
+                    name: currentUser.name || '',
+                    role: currentUser.role || '',
+                    assignedCell: currentUser.assignedCell || null
+                } : null,
+                note: 'Full device backup for TimeTrack. Restore with Import → Merge (safe) or Replace (wipe this browser first). App updates do not erase local data, but keep a backup before clearing cache or switching devices.',
+                studyCount: studies.length,
+                deletedCount: (deletedStudies || []).length,
+                areaCount: (areas || []).length,
+                studies: JSON.parse(JSON.stringify(studies)),
+                deletedStudies: JSON.parse(JSON.stringify(deletedStudies || [])),
+                areas: JSON.parse(JSON.stringify(areas || [])),
+                users: JSON.parse(JSON.stringify(users || [])),
+                notifications: JSON.parse(JSON.stringify(notifications || [])),
+                notificationSettings: JSON.parse(JSON.stringify(notificationSettings || {})),
+                notificationPrefsByUser: JSON.parse(JSON.stringify(notificationPrefsByUser || {})),
+                integrationSettings: JSON.parse(JSON.stringify(integrationSettings || {})),
+                companyBranding: JSON.parse(JSON.stringify(companyBranding || { companyName: '', logoBase64: null })),
+                densityMode: densityMode || 'comfortable',
+                securitySettings: {
+                    pinEnabled: !!(securitySettings && securitySettings.pinEnabled),
+                    rolePins: { ADMIN: '***', WTL: '***', TMO: '***' },
+                    note: 'Role PINs are not exported. Re-set PINs in Admin Settings after restore if needed.'
+                }
             };
-            const uri = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
+        }
+
+        function downloadJsonFile(payload, filename) {
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
-            link.href = uri;
-            link.download = `TimeTrack_All_Export_${new Date().toISOString().slice(0,10)}.json`;
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
             link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+
+        /** Full device backup — available to any signed-in role (read this browser's data). */
+        function exportDeviceBackup() {
+            if (!currentUser) {
+                showToast('Sign in to export a backup of this device.', 'warn');
+                return;
+            }
+            const data = buildDeviceBackupPayload();
+            const stamp = new Date().toISOString().slice(0, 10);
+            downloadJsonFile(data, `TimeTrack_Backup_${stamp}.json`);
+            showToast(`Backup downloaded · ${data.studyCount} study(ies)`, 'success');
+            updateBackupStatusLine();
+        }
+
+        /** @deprecated name kept for existing onclick handlers */
+        function exportAllStudiesJSON() {
+            exportDeviceBackup();
+        }
+
+        function updateBackupStatusLine() {
+            const el = document.getElementById('backup-status-line');
+            if (!el) return;
+            el.textContent = `This device: ${studies.length} studies · ${areas.length} areas · app v${APP_VERSION} · schema ${BACKUP_SCHEMA}`;
+        }
+
+        function openDataBackupPanel() {
+            if (!currentUser || currentUser.role !== 'ADMIN') {
+                exportDeviceBackup();
+                return;
+            }
+            showGlobalSettings();
+            setTimeout(() => {
+                const section = document.getElementById('admin-backup-restore-section');
+                if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                updateBackupStatusLine();
+            }, 80);
         }
 
         function triggerImportAllStudiesJSON() {
+            if (!currentUser || currentUser.role !== 'ADMIN') {
+                showToast('Only ADMIN can import a backup on this device.', 'warn');
+                return;
+            }
             const input = document.getElementById('import-json-input');
             if (!input) return;
             input.value = '';
@@ -7922,11 +7991,18 @@
         function validateImportPayload(data) {
             const errors = [];
             if (!data || typeof data !== 'object') errors.push('File is not a valid JSON object.');
-            if (!Array.isArray(data.studies)) errors.push('Missing studies array.');
-            if (data.areas && !Array.isArray(data.areas)) errors.push('areas must be an array.');
-            if (data.users && !Array.isArray(data.users)) errors.push('users must be an array.');
-            if (data.deletedStudies && !Array.isArray(data.deletedStudies)) errors.push('deletedStudies must be an array.');
-            return { ok: errors.length === 0, errors };
+            // Accept TimeTrackBackup.v1, legacy export-all, or a plain studies array file
+            let studiesArr = null;
+            if (Array.isArray(data)) {
+                studiesArr = data;
+            } else if (Array.isArray(data.studies)) {
+                studiesArr = data.studies;
+            }
+            if (!studiesArr) errors.push('Missing studies array (need a TimeTrack backup or export JSON).');
+            if (data && !Array.isArray(data) && data.areas && !Array.isArray(data.areas)) errors.push('areas must be an array.');
+            if (data && !Array.isArray(data) && data.users && !Array.isArray(data.users)) errors.push('users must be an array.');
+            if (data && !Array.isArray(data) && data.deletedStudies && !Array.isArray(data.deletedStudies)) errors.push('deletedStudies must be an array.');
+            return { ok: errors.length === 0, errors, studiesArr: studiesArr || [] };
         }
 
         function mergeStudiesById(imported) {
@@ -7947,6 +8023,90 @@
             studies = [...map.values()];
         }
 
+        function closeBackupImportModal() {
+            pendingBackupImport = null;
+            const modal = document.getElementById('backup-import-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function openBackupImportModal(data, studyCount, metaLine) {
+            pendingBackupImport = data;
+            const summary = document.getElementById('backup-import-summary');
+            if (summary) {
+                summary.textContent = metaLine || `${studyCount} studies ready to import. Choose Merge (safe) or Replace (destructive).`;
+            }
+            const modal = document.getElementById('backup-import-modal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function applyBackupImport(data, mode) {
+            const validation = validateImportPayload(data);
+            const list = validation.studiesArr;
+            if (mode === 'replace') {
+                studies = list.map(s => normalizeStudyComposition({ ...s, status: s.status || 'draft' }));
+            } else {
+                mergeStudiesById(list);
+            }
+            if (!Array.isArray(data)) {
+                if (Array.isArray(data.deletedStudies)) deletedStudies = data.deletedStudies;
+                if (Array.isArray(data.areas) && data.areas.length) areas = data.areas;
+                if (Array.isArray(data.users) && data.users.length) users = data.users;
+                if (Array.isArray(data.notifications)) notifications = data.notifications;
+                if (data.notificationSettings) {
+                    notificationSettings = {
+                        draftReminderDays: Math.max(1, parseInt(data.notificationSettings.draftReminderDays, 10) || DRAFT_REMINDER_DAYS),
+                        wtlApprovalNudgeDays: Math.max(1, parseInt(data.notificationSettings.wtlApprovalNudgeDays, 10) || 3),
+                        wtlStaleSubmittedDays: Math.max(1, parseInt(data.notificationSettings.wtlStaleSubmittedDays, 10) || 7)
+                    };
+                    saveNotificationSettings();
+                }
+                if (data.notificationPrefsByUser && typeof data.notificationPrefsByUser === 'object') {
+                    notificationPrefsByUser = data.notificationPrefsByUser;
+                    saveNotificationPrefs();
+                }
+                if (data.integrationSettings && typeof data.integrationSettings === 'object') {
+                    integrationSettings = {
+                        mode: data.integrationSettings.mode === 'ignition-ready' ? 'ignition-ready' : 'standalone',
+                        plantId: String(data.integrationSettings.plantId || '').trim(),
+                        autoHandoffOnApprove: !!data.integrationSettings.autoHandoffOnApprove
+                    };
+                    saveIntegrationSettings();
+                }
+                if (data.companyBranding && typeof data.companyBranding === 'object') {
+                    companyBranding = normalizeCompanyBranding(data.companyBranding);
+                    persistCompanyBranding();
+                }
+                if (data.densityMode === 'compact' || data.densityMode === 'comfortable') {
+                    densityMode = data.densityMode;
+                }
+            }
+            pruneOldNotifications();
+            saveToStorage();
+            renderStudiesList();
+            syncNotificationBadge();
+            syncNotificationSettingsUI();
+            syncIntegrationSettingsUI();
+            syncCompanyBrandingFormUI();
+            updateBackupStatusLine();
+            showToast(`Imported ${list.length} studies (${mode})`, 'success');
+        }
+
+        function confirmBackupImport(mode) {
+            if (!pendingBackupImport) return;
+            if (mode === 'replace') {
+                if (!confirm('Replace will overwrite ALL studies on THIS browser with the backup. Continue?')) return;
+                if (!confirm('Final check: current studies on this device will be replaced. Proceed?')) return;
+            }
+            const data = pendingBackupImport;
+            closeBackupImportModal();
+            applyBackupImport(data, mode);
+            closeAdminSettingsModal();
+        }
+
         function handleImportAllStudiesJSON(event) {
             if (!currentUser || currentUser.role !== 'ADMIN') return;
             const file = event.target?.files?.[0];
@@ -7960,49 +8120,15 @@
                         showToast(['Import failed', ...validation.errors], 'warn');
                         return;
                     }
-                    const studyCount = data.studies.length;
-                    const mode = confirm(
-                        `Import ${studyCount} studies from backup?\n\nOK = Merge (keep newer copy per study ID)\nCancel = Replace all current studies`
-                    ) ? 'merge' : 'replace';
-                    if (mode === 'replace' && !confirm('Replace will overwrite ALL current studies. Continue?')) return;
-
-                    if (mode === 'replace') {
-                        studies = data.studies.map(s => normalizeStudyComposition({ ...s, status: s.status || 'draft' }));
-                    } else {
-                        mergeStudiesById(data.studies);
-                    }
-                    if (Array.isArray(data.deletedStudies)) deletedStudies = data.deletedStudies;
-                    if (Array.isArray(data.areas) && data.areas.length) areas = data.areas;
-                    if (Array.isArray(data.users) && data.users.length) users = data.users;
-                    if (Array.isArray(data.notifications)) notifications = data.notifications;
-                    if (data.notificationSettings) {
-                        notificationSettings = {
-                            draftReminderDays: Math.max(1, parseInt(data.notificationSettings.draftReminderDays, 10) || DRAFT_REMINDER_DAYS),
-                            wtlApprovalNudgeDays: Math.max(1, parseInt(data.notificationSettings.wtlApprovalNudgeDays, 10) || 3),
-                            wtlStaleSubmittedDays: Math.max(1, parseInt(data.notificationSettings.wtlStaleSubmittedDays, 10) || 7)
-                        };
-                        saveNotificationSettings();
-                    }
-                    if (data.notificationPrefsByUser && typeof data.notificationPrefsByUser === 'object') {
-                        notificationPrefsByUser = data.notificationPrefsByUser;
-                        saveNotificationPrefs();
-                    }
-                    if (data.integrationSettings && typeof data.integrationSettings === 'object') {
-                        integrationSettings = {
-                            mode: data.integrationSettings.mode === 'ignition-ready' ? 'ignition-ready' : 'standalone',
-                            plantId: String(data.integrationSettings.plantId || '').trim(),
-                            autoHandoffOnApprove: !!data.integrationSettings.autoHandoffOnApprove
-                        };
-                        saveIntegrationSettings();
-                    }
-                    pruneOldNotifications();
-                    saveToStorage();
-                    renderStudiesList();
-                    syncNotificationBadge();
-                    syncNotificationSettingsUI();
-                    syncIntegrationSettingsUI();
-                    showToast(`Imported ${studyCount} studies (${mode})`);
-                    closeAdminSettingsModal();
+                    const studyCount = validation.studiesArr.length;
+                    const schema = (!Array.isArray(data) && data.schema) ? data.schema : 'legacy export';
+                    const when = (!Array.isArray(data) && data.exportedAt) ? String(data.exportedAt).slice(0, 19).replace('T', ' ') : 'unknown date';
+                    const ver = (!Array.isArray(data) && (data.appVersion || data.exportVersion)) || '';
+                    openBackupImportModal(
+                        Array.isArray(data) ? { studies: data } : data,
+                        studyCount,
+                        `${studyCount} studies · ${schema}${ver ? ` · from app v${ver}` : ''} · exported ${when}`
+                    );
                 } catch (err) {
                     showToast('Import failed: invalid JSON file.', 'warn');
                     console.error('Import error:', err);
