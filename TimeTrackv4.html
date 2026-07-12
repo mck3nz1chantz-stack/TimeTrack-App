@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- TimeTrack v4.1.0 – TimeTrack production; share data disclaimer -->
+<!-- TimeTrack v4.1.1 – TimeTrack production; share data disclaimer -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>TimeTrack • Time Study & Standardized Work v4.1.0</title>
+    <title>TimeTrack • Time Study & Standardized Work v4.1.1</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -898,9 +898,9 @@
                     <span id="header-back-label" class="text-sm font-medium hidden sm:inline">Back</span>
                 </button>
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
-                <img src="assets/tt-logo.png" alt="TimeTrack" width="32" height="32" class="tt-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
+                <img src="assets/tt-mark.svg" alt="" width="32" height="32" class="tt-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter">TimeTrack</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.1.0</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.1.1</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -962,8 +962,7 @@
     <!-- ========== LOGIN VIEW ========== -->
     <div id="view-login" class="view max-w-md mx-auto px-6 py-12">
         <div class="text-center mb-10">
-            <img src="assets/tt-logo.png" alt="TimeTrack" width="64" height="64" class="tt-brand-logo h-16 w-16 mx-auto mb-4">
-            <h1 class="text-4xl font-display tracking-tighter">TimeTrack</h1>
+            <img src="assets/tt-logo.svg" alt="TimeTrack" width="280" height="64" class="tt-brand-logo h-14 sm:h-16 w-auto mx-auto mb-4 max-w-[min(280px,90vw)]">
             <p class="text-zinc-400 mt-1">Time study &amp; standardized work</p>
         </div>
         <div id="login-first-visit-note" class="hidden mb-6 rounded-2xl border border-amber-500/35 bg-amber-950/25 p-4" role="region" aria-label="First visit on this device">
@@ -2545,6 +2544,6 @@
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js" crossorigin="anonymous"></script>
-    <script src="timetrack-v4.js?v=4.1.0"></script>
+    <script src="timetrack-v4.js?v=4.1.1"></script>
 </body>
 </html>

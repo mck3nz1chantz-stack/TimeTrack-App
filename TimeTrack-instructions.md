@@ -1,5 +1,5 @@
 # TimeTrack – Project Instructions & Consistency Guardrails
-Version: July 2026 (v4.1.0) – Product name **TimeTrack** (formerly NewStandard / StdWork)
+Version: July 2026 (v4.1.1)
 
 ---
 
@@ -7,9 +7,9 @@ Version: July 2026 (v4.1.0) – Product name **TimeTrack** (formerly NewStandard
 
 This is the **single source of truth** for anyone (including future Grok Build sessions) working on **TimeTrack** — the industrial time study and standardized work tool for shop-floor teams.
 
-TimeTrack (formerly NewStandard, earlier StdWork) is a browser-based, local-first app used daily by TMOs, Work Team Leaders, operators, and admins on phones and laptops. It must stay trustworthy, lean, and professional under real manufacturing conditions.
+TimeTrack is a browser-based, local-first app used daily by TMOs, Work Team Leaders, operators, and admins on phones and laptops. It must stay trustworthy, lean, and professional under real manufacturing conditions.
 
-**Naming note:** The product is **TimeTrack** only. “NewStandard” is not the product name (avoids confusion with unrelated local businesses). Do not reintroduce “NewStandard” in user-facing copy.
+**Product name:** **TimeTrack** only. Do not use other product names in user-facing copy.
 
 ---
 
@@ -33,7 +33,7 @@ New features ship as **versioned file pairs** (e.g. `TimeTrackv4.html` + `timetr
 
 ## Rebrand Status (Complete)
 
-The product name is **TimeTrack**. Historical names (StdWork, NewStandard) are retired. UI/copy is complete for:
+The product name is **TimeTrack**. Historical names (StdWork, TimeTrack) are retired. UI/copy is complete for:
 - UI copy, branding, and header
 - Page titles and PWA metadata
 - Standardization Document output

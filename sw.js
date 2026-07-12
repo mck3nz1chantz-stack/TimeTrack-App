@@ -1,5 +1,5 @@
-/* TimeTrack v4.1.0 — app-shell + offline data cache for GitHub Pages / home-screen install */
-const CACHE_NAME = 'timetrack-v4.1.0-cache';
+/* TimeTrack v4.1.1 — app-shell + offline data cache for GitHub Pages / home-screen install */
+const CACHE_NAME = 'timetrack-v4.1.1-cache';
 const OFFLINE_DATA_PATH = './__offline-data__/snapshot.json';
 const SHELL_ASSETS = [
     './',
@@ -10,9 +10,10 @@ const SHELL_ASSETS = [
     './sw.js',
     './icons/icon-192.svg',
     './icons/icon-512.svg',
-    './assets/tt-logo.png'
+    './assets/tt-logo.svg',
+    './assets/tt-mark.svg'
 ];
-const CDN_CACHE = 'timetrack-v4.1.0-cdn-cache';
+const CDN_CACHE = 'timetrack-v4.1.1-cdn-cache';
 const CDN_HOSTS = new Set([
     'cdn.tailwindcss.com',
     'cdnjs.cloudflare.com',

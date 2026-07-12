@@ -35,7 +35,7 @@ Never break existing timer, lap, observation, role permission, or export behavio
 - Consistency reviewer owns timer/role/export invariants; mobile-ux-crosscheck owns tap targets, safe areas, scroll discipline, readability
 
 ## Pre-Change Audit (Run Every Time)
-1. Read the current full app file (TimeTrackv*.html / newstandard-*.js or relevant large sections) with read_file to see exact current implementation and line numbers.
+1. Read the current full app file (TimeTrackv*.html / timetrack-*.js or relevant large sections) with read_file to see exact current implementation and line numbers.
 2. If the change touches UI/layout: read and run **mobile-ux-crosscheck** Pre-Change questions in parallel.
 3. Classify the intended change: Does it touch timer logic? Role checks? Rendering? Export format? Allowance calc? New UI control?
 3. Confirm the edit is **surgical** — smallest possible diff that achieves the goal. Avoid rewriting large functions unless necessary for the feature.

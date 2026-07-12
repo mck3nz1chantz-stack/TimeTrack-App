@@ -1,13 +1,13 @@
 ---
 name: mobile-ux-crosscheck
-description: Reviews NewStandard UI and layout changes from a mobile-first and tablet perspective for industrial/shop-floor use (gloves, bright lighting, one-handed use). Enforces 44×44px tap targets, safe areas, no page-level horizontal scroll, readable density, and snappy performance. Run alongside stdwork-consistency-reviewer on any button, modal, table, form, or navigation change. Trigger on mobile UX, responsive layout, touch targets, safe area, tablet, phone, shop-floor usability, or /mobile-ux-crosscheck.
+description: Reviews TimeTrack UI and layout changes from a mobile-first and tablet perspective for industrial/shop-floor use (gloves, bright lighting, one-handed use). Enforces 44×44px tap targets, safe areas, no page-level horizontal scroll, readable density, and snappy performance. Run alongside stdwork-consistency-reviewer on any button, modal, table, form, or navigation change. Trigger on mobile UX, responsive layout, touch targets, safe area, tablet, phone, shop-floor usability, or /mobile-ux-crosscheck.
 ---
 
-# Mobile UX Cross-Check (NewStandard)
+# Mobile UX Cross-Check (TimeTrack)
 
 ## Purpose
 
-Quality gate for **phones and tablets** in real manufacturing environments. NewStandard is used daily on the shop floor — mobile UX is not optional polish.
+Quality gate for **phones and tablets** in real manufacturing environments. TimeTrack is used daily on the shop floor — mobile UX is not optional polish.
 
 **Pair with `stdwork-consistency-reviewer` on every UI-related change.** Consistency reviewer owns timer/role/export invariants; this skill owns touch, layout, readability, and safe-area discipline.
 
@@ -19,11 +19,11 @@ Quality gate for **phones and tablets** in real manufacturing environments. NewS
 - When density mode, overflow menus, or responsive breakpoints change
 
 **Post-Edit (verification):**
-- After HTML class changes in `NewStandardv3.3.html`
-- After dynamic UI in `newstandard-v3.3.js` (`innerHTML`, `className`, toast, list rows)
+- After HTML class changes in `TimeTrackv3.3.html`
+- After dynamic UI in `timetrack-v3.3.js` (`innerHTML`, `className`, toast, list rows)
 - Before shipping any slice that TMOs/WTLs will use on phone
 
-## NewStandard Tap-Target Standard
+## TimeTrack Tap-Target Standard
 
 | Control type | Minimum | Preferred pattern |
 |--------------|---------|-------------------|
@@ -98,7 +98,7 @@ bottom: max(1.5rem, env(safe-area-inset-bottom, 0px));
 
 | Area | File | Issue pattern |
 |------|------|---------------|
-| Element row actions | `newstandard-v3.3.js` `renderLaps()` | 36px clock/delete/list-check buttons |
+| Element row actions | `timetrack-v3.3.js` `renderLaps()` | 36px clock/delete/list-check buttons |
 | Element type/VA selects | `renderLaps()` | `min-h-[32px]` on sm+ visible columns |
 | Studies card icon row | `renderStudiesList()` | Export/delete icons missing `min-h-[44px]` |
 | Audit log actions | audit render | `py-1.5` recover/delete buttons |
@@ -121,6 +121,6 @@ Be direct. If a change trades density for tap targets, say so and recommend the 
 
 ## Integration
 
-- **Mandatory** for UI changes per `NewStandard-instructions.md`
+- **Mandatory** for UI changes per `TimeTrack-instructions.md`
 - **Always combine** with `stdwork-consistency-reviewer` — never skip role/timer checks for UX work
 - Project copy for humans: `mobile-ux-crosscheck.md` (repo root)

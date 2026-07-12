@@ -5,7 +5,7 @@
 //  Product: TimeTrack. Storage keys: timetrack_* (clean break; old demo stdwork_* data not migrated)
 // ============================================================
 
-        const APP_VERSION = '4.1.0';
+        const APP_VERSION = '4.1.1';
         const APP_NAME = 'TimeTrack';
         const APP_TAGLINE = 'Time study & standardized work';
         const INTEGRATION_SETTINGS_KEY = 'timetrack_integration_settings_v24';
@@ -21,7 +21,7 @@
         let linkedStudyDragIndex = null;
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
-        const TT_LOGO_SRC = 'assets/tt-logo.png';
+        const TT_LOGO_SRC = 'assets/tt-mark.svg';
         const WACT_CONTRIB_PREF_KEY = 'timetrack_wact_contrib_v21';
         const STD_DOC_PDF_ORIENTATION_KEY = 'timetrack_std_doc_pdf_orientation_v22';
         const STD_DOC_LETTER_PORTRAIT = { widthIn: 8.5, heightIn: 11 };
@@ -3642,12 +3642,12 @@
 
         function getAppShareUrl() {
             if (window.location.protocol === 'file:') {
-                return 'https://mck3nz1chantz-stack.github.io/TimeTrack-app/TimeTrackv4.html';
+                return 'https://mck3nz1chantz-stack.github.io/TimeTrack-App/TimeTrackv4.html';
             }
             const url = new URL(window.location.href);
             let path = url.pathname;
             const legacyEntry = /\/(?:index\.html|TimeTrackv4\.html)$/i.test(path);
-            const folderRoot = /\/(?:TimeTrack-app|NewStandard-app)\/?$/i.test(path);
+            const folderRoot = /\/TimeTrack-App\/?$/i.test(path);
             if (legacyEntry || folderRoot) {
                 const base = path.replace(/\/[^/]*$/, '').replace(/\/?$/, '');
                 path = `${base}/${APP_SHARE_ENTRY_FILE}`;
