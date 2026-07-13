@@ -23,7 +23,248 @@
         .industrial { box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); }
         .linked-study-row.linked-study-dragging { opacity: 0.55; }
         .linked-study-row.linked-study-drag-over { border-color: #7c3aed; box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.45); }
-        .dashboard-card:hover { transform: translateY(-3px); }
+
+        /* ============================================================
+           CTA INTERACTION SYSTEM
+           Mobile: instant press (scale + inset) · Desktop: lift + glow
+           Scoped to buttons / role=button / dashboard cards only.
+           ============================================================ */
+        :root {
+            --tt-cta-ease: cubic-bezier(0.22, 1, 0.36, 1);
+            --tt-cta-press: 0.1s;
+            --tt-cta-hover: 0.18s;
+            --tt-cta-glow-accent: color-mix(in srgb, var(--accent-color) 45%, transparent);
+            --tt-cta-glow-emerald: rgba(16, 185, 129, 0.4);
+            --tt-cta-glow-violet: rgba(139, 92, 246, 0.4);
+            --tt-cta-glow-red: rgba(239, 68, 68, 0.4);
+            --tt-cta-glow-sky: rgba(14, 165, 233, 0.4);
+        }
+        button,
+        [role="button"],
+        .dashboard-card,
+        .capture-toolbar-chip,
+        .capture-stat-chip,
+        .notif-filter-chip {
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        /* Shared press/hover motion tokens on actionable controls */
+        button:not(:disabled):not([disabled]):not(.record-element-btn),
+        [role="button"]:not([aria-disabled="true"]),
+        .dashboard-card {
+            transition:
+                transform var(--tt-cta-press) var(--tt-cta-ease),
+                box-shadow var(--tt-cta-hover) var(--tt-cta-ease),
+                filter var(--tt-cta-hover) ease,
+                border-color var(--tt-cta-hover) ease,
+                background-color var(--tt-cta-hover) ease,
+                color var(--tt-cta-hover) ease,
+                opacity var(--tt-cta-hover) ease;
+        }
+        /* Mobile / all: tactile press (Record Element keeps dedicated scale 0.94) */
+        button:not(:disabled):not([disabled]):not(.record-element-btn):active,
+        [role="button"]:not([aria-disabled="true"]):active {
+            transform: scale(0.97);
+        }
+        /* Primary filled CTAs — amber / brand (Record Element has its own pill press) */
+        button.bg-amber-500:not(:disabled):not([disabled]):not(.record-element-btn):active {
+            transform: scale(0.96);
+            filter: brightness(1.08);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.22);
+        }
+        /* Success CTAs — emerald */
+        button.bg-emerald-600:not(:disabled):not([disabled]):active,
+        button.bg-emerald-700:not(:disabled):not([disabled]):active {
+            transform: scale(0.96);
+            filter: brightness(1.1);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.22);
+        }
+        /* Danger CTAs */
+        button.bg-red-600:not(:disabled):not([disabled]):active {
+            transform: scale(0.96);
+            filter: brightness(1.08);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+        /* Violet / secondary filled */
+        button.bg-violet-600:not(:disabled):not([disabled]):active,
+        button.bg-violet-700:not(:disabled):not([disabled]):active {
+            transform: scale(0.96);
+            filter: brightness(1.08);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.22);
+        }
+        /* Secondary zinc buttons */
+        button.bg-zinc-800:not(:disabled):not([disabled]):active,
+        button.bg-zinc-900:not(:disabled):not([disabled]):active {
+            transform: scale(0.97);
+            filter: brightness(1.12);
+        }
+        /* Icon / ghost header controls */
+        #header-actions button:not(:disabled):active,
+        #header-back-btn:not(:disabled):active,
+        #logout-btn:not(:disabled):active {
+            transform: scale(0.92);
+            background-color: color-mix(in srgb, var(--border-color) 55%, transparent) !important;
+        }
+        /* Desktop hover — fine pointer only (no sticky hover on touch) */
+        @media (hover: hover) and (pointer: fine) {
+            button.bg-amber-500:not(:disabled):not([disabled]):not(.record-element-btn):hover {
+                transform: translateY(-2px) scale(1.02);
+                filter: brightness(1.07);
+                box-shadow:
+                    0 0 0 3px var(--tt-cta-glow-accent),
+                    0 10px 28px color-mix(in srgb, var(--accent-color) 35%, transparent),
+                    0 2px 0 rgba(0, 0, 0, 0.2);
+            }
+            button.bg-emerald-600:not(:disabled):not([disabled]):hover,
+            button.bg-emerald-700:not(:disabled):not([disabled]):hover {
+                transform: translateY(-2px) scale(1.02);
+                filter: brightness(1.08);
+                box-shadow:
+                    0 0 0 3px var(--tt-cta-glow-emerald),
+                    0 10px 28px rgba(16, 185, 129, 0.28),
+                    0 2px 0 rgba(0, 0, 0, 0.18);
+            }
+            button.bg-red-600:not(:disabled):not([disabled]):hover {
+                transform: translateY(-1px) scale(1.015);
+                filter: brightness(1.06);
+                box-shadow:
+                    0 0 0 3px var(--tt-cta-glow-red),
+                    0 8px 22px rgba(239, 68, 68, 0.28);
+            }
+            button.bg-violet-600:not(:disabled):not([disabled]):hover,
+            button.bg-violet-700:not(:disabled):not([disabled]):hover {
+                transform: translateY(-2px) scale(1.02);
+                filter: brightness(1.08);
+                box-shadow:
+                    0 0 0 3px var(--tt-cta-glow-violet),
+                    0 10px 26px rgba(139, 92, 246, 0.3);
+            }
+            button.bg-zinc-800:not(:disabled):not([disabled]):hover {
+                transform: translateY(-1px);
+                filter: brightness(1.1);
+                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+            }
+            button.bg-sky-500:not(:disabled):not([disabled]):hover,
+            button.hover\:bg-sky-500\/20:hover {
+                box-shadow: 0 0 0 2px var(--tt-cta-glow-sky);
+            }
+            /* Secondary outline / toolbar chips */
+            .capture-toolbar-chip:hover {
+                transform: translateY(-1px);
+                box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 35%, transparent),
+                    0 6px 14px rgba(0, 0, 0, 0.25);
+            }
+            .capture-stat-chip:hover {
+                transform: translateY(-1px);
+                border-color: color-mix(in srgb, var(--accent-color) 50%, var(--border-color)) !important;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            }
+            /* Header icon buttons — soft glow plate */
+            #header-actions button:hover,
+            #header-back-btn:hover,
+            #logout-btn:hover {
+                transform: translateY(-1px);
+                box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-color) 25%, transparent),
+                    0 4px 12px rgba(0, 0, 0, 0.25);
+            }
+            /* Mode toggles (Elements / Cycles) */
+            #mode-elements:hover,
+            #mode-cycles:hover {
+                transform: translateY(-1px) scale(1.01);
+                filter: brightness(1.06);
+            }
+            /* :active must win over :hover while the pointer is down */
+            button.bg-amber-500:not(:disabled):not([disabled]):not(.record-element-btn):hover:active,
+            button.bg-emerald-600:not(:disabled):not([disabled]):hover:active,
+            button.bg-emerald-700:not(:disabled):not([disabled]):hover:active,
+            button.bg-red-600:not(:disabled):not([disabled]):hover:active,
+            button.bg-violet-600:not(:disabled):not([disabled]):hover:active,
+            button.bg-violet-700:not(:disabled):not([disabled]):hover:active,
+            button.bg-zinc-800:not(:disabled):not([disabled]):hover:active,
+            .capture-toolbar-chip:hover:active,
+            .capture-stat-chip:hover:active,
+            #header-actions button:hover:active,
+            #header-back-btn:hover:active,
+            #logout-btn:hover:active {
+                transform: scale(0.96);
+                filter: brightness(1.1);
+                box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.22);
+            }
+            .dashboard-card:hover:active {
+                transform: scale(0.98) translateY(1px);
+                box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.25);
+            }
+        }
+        /* Dashboard nav cards */
+        .dashboard-card {
+            transition:
+                transform var(--tt-cta-hover) var(--tt-cta-ease),
+                box-shadow var(--tt-cta-hover) var(--tt-cta-ease),
+                border-color var(--tt-cta-hover) ease,
+                background-color var(--tt-cta-hover) ease;
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+        }
+        .dashboard-card:active {
+            transform: scale(0.98) translateY(1px);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.25);
+            filter: brightness(1.05);
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .dashboard-card:hover {
+                transform: translateY(-4px);
+                box-shadow:
+                    0 0 0 1px color-mix(in srgb, var(--accent-color) 40%, transparent),
+                    0 14px 32px rgba(0, 0, 0, 0.35),
+                    0 0 24px color-mix(in srgb, var(--accent-color) 12%, transparent);
+            }
+            .dashboard-card:hover > i.fa-solid {
+                transform: scale(1.08);
+                filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent-color) 55%, transparent));
+            }
+            .dashboard-card > i.fa-solid {
+                transition: transform 0.18s var(--tt-cta-ease), filter 0.18s ease;
+                display: inline-block;
+            }
+        }
+        /* Studies list primary Open / Edit CTA */
+        .studies-card button.bg-amber-500:not(:disabled):active {
+            transform: scale(0.96);
+        }
+        /* Focus-visible for keyboard (don't steal from mouse) */
+        button:focus-visible,
+        [role="button"]:focus-visible,
+        .dashboard-card:focus-visible {
+            outline: 2px solid color-mix(in srgb, var(--accent-color) 70%, #fafafa);
+            outline-offset: 2px;
+        }
+        /* Disabled stays flat */
+        button:disabled,
+        button[disabled] {
+            transform: none !important;
+            box-shadow: none !important;
+            filter: none !important;
+            cursor: not-allowed;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            button,
+            [role="button"],
+            .dashboard-card,
+            .dashboard-card > i.fa-solid,
+            .capture-toolbar-chip,
+            .capture-stat-chip,
+            .record-element-btn,
+            .record-cycle-btn {
+                transition: none !important;
+            }
+            button:hover,
+            button:active,
+            [role="button"]:hover,
+            [role="button"]:active,
+            .dashboard-card:hover,
+            .dashboard-card:active {
+                transform: none !important;
+            }
+        }
 
         /* ============================================================
            COLOR SCHEMA CUSTOMIZATION
@@ -97,7 +338,9 @@
         #notification-count { font-variant-numeric: tabular-nums; line-height: 1; }
         .dashboard-card > i.fa-solid { color: var(--accent-color) !important; }
         .dashboard-card { border-color: var(--border-color) !important; }
-        .dashboard-card:hover { border-color: var(--accent-color) !important; }
+        @media (hover: hover) and (pointer: fine) {
+            .dashboard-card:hover { border-color: var(--accent-color) !important; }
+        }
         #view-admin-home .bg-emerald-600 { background-color: var(--accent-color) !important; color: #fafafa !important; }
         #view-admin-home .bg-emerald-600:hover { filter: brightness(0.92); }
 
@@ -348,21 +591,32 @@
         #study-details-panel .study-details-footer {
             padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
         }
-        #capture-context-chip:active { transform: scale(0.99); }
+        #capture-context-chip:active { transform: scale(0.98); filter: brightness(1.06); }
 
         #capture-stats-strip { -webkit-overflow-scrolling: touch; scrollbar-width: none; }
         #capture-stats-strip::-webkit-scrollbar { display: none; }
         .capture-stat-chip {
             background-color: var(--modal-content-bg) !important;
             border-color: var(--border-color) !important;
+            transition: transform var(--tt-cta-press) var(--tt-cta-ease), box-shadow var(--tt-cta-hover) var(--tt-cta-ease), border-color var(--tt-cta-hover) ease, filter var(--tt-cta-hover) ease;
         }
-        .capture-stat-chip:active { transform: scale(0.98); }
+        .capture-stat-chip:active { transform: scale(0.96); filter: brightness(1.08); }
         .capture-toolbar-chip {
             background-color: color-mix(in srgb, var(--border-color) 35%, var(--modal-outer-bg)) !important;
             border-color: var(--border-color) !important;
             color: var(--text-primary) !important;
+            transition: transform var(--tt-cta-press) var(--tt-cta-ease), box-shadow var(--tt-cta-hover) var(--tt-cta-ease), border-color var(--tt-cta-hover) ease, filter var(--tt-cta-hover) ease, background-color var(--tt-cta-hover) ease;
         }
         .capture-toolbar-chip:hover { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important; }
+        .capture-toolbar-chip:active {
+            transform: scale(0.96);
+            filter: brightness(1.1);
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.2);
+        }
+        /* Sticky finalize bar CTAs — extra mobile punch */
+        #capture-finalize-bar button:not(:disabled):active {
+            transform: scale(0.95);
+        }
         #capture-overflow-menu {
             background-color: var(--modal-outer-bg) !important;
             border-color: var(--border-color) !important;

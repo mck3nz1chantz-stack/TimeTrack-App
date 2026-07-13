@@ -1,15 +1,35 @@
 # TimeTrack – Project Instructions & Consistency Guardrails
-Version: July 2026 (v4.1.1)
+Version: July 2026 (v4.1.2)
 
 ---
 
 ## What This Document Is
 
-This is the **single source of truth** for anyone (including future Grok Build sessions) working on **TimeTrack** — the industrial time study and standardized work tool for shop-floor teams.
+This is the **product SSOT** for anyone (including future Grok Build sessions) working on **TimeTrack** — the industrial time study and standardized work tool for shop-floor teams.
 
 TimeTrack is a browser-based, local-first app used daily by TMOs, Work Team Leaders, operators, and admins on phones and laptops. It must stay trustworthy, lean, and professional under real manufacturing conditions.
 
 **Product name:** **TimeTrack** only. Do not use other product names in user-facing copy.
+
+### PlantForge membership
+
+TimeTrack is a **ChantzMedia PlantForge** app — archetype **`standardized-work`** (Standardized Work Studio). It is the **canonical production product** for that archetype and the **living pattern reference** for roles, shop-floor UX, PWA, backups, and guardian skills used by other plant apps (e.g. 5S Anchor).
+
+| | |
+|--|--|
+| **Project hub** | `CHANTZMEDIA.md` |
+| **Build state** | `build-state.json` → `plantForge` |
+| **Brief** | `docs/plantforge/industrial-app-brief.v1.json` · human: `docs/plantforge/brief.md` |
+| **Invariants (thin)** | `docs/plantforge/invariants.md` |
+| **Program SSOT** | `$LAUNCHER/products/plantforge/` (not this file) |
+| **Skill** | `$LAUNCHER/skills/plantforge/SKILL.md` |
+
+**Routing rules:**
+
+- Standardized work / time study work → **this project** (extend, don’t fork).  
+- New industrial tools (issues, 5S, training) → PlantForge NL → brief → **new** `$PROJECT` under `ChantzMediaProjects/`.  
+- Do **not** force TimeTrack through MediaLaunch SiteScaffold or StallStart.  
+- Other PlantForge apps may **borrow patterns** from TimeTrack; they must **not** treat this file as program SSOT.
 
 ---
 
@@ -18,10 +38,11 @@ TimeTrack is a browser-based, local-first app used daily by TMOs, Work Team Lead
 | Item | Value |
 |------|-------|
 | **Official name** | **TimeTrack** |
-| **Current version** | **v4.1.0** |
+| **Current version** | **v4.1.2** |
+| **PlantForge archetype** | `standardized-work` |
 | **Primary files** | `TimeTrackv4.html` (UI shell, styles, modals) + `timetrack-v4.js` (core logic) |
 | **Compact mark** | **TT** — icons / monogram |
-| **Logo** | Stopwatch mark `assets/tt-logo.png` (same visual family as prior ns-logo) |
+| **Logo** | Stopwatch mark `assets/tt-logo.svg` / `assets/tt-mark.svg` |
 | **PWA assets** | `manifest.json`, `sw.js`, `icons/` |
 
 **Legacy files (transition only — do not treat as current):**

@@ -1,0 +1,109 @@
+{
+  "project": "TimeTrack",
+  "launcher": "/Users/kenzi/Desktop/ChantzMediaLauncher",
+  "version": "4.1.2",
+  "envVars": [],
+  "limitations": [
+    "Local-first / per-device storage — shared URL does not sync studies across devices",
+    "Two-file HTML+JS (no Vite build); Tailwind + FontAwesome via CDN",
+    "Optional role PIN is shared-tablet hygiene, not full identity auth",
+    "Ignition/SCADA path is export handoff only, not live tag writes"
+  ],
+  "complianceNotes": [
+    "Plant study data and operator names may be sensitive — GrokLaw if multi-user hosted or client plant PII leaves device",
+    "localStorage keys intentionally keep stdwork_* prefix for backward compatibility"
+  ],
+  "grokBuildStatus": "production",
+  "grokDocsStatus": "optional",
+  "grokLawStatus": "awareness",
+  "plantForge": {
+    "programPhase": 2,
+    "archetypeId": "standardized-work",
+    "productName": "TimeTrack",
+    "briefPath": "docs/plantforge/industrial-app-brief.v1.json",
+    "status": "production_reference",
+    "currentSlice": "plantforge-alignment",
+    "deploymentMode": "pwa-local",
+    "stackHint": "two-file",
+    "referenceRole": "canonical-standardized-work + pattern-source",
+    "updatedAt": "2026-07-12T00:00:00.000Z"
+  },
+  "documentDeployment": {
+    "status": "pending",
+    "mode": "local-pdf",
+    "packageMode": "deployment",
+    "packageVersion": null,
+    "packageDir": null,
+    "autoTrigger": false,
+    "completedAt": null,
+    "pdfPackagePath": null,
+    "clientFormPath": null,
+    "packageZipPath": null,
+    "webDeploy": false,
+    "cloudflareDeploy": false,
+    "lastDemoVersion": 0,
+    "lastDeploymentVersion": 0,
+    "sequentialVersion": null,
+    "versioningEnabled": false
+  },
+  "mediaJob": {
+    "schema": "MediaJob.v1",
+    "stage": "build",
+    "stageUpdatedAt": "2026-07-12T00:00:00.000Z",
+    "history": [
+      {
+        "stage": "intake",
+        "at": "2026-07-01T00:00:00.000Z",
+        "note": "TimeTrack lineage — standardized work studio"
+      },
+      {
+        "stage": "build",
+        "at": "2026-07-12T00:00:00.000Z",
+        "note": "Production v4.1.x; PlantForge project alignment"
+      }
+    ],
+    "flags": {
+      "growthOptional": true,
+      "growthDone": false,
+      "intakeSeeded": false,
+      "skipGrowth": true,
+      "mktgResearchOptional": true,
+      "mktgResearchDone": false,
+      "skipMktgResearch": true,
+      "marketingAdviceOptIn": false,
+      "siteProfileGateBypass": true
+    },
+    "lastMediaLaunchAt": null,
+    "notes": "PlantForge industrial app (standardized-work) — not MediaLaunch site"
+  },
+  "campaignLoop": {
+    "schema": "CampaignLoop.v1",
+    "enabled": false,
+    "currentRound": 0,
+    "lastRoundAt": null,
+    "rounds": [],
+    "lastHandoffPath": null,
+    "lastMetricsPath": null
+  },
+  "session": {
+    "latestSummaryPath": "docs/session/latest.md",
+    "lastPhaseSummaryPath": null,
+    "lastPhaseSummaryAt": null,
+    "lastPhase": null
+  },
+  "assets": {
+    "manifestPath": null,
+    "lastUpdatedAt": null,
+    "round": 0
+  },
+  "discoverability": {
+    "seo": "n/a-internal-tool",
+    "aieo": "n/a",
+    "notes": [
+      "Internal plant PWA — public SEO not required; GitHub Pages demo URL is optional distribution"
+    ],
+    "updatedAt": "2026-07-12T00:00:00.000Z"
+  },
+  "created": "2026-07-01T00:00:00.000Z",
+  "updated": "2026-07-12T00:00:00.000Z"
+}

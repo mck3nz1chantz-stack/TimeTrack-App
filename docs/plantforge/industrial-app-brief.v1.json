@@ -1,0 +1,110 @@
+{
+  "schema": "IndustrialAppBrief.v1",
+  "projectName": "TimeTrack",
+  "displayName": "TimeTrack",
+  "archetypeId": "standardized-work",
+  "oneLiner": "Local-first time study and standardized work studio — capture elements/cycles, WACT/takt signals, approval workflow, and professional Standardization Documents for the shop floor.",
+  "deploymentMode": "pwa-local",
+  "stackHint": "two-file",
+  "sourceUtterance": "Align TimeTrack with the PlantForge model as the production standardized-work product and pattern reference.",
+  "workflow": {
+    "states": [
+      { "id": "draft", "label": "Draft" },
+      { "id": "capture", "label": "Capture (elements | cycles)" },
+      { "id": "submitted", "label": "Submitted for approval" },
+      { "id": "approved", "label": "Approved / released standard" },
+      { "id": "rejected", "label": "Rejected → back to draft" }
+    ],
+    "transitions": [
+      { "from": "draft", "to": "capture", "rolesAllowed": ["admin", "tmo"] },
+      { "from": "capture", "to": "draft", "rolesAllowed": ["admin", "tmo"] },
+      { "from": "draft", "to": "submitted", "rolesAllowed": ["admin", "tmo"] },
+      { "from": "capture", "to": "submitted", "rolesAllowed": ["admin", "tmo"] },
+      { "from": "submitted", "to": "approved", "rolesAllowed": ["admin", "wtl"] },
+      { "from": "submitted", "to": "rejected", "rolesAllowed": ["admin", "wtl"] },
+      { "from": "rejected", "to": "draft", "rolesAllowed": ["admin", "tmo", "wtl"] },
+      { "from": "approved", "to": "draft", "rolesAllowed": ["admin"] }
+    ],
+    "terminalStates": ["approved"]
+  },
+  "roles": [
+    {
+      "id": "admin",
+      "label": "ADMIN",
+      "powers": ["config", "all-areas", "create-study", "edit", "approve", "reject", "delete", "export", "audit-log", "backup-restore", "users"]
+    },
+    {
+      "id": "wtl",
+      "label": "WTL",
+      "powers": ["view-assigned-areas", "approve", "reject", "notifications", "alerts", "export-view", "history"]
+    },
+    {
+      "id": "tmo",
+      "label": "TMO",
+      "powers": ["create-study", "edit-assigned-cell", "submit", "export", "backup-device", "work-instructions"]
+    },
+    {
+      "id": "operator",
+      "label": "OPERATOR",
+      "powers": ["view-released", "read-only"]
+    }
+  ],
+  "entities": [
+    {
+      "name": "Study",
+      "criticalFields": [
+        "id",
+        "name",
+        "area",
+        "station",
+        "status",
+        "workflowMode",
+        "laps",
+        "cycleTimes",
+        "allowancePct",
+        "history",
+        "workInstructions",
+        "linkedStudies"
+      ]
+    },
+    { "name": "Element", "criticalFields": ["name", "observations", "vaCategory", "workType", "keyPoints", "reasonsWhy"] },
+    { "name": "Area", "criticalFields": ["id", "name"] },
+    { "name": "Notification", "criticalFields": ["type", "studyId", "readBy", "dismissedBy"] },
+    { "name": "UserSession", "criticalFields": ["name", "role", "assignedCell", "assignedWtlAreas"] }
+  ],
+  "areas": ["Configurable per device — Admin Workspace Setup"],
+  "exportNeeds": ["json", "csv", "pdf", "scada-handoff-json"],
+  "referencePatterns": [
+    "timetrack-roles",
+    "shopfloor-ux",
+    "localstorage-versioned",
+    "pwa-offline",
+    "consistency-guardian",
+    "std-doc-pdf"
+  ],
+  "prioritySlices": [
+    "shell-roles-persistence",
+    "capture-elements-cycles",
+    "standard-time-wact-takt",
+    "submit-approve-reject",
+    "std-doc-export",
+    "notifications-alerts",
+    "backup-restore",
+    "pwa-shell",
+    "plantforge-alignment"
+  ],
+  "nonGoals": [
+    "Full MES/ERP replacement",
+    "Live multi-device cloud sync in v1 (JSON backup instead)",
+    "Live Ignition tag writes (export handoff only)",
+    "Corporate multi-site BI platform",
+    "Jira/CMMS parity"
+  ],
+  "grokLawTriggers": [
+    "Hosted multi-user auth",
+    "Client plant data leaving device",
+    "Operator PII in studies or backups shared externally"
+  ],
+  "createdAt": "2026-07-12T00:00:00.000Z",
+  "notes": "Retroactive brief for production TimeTrack v4.1.x — documents living product as PlantForge standardized-work SSOT."
+}
