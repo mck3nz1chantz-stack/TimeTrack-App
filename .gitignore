@@ -43,3 +43,10 @@ build/
 # GrokBuild handoff (local only — launcher lives at ~/Desktop/ChantzMediaLauncher)
 HANDOFF_STATE.json
 HANDOFF_PROMPT.md
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
