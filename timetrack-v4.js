@@ -7073,12 +7073,245 @@
             URL.revokeObjectURL(a.href);
         }
 
+        /** Active OR% modal tab: 'line' | 'calc' */
+        let orRateTab = 'line';
+        /** When true, Line expected was hand-edited — skip auto-overwrite until Apply from study */
+        let orLineExpectedManual = false;
+
+        function getORCalcExpectedMode() {
+            const checked = document.querySelector('input[name="or-calc-expected-mode"]:checked');
+            return checked?.value === 'rate' ? 'rate' : 'direct';
+        }
+
+        function getORLineBasis() {
+            const checked = document.querySelector('input[name="or-line-basis"]:checked');
+            return checked?.value === 'capacity' ? 'capacity' : 'demand';
+        }
+
+        function applyORResultUI(resultEl, interpretEl, orPct) {
+            if (!resultEl) return;
+            if (orPct == null || !Number.isFinite(orPct)) {
+                resultEl.textContent = '—';
+                resultEl.className = 'font-mono text-5xl font-semibold text-amber-400 mt-1';
+                if (interpretEl) interpretEl.textContent = '';
+                return;
+            }
+            resultEl.textContent = Math.round(orPct).toLocaleString() + '%';
+            if (!interpretEl) return;
+            if (orPct >= 100) {
+                interpretEl.textContent = 'At or above target — team met or beat the expected output for this period.';
+                resultEl.className = 'font-mono text-5xl font-semibold text-emerald-400 mt-1';
+            } else if (orPct >= 85) {
+                interpretEl.textContent = 'Slightly below target — small gap; check barriers before changing headcount.';
+                resultEl.className = 'font-mono text-5xl font-semibold text-amber-400 mt-1';
+            } else {
+                interpretEl.textContent = 'Below target — review staffing, training, demand, or process barriers.';
+                resultEl.className = 'font-mono text-5xl font-semibold text-red-400 mt-1';
+            }
+        }
+
+        /**
+         * Snapshot of capture / takt fields for Line OR% prefill.
+         * WACT in ms; demand = customer units per shift; available hours exclude breaks.
+         */
+        function getORLineStudySnapshot() {
+            const name = document.getElementById('study-name')?.value?.trim() || '';
+            const area = document.getElementById('area-select')?.value?.trim() || '';
+            const station = document.getElementById('station-input')?.value?.trim() || '';
+            const demand = parseFloat(document.getElementById('takt-demand')?.value) || 0;
+            const shiftHrs = parseFloat(document.getElementById('takt-shift-hours')?.value) || 0;
+            const breaksMin = parseFloat(document.getElementById('takt-breaks-min')?.value) || 0;
+            const availableHrs = shiftHrs > 0
+                ? Math.max(0, shiftHrs - (breaksMin > 0 ? breaksMin / 60 : 0))
+                : 0;
+            const wactMs = typeof getCurrentWACT === 'function' ? getCurrentWACT() : 0;
+            const wactSec = wactMs > 0 ? Math.round(wactMs / 1000) : 0;
+            const unitsPerOpPerHour = wactSec > 0 ? (3600 / wactSec) : 0;
+            const hasCapture = !!(name || area || station || wactSec > 0 || demand > 0 || captureStudyId);
+            return {
+                name, area, station, demand, shiftHrs, breaksMin, availableHrs,
+                wactMs, wactSec, unitsPerOpPerHour, hasCapture, captureStudyId
+            };
+        }
+
+        function updateORLineStudyChip(snap) {
+            const chip = document.getElementById('or-line-study-chip');
+            if (!chip) return;
+            if (!snap?.hasCapture && !(snap?.wactSec > 0) && !(snap?.demand > 0)) {
+                chip.innerHTML = 'No capture study metrics yet — enter <strong class="text-zinc-300">target / expected output</strong> manually, or open a study with WACT / takt demand.';
+                return;
+            }
+            const title = [snap.area, snap.station, snap.name || 'Untitled study'].filter(Boolean).join(' · ') || 'Current capture';
+            const bits = [];
+            if (snap.wactSec > 0) {
+                bits.push(`WACT <strong class="text-zinc-200 font-mono">${snap.wactSec}s</strong> (~${snap.unitsPerOpPerHour.toFixed(1)} u/hr/op)`);
+            }
+            if (snap.demand > 0) {
+                bits.push(`Demand <strong class="text-zinc-200 font-mono">${snap.demand.toLocaleString()}</strong> u/shift`);
+            }
+            if (snap.shiftHrs > 0) {
+                bits.push(`Shift <strong class="text-zinc-200 font-mono">${snap.availableHrs > 0 ? snap.availableHrs.toFixed(2) : snap.shiftHrs}</strong> hr avail`);
+            }
+            chip.innerHTML = `<div class="text-zinc-200 font-medium text-sm mb-1">${escapeHtml(title)}</div>${bits.length ? bits.join(' · ') : 'Enter target output below — Apply from study when metrics exist.'}`;
+        }
+
+        function computeORLineSuggestedExpected(snap, basis, operators, periodHrs) {
+            const ops = Math.max(1, operators || 1);
+            const period = periodHrs > 0 ? periodHrs : (snap.availableHrs > 0 ? snap.availableHrs : snap.shiftHrs);
+            if (basis === 'capacity') {
+                if (!(snap.unitsPerOpPerHour > 0) || !(period > 0)) return null;
+                return Math.round(snap.unitsPerOpPerHour * ops * period);
+            }
+            // Customer demand = units expected for the demand period (typically one shift)
+            if (snap.demand > 0) return Math.round(snap.demand);
+            // Fallback: capacity if demand missing
+            if (snap.unitsPerOpPerHour > 0 && period > 0) {
+                return Math.round(snap.unitsPerOpPerHour * ops * period);
+            }
+            return null;
+        }
+
+        function updateORLineBasisHint(snap) {
+            const hint = document.getElementById('or-line-basis-hint');
+            if (!hint) return;
+            const basis = getORLineBasis();
+            if (basis === 'capacity') {
+                if (snap.wactSec > 0) {
+                    hint.textContent = `Capacity = operators × period hours × (3600 ÷ WACT ${snap.wactSec}s). Edit target anytime after apply.`;
+                } else {
+                    hint.textContent = 'No WACT on this study yet — enter expected units manually or time elements first.';
+                }
+            } else if (snap.demand > 0) {
+                hint.textContent = `Customer demand from TAKT tools: ${snap.demand.toLocaleString()} units for the demand period (usually one shift). Edit freely.`;
+            } else {
+                hint.textContent = 'No takt demand set — open TAKT & WACT tools to set demand, or type target output below.';
+            }
+        }
+
+        function applyORLineFromStudy(opts = {}) {
+            const force = opts.force !== false;
+            const snap = getORLineStudySnapshot();
+            updateORLineStudyChip(snap);
+            updateORLineBasisHint(snap);
+
+            const periodEl = document.getElementById('or-line-period-hours');
+            const opsEl = document.getElementById('or-line-operators');
+            const expectedEl = document.getElementById('or-line-expected');
+
+            if (periodEl && (force || !periodEl.value)) {
+                const hrs = snap.availableHrs > 0 ? snap.availableHrs : (snap.shiftHrs > 0 ? snap.shiftHrs : 8);
+                periodEl.value = String(Math.round(hrs * 100) / 100);
+            }
+            if (opsEl && force && (!opsEl.value || parseFloat(opsEl.value) < 1)) {
+                opsEl.value = '1';
+            }
+
+            const operators = parseFloat(opsEl?.value) || 1;
+            const periodHrs = parseFloat(periodEl?.value) || 0;
+            const suggested = computeORLineSuggestedExpected(snap, getORLineBasis(), operators, periodHrs);
+
+            if (expectedEl && suggested != null && (force || !orLineExpectedManual || !expectedEl.value)) {
+                expectedEl.value = String(suggested);
+                orLineExpectedManual = false;
+            }
+
+            calculateORRate();
+        }
+
+        function onORLineBasisChange() {
+            orLineExpectedManual = false;
+            applyORLineFromStudy({ force: true });
+        }
+
+        function onORLineInputsChange() {
+            if (orLineExpectedManual) {
+                updateORLineBasisHint(getORLineStudySnapshot());
+                return;
+            }
+            const snap = getORLineStudySnapshot();
+            const expectedEl = document.getElementById('or-line-expected');
+            const ops = parseFloat(document.getElementById('or-line-operators')?.value) || 1;
+            const period = parseFloat(document.getElementById('or-line-period-hours')?.value) || 0;
+            const suggested = computeORLineSuggestedExpected(snap, getORLineBasis(), ops, period);
+            if (expectedEl && suggested != null) expectedEl.value = String(suggested);
+            updateORLineBasisHint(snap);
+        }
+
+        function onORLineExpectedManualEdit() {
+            orLineExpectedManual = true;
+        }
+
+        function setORRateTab(tab) {
+            orRateTab = tab === 'calc' ? 'calc' : 'line';
+            const linePanel = document.getElementById('or-panel-line');
+            const calcPanel = document.getElementById('or-panel-calc');
+            const lineTab = document.getElementById('or-tab-line');
+            const calcTab = document.getElementById('or-tab-calc');
+            const activeCls = ['bg-amber-500', 'text-zinc-950'];
+            const idleCls = ['bg-zinc-800', 'text-zinc-300', 'hover:bg-zinc-700'];
+
+            if (linePanel) linePanel.classList.toggle('hidden', orRateTab !== 'line');
+            if (calcPanel) calcPanel.classList.toggle('hidden', orRateTab !== 'calc');
+
+            [lineTab, calcTab].forEach((btn, i) => {
+                if (!btn) return;
+                const active = (i === 0 && orRateTab === 'line') || (i === 1 && orRateTab === 'calc');
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+                activeCls.forEach(c => btn.classList.toggle(c, active));
+                idleCls.forEach(c => btn.classList.toggle(c, !active));
+            });
+
+            if (orRateTab === 'line') applyORLineFromStudy({ force: !orLineExpectedManual });
+            else {
+                onORCalcExpectedModeChange();
+                calculateORRate();
+            }
+        }
+
+        function onORCalcExpectedModeChange() {
+            const mode = getORCalcExpectedMode();
+            const rateWrap = document.getElementById('or-calc-rate-wrap');
+            const periodWrap = document.getElementById('or-period-wrap');
+            const expectedWrap = document.getElementById('or-calc-expected-wrap');
+            const unit = document.getElementById('or-rate-unit')?.value === 'shift' ? 'shift' : 'hour';
+
+            if (rateWrap) rateWrap.classList.toggle('hidden', mode !== 'rate');
+            if (periodWrap) periodWrap.classList.toggle('hidden', mode !== 'rate' || unit === 'shift');
+            // Expected always visible so user can still tweak after rate fill
+            if (expectedWrap) expectedWrap.classList.remove('hidden');
+
+            if (mode === 'rate') syncORCalcExpectedFromRate();
+            calculateORRate();
+        }
+
+        function syncORCalcExpectedFromRate() {
+            if (getORCalcExpectedMode() !== 'rate') return;
+            const targetRate = parseFloat(document.getElementById('or-target-rate')?.value) || 0;
+            const unit = document.getElementById('or-rate-unit')?.value === 'shift' ? 'shift' : 'hour';
+            const periodHrs = parseFloat(document.getElementById('or-period-hours')?.value) || 0;
+            const operators = parseFloat(document.getElementById('or-actual-operators')?.value) || 0;
+            const expectedEl = document.getElementById('or-calc-expected');
+            const periodWrap = document.getElementById('or-period-wrap');
+            if (periodWrap) periodWrap.classList.toggle('hidden', unit === 'shift');
+
+            if (!expectedEl || targetRate <= 0 || operators <= 0) return;
+            if (unit === 'hour') {
+                if (periodHrs <= 0) return;
+                expectedEl.value = String(Math.round(targetRate * operators * periodHrs));
+            } else {
+                expectedEl.value = String(Math.round(targetRate * operators));
+            }
+        }
+
         function openORRateModal() {
             const modal = document.getElementById('or-rate-modal');
             if (!modal) return;
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            calculateORRate();
+            orLineExpectedManual = false;
+            const snap = getORLineStudySnapshot();
+            const preferLine = (snap.wactSec > 0 || snap.demand > 0 || !!captureStudyId);
+            setORRateTab(preferLine ? 'line' : 'calc');
         }
 
         function closeORRateModal() {
@@ -7090,10 +7323,69 @@
         }
 
         function calculateORRate() {
-            const targetEl = document.getElementById('or-target-rate');
-            const unitEl = document.getElementById('or-rate-unit');
-            const periodEl = document.getElementById('or-period-hours');
-            const opsEl = document.getElementById('or-actual-operators');
+            if (orRateTab === 'line') {
+                calculateORLineRate();
+                return;
+            }
+            calculateORCalcRate();
+        }
+
+        function calculateORLineRate() {
+            const expectedEl = document.getElementById('or-line-expected');
+            const actualEl = document.getElementById('or-line-actual');
+            const resultEl = document.getElementById('or-line-result');
+            const interpretEl = document.getElementById('or-line-interpretation');
+            const expectedDisplay = document.getElementById('or-line-expected-display');
+            const actualDisplay = document.getElementById('or-line-actual-display');
+            const formulaEl = document.getElementById('or-line-formula');
+            if (!resultEl) return;
+
+            const expected = parseFloat(expectedEl?.value);
+            const actualRaw = actualEl?.value;
+            const hasActual = actualRaw !== '' && actualRaw != null && Number.isFinite(parseFloat(actualRaw));
+            const actual = hasActual ? parseFloat(actualRaw) : NaN;
+            const ops = parseFloat(document.getElementById('or-line-operators')?.value) || 0;
+            const period = parseFloat(document.getElementById('or-line-period-hours')?.value) || 0;
+            const basis = getORLineBasis();
+            const snap = getORLineStudySnapshot();
+
+            if (!(expected > 0)) {
+                applyORResultUI(resultEl, interpretEl, null);
+                if (expectedDisplay) expectedDisplay.textContent = '—';
+                if (actualDisplay) actualDisplay.textContent = hasActual ? actual.toLocaleString() + ' units' : '—';
+                if (formulaEl) formulaEl.textContent = 'Enter a target / expected output (or Apply from study).';
+                return;
+            }
+
+            if (expectedDisplay) expectedDisplay.textContent = Math.round(expected).toLocaleString() + ' units';
+            if (actualDisplay) actualDisplay.textContent = hasActual ? actual.toLocaleString() + ' units' : '—';
+
+            if (!hasActual) {
+                applyORResultUI(resultEl, interpretEl, null);
+                if (formulaEl) {
+                    const basisLabel = basis === 'capacity' ? 'capacity (WACT)' : 'customer demand';
+                    formulaEl.textContent = `Target ${Math.round(expected).toLocaleString()} u (${basisLabel}) — enter actual output to compute OR%.`;
+                }
+                return;
+            }
+
+            const orPct = (actual / expected) * 100;
+            applyORResultUI(resultEl, interpretEl, orPct);
+
+            const basisLabel = basis === 'capacity' ? 'capacity (WACT)' : 'customer demand';
+            let formula = `OR% = ${actual.toLocaleString()} ÷ ${Math.round(expected).toLocaleString()} × 100`;
+            if (basis === 'capacity' && snap.wactSec > 0 && ops > 0 && period > 0) {
+                formula = `Capacity ≈ ${ops} ops × ${period} hr × (3600/${snap.wactSec}s) · target ${Math.round(expected).toLocaleString()} u → ${formula}`;
+            } else if (basis === 'demand' && snap.demand > 0) {
+                formula = `Demand target ${snap.demand.toLocaleString()} u (${basisLabel}) → ${formula}`;
+            } else {
+                formula = `Target ${Math.round(expected).toLocaleString()} u (${basisLabel}) → ${formula}`;
+            }
+            if (formulaEl) formulaEl.textContent = formula;
+        }
+
+        function calculateORCalcRate() {
+            const expectedInput = document.getElementById('or-calc-expected');
             const outputEl = document.getElementById('or-actual-output');
             const resultEl = document.getElementById('or-rate-result');
             const interpretEl = document.getElementById('or-rate-interpretation');
@@ -7101,61 +7393,52 @@
             const actualDisplayEl = document.getElementById('or-actual-output-display');
             const formulaEl = document.getElementById('or-rate-formula');
             const periodWrap = document.getElementById('or-period-wrap');
+            const mode = getORCalcExpectedMode();
+            const unitEl = document.getElementById('or-rate-unit');
+            const unit = unitEl?.value === 'shift' ? 'shift' : 'hour';
 
-            if (!targetEl || !unitEl || !opsEl || !outputEl || !resultEl) return;
+            if (periodWrap && mode === 'rate') periodWrap.classList.toggle('hidden', unit === 'shift');
+            if (!resultEl) return;
 
-            const unit = unitEl.value === 'shift' ? 'shift' : 'hour';
-            if (periodWrap) periodWrap.classList.toggle('hidden', unit === 'shift');
+            const actualOutput = parseFloat(outputEl?.value) || 0;
+            let expected = parseFloat(expectedInput?.value) || 0;
+            let formulaPrefix = '';
 
-            const targetRate = parseFloat(targetEl.value) || 0;
-            const periodHrs = parseFloat(periodEl?.value) || 0;
-            const operators = parseFloat(opsEl.value) || 0;
-            const actualOutput = parseFloat(outputEl.value) || 0;
+            if (mode === 'rate') {
+                const targetRate = parseFloat(document.getElementById('or-target-rate')?.value) || 0;
+                const periodHrs = parseFloat(document.getElementById('or-period-hours')?.value) || 0;
+                const operators = parseFloat(document.getElementById('or-actual-operators')?.value) || 0;
+                if (targetRate > 0 && operators > 0 && (unit === 'shift' || periodHrs > 0)) {
+                    expected = unit === 'hour'
+                        ? targetRate * operators * periodHrs
+                        : targetRate * operators;
+                    if (expectedInput) expectedInput.value = String(Math.round(expected));
+                    formulaPrefix = unit === 'hour'
+                        ? `Expected = ${targetRate} u/hr × ${operators} ops × ${periodHrs} hr = ${Math.round(expected).toLocaleString()} · `
+                        : `Expected = ${targetRate} u/shift × ${operators} ops = ${Math.round(expected).toLocaleString()} · `;
+                }
+            }
 
             const clearResult = () => {
-                resultEl.textContent = '—';
-                if (interpretEl) interpretEl.textContent = '';
+                applyORResultUI(resultEl, interpretEl, null);
                 if (expectedEl) expectedEl.textContent = '—';
                 if (actualDisplayEl) actualDisplayEl.textContent = actualOutput > 0 ? actualOutput.toLocaleString() + ' units' : '—';
                 if (formulaEl) formulaEl.textContent = '';
             };
 
-            if (targetRate <= 0 || operators <= 0) {
+            if (!(expected > 0)) {
                 clearResult();
+                if (formulaEl) formulaEl.textContent = 'Enter target / expected output (or switch to rate × staffing).';
                 return;
             }
 
-            let expected;
-            let formula;
-            if (unit === 'hour') {
-                if (periodHrs <= 0) {
-                    clearResult();
-                    return;
-                }
-                expected = targetRate * operators * periodHrs;
-                formula = `Expected = ${targetRate} u/hr × ${operators} ops × ${periodHrs} hr = ${Math.round(expected).toLocaleString()} units`;
-            } else {
-                expected = targetRate * operators;
-                formula = `Expected = ${targetRate} u/shift × ${operators} ops = ${Math.round(expected).toLocaleString()} units`;
-            }
-
-            const orPct = expected > 0 ? Math.round((actualOutput / expected) * 100) : 0;
-            resultEl.textContent = orPct.toLocaleString() + '%';
+            const orPct = (actualOutput / expected) * 100;
+            applyORResultUI(resultEl, interpretEl, orPct);
             if (expectedEl) expectedEl.textContent = Math.round(expected).toLocaleString() + ' units';
             if (actualDisplayEl) actualDisplayEl.textContent = actualOutput.toLocaleString() + ' units';
-            if (formulaEl) formulaEl.textContent = formula + ` → OR% = ${actualOutput.toLocaleString()} ÷ ${Math.round(expected).toLocaleString()} × 100`;
-
-            if (interpretEl) {
-                if (orPct >= 100) {
-                    interpretEl.textContent = 'At or above staffed expectation — team met or beat the output target for this staffing level.';
-                    resultEl.className = 'font-mono text-5xl font-semibold text-emerald-400 mt-1';
-                } else if (orPct >= 85) {
-                    interpretEl.textContent = 'Slightly below staffed expectation — small gap; check barriers before changing headcount.';
-                    resultEl.className = 'font-mono text-5xl font-semibold text-amber-400 mt-1';
-                } else {
-                    interpretEl.textContent = 'Below staffed expectation — review staffing, training, or process barriers.';
-                    resultEl.className = 'font-mono text-5xl font-semibold text-red-400 mt-1';
-                }
+            if (formulaEl) {
+                formulaEl.textContent = formulaPrefix +
+                    `OR% = ${actualOutput.toLocaleString()} ÷ ${Math.round(expected).toLocaleString()} × 100`;
             }
         }
 
