@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- TimeTrack v4.1.2 – TimeTrack production; share data disclaimer -->
+<!-- TimeTrack v4.1.3 – Line tools modal (TAKT · WACT · OR%) -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
     <meta name="description" content="Industrial time study and standardized work documentation for shop-floor teams.">
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icons/icon-192.svg">
-    <title>TimeTrack • Time Study & Standardized Work v4.1.2</title>
+    <title>TimeTrack • Time Study & Standardized Work v4.1.3</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -420,11 +420,11 @@
         #view-capture .bg-emerald-950 {
             background-color: color-mix(in srgb, var(--accent-color) 12%, var(--modal-content-bg)) !important;
         }
-        #staffing-or-btn, #kaizen-export-btn, #add-work-instruction-btn, #std-doc-btn-capture {
+        #kaizen-export-btn, #add-work-instruction-btn, #std-doc-btn-capture {
             background-color: color-mix(in srgb, var(--border-color) 40%, var(--modal-outer-bg)) !important;
             border-color: var(--border-color) !important; color: var(--text-primary) !important;
         }
-        #staffing-or-btn:hover, #kaizen-export-btn:hover, #add-work-instruction-btn:hover, #std-doc-btn-capture:hover {
+        #kaizen-export-btn:hover, #add-work-instruction-btn:hover, #std-doc-btn-capture:hover {
             background-color: color-mix(in srgb, var(--accent-color) 22%, var(--modal-content-bg)) !important;
             border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)) !important;
         }
@@ -493,12 +493,12 @@
 
         /* Modals */
         #manage-modal > div, #delete-reason-modal > div, #reject-reason-modal > div, #audit-log-modal > div, #study-history-modal > div, #elemental-modal > div,
-        #takt-wact-modal > div, #or-rate-modal > div, #line-report-modal > div, #copy-template-modal > div,
+        #takt-wact-modal > div, #line-report-modal > div, #copy-template-modal > div,
         #admin-settings-modal > div, #metric-info-modal > div, #std-doc-modal > div, #study-details-panel > div {
             background-color: var(--modal-outer-bg) !important; border-color: var(--border-color) !important;
         }
         #manage-modal .bg-zinc-900, #manage-modal .bg-zinc-950, #elemental-modal .bg-zinc-900, #elemental-modal .bg-zinc-950,
-        #takt-wact-modal .bg-zinc-900, #takt-wact-modal .bg-zinc-950, #or-rate-modal .bg-zinc-900, #or-rate-modal .bg-zinc-950,
+        #takt-wact-modal .bg-zinc-900, #takt-wact-modal .bg-zinc-950,
         #line-report-modal .bg-zinc-900, #line-report-modal .bg-zinc-950, #copy-template-modal .bg-zinc-950 {
             background-color: var(--modal-content-bg) !important; border-color: var(--border-color) !important;
         }
@@ -1154,7 +1154,7 @@
                 <div onclick="goToRoleHome()" class="flex items-center gap-x-1.5 sm:gap-x-2.5 cursor-pointer min-w-0">
                 <img src="assets/tt-mark.svg" alt="" width="32" height="32" class="tt-brand-logo h-8 w-8 sm:h-9 sm:w-9 shrink-0">
                 <span id="header-brand-name" class="font-display text-lg sm:text-xl tracking-tighter">TimeTrack</span>
-                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.1.2</span>
+                <span id="app-version-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-mono shrink-0">v4.1.3</span>
                 </div>
             </div>
             <div id="header-actions" class="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 justify-end">
@@ -1508,8 +1508,7 @@
                             <div class="flex justify-between gap-2 items-start"><span>FLUCT</span><span class="text-right shrink-0"><span id="fluct-display" class="font-mono text-emerald-400">—</span> <span id="fluct-pct" class="text-[10px] text-zinc-500"></span></span></div>
                             <div id="oee-detail" class="text-[10px] text-zinc-500 pt-0.5">This station vs Takt</div>
                         </div>
-                        <button type="button" onclick="closeCaptureOverflowMenu(); openTaktWactModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">TAKT &amp; WACT Calculator</button>
-                        <button type="button" onclick="closeCaptureOverflowMenu(); openORRateModal()" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Staffing &amp; OR%</button>
+                        <button type="button" onclick="closeCaptureOverflowMenu(); openTaktWactModal('takt')" class="w-full text-left px-4 py-2.5 text-sm hover:bg-zinc-800 min-h-[44px]">Line tools — TAKT · WACT · OR%</button>
                     </div>
                 </div>
             </div>
@@ -2068,238 +2067,179 @@
         </div>
     </div>
 
-    <!-- ========== TAKT & WACT CALCULATOR (unified sheet) ========== -->
+    <!-- ========== LINE TOOLS: TAKT · WACT · OR% (single advanced modal) ========== -->
     <div id="takt-wact-modal" onclick="if (event.target.id === 'takt-wact-modal') closeTaktWactModal()" class="hidden fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-[100] p-0 sm:p-4">
-        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 sm:rounded-3xl w-full max-w-lg max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col">
+        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 sm:rounded-3xl w-full max-w-xl max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col">
             <div class="px-5 sm:px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3 flex-shrink-0">
                 <div class="min-w-0">
-                    <div class="text-emerald-400 text-xs tracking-widest">STATION CAPABILITY</div>
+                    <div class="text-emerald-400 text-xs tracking-widest">LINE TOOLS</div>
                     <div class="font-semibold text-xl flex items-center gap-x-2 flex-wrap">
-                        <i class="fa-solid fa-tachometer-alt text-emerald-400"></i> TAKT &amp; WACT
+                        <i class="fa-solid fa-gauge-high text-emerald-400" aria-hidden="true"></i>
+                        TAKT · WACT · OR%
                         <button type="button" onclick="showMetricInfo('takt')" class="metric-info-btn text-emerald-400" aria-label="What is Takt?"><i class="fa-solid fa-info-circle"></i></button>
                     </div>
-                    <div class="text-xs text-zinc-500 mt-1">Compare this station&rsquo;s WACT to customer Takt target.</div>
+                    <div id="line-tools-header-sub" class="text-xs text-zinc-500 mt-1">Station capability and staffing operating rate in one place.</div>
                 </div>
-                <button type="button" onclick="closeTaktWactModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" title="Close TAKT calculator" aria-label="Close TAKT calculator">×</button>
+                <button type="button" onclick="closeTaktWactModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" title="Close line tools" aria-label="Close line tools">×</button>
             </div>
-            <div class="p-5 sm:p-6 overflow-y-auto flex-1">
-                <p class="text-xs text-zinc-500 mb-4 leading-relaxed border-l-2 border-emerald-800/60 pl-3">
-                    <strong class="text-zinc-400">Station process capability</strong> — TAKT = available productive minutes ÷ customer demand. Staffing performance (OR%) is calculated separately.
-                </p>
-                <div class="takt-input-grid grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1">CUSTOMER DEMAND / LINE SPEED (units per shift)</label>
-                        <div class="flex items-center gap-x-2 min-w-0">
-                            <input id="takt-demand" type="number" value="240" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="calculateTAKT()">
-                            <span class="text-xs text-zinc-500 shrink-0 w-10">units</span>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-zinc-400 mb-1">SHIFT LENGTH (hours)</label>
-                        <div class="flex items-center gap-x-2 min-w-0">
-                            <input id="takt-shift-hours" type="number" value="8" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="calculateTAKT()">
-                            <span class="text-xs text-zinc-500 shrink-0 w-10">hrs</span>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-zinc-400 mb-1">BREAKS + NVA (minutes)</label>
-                        <div class="flex items-center gap-x-2 min-w-0">
-                            <input id="takt-breaks-min" type="number" value="45" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="calculateTAKT()">
-                            <span class="text-xs text-zinc-500 shrink-0 w-10">min</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="bg-zinc-950/60 border border-zinc-800 rounded-2xl px-4 py-3 mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-sm">
-                    <div class="text-zinc-400 flex flex-wrap items-center gap-1">
-                        <span class="text-zinc-300 font-medium">Available Work Time:</span>
-                        <button type="button" onclick="showMetricInfo('availableWorkTime')" class="metric-info-btn text-zinc-500 -ml-1" aria-label="What is available work time?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                        <span id="takt-available-min" class="font-mono font-semibold text-emerald-400">—</span> min
-                    </div>
-                    <div id="takt-available-formula" class="text-xs text-zinc-500 font-mono break-words">= (shift hours × 60) – breaks/NVA</div>
-                </div>
-                <p class="text-[10px] text-zinc-500 mb-3 leading-snug">Per-station signals only. Use <strong class="text-zinc-400">Line Balance &amp; Reporting</strong> for multi-station line metrics.</p>
-                <div id="takt-metrics-row" class="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3">
-                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 sm:p-4 text-center min-w-0">
-                        <div class="text-[10px] text-zinc-500 tracking-widest flex items-center justify-center gap-0.5">TAKT TIME
-                            <button type="button" onclick="showMetricInfo('takt')" class="metric-info-btn text-zinc-500" aria-label="What is Takt time?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                        </div>
-                        <div id="takt-time-display" class="takt-result-value font-mono font-semibold text-emerald-400 mt-1 break-words">—</div>
-                        <div class="text-[10px] sm:text-xs text-zinc-500 leading-snug">sec/unit</div>
-                    </div>
-                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 sm:p-4 text-center min-w-0">
-                        <div class="text-[10px] text-zinc-500 tracking-widest flex items-center justify-center gap-0.5">CURRENT WACT
-                            <button type="button" onclick="showMetricInfo('wactResult')" class="metric-info-btn text-zinc-500" aria-label="What is current WACT?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                        </div>
-                        <div id="wact-display" class="takt-result-value font-mono font-semibold mt-1 break-words">—</div>
-                        <div class="text-[10px] sm:text-xs text-zinc-500 leading-snug">from your study</div>
-                    </div>
-                    <div class="bg-zinc-950 border border-emerald-800 rounded-2xl p-3 sm:p-4 text-center min-w-0 min-[360px]:col-span-1 col-span-1">
-                        <div class="text-[10px] text-emerald-400 tracking-widest flex items-center justify-center gap-0.5">HEADROOM TO TAKT
-                            <button type="button" onclick="showMetricInfo('headroom')" class="metric-info-btn" aria-label="What is headroom?"><i class="fa-solid fa-info-circle text-sm"></i></button>
-                        </div>
-                        <div id="takt-headroom" class="takt-result-value font-mono font-semibold mt-1 text-emerald-400 break-words">—</div>
-                        <div id="takt-status-text" class="text-[10px] sm:text-xs mt-0.5 font-medium leading-snug"></div>
-                    </div>
+
+            <div class="px-5 sm:px-6 pt-3 flex-shrink-0">
+                <div class="flex gap-2 p-1 rounded-2xl bg-zinc-950 border border-zinc-800" role="tablist" aria-label="Line tools sections">
+                    <button type="button" role="tab" id="line-tools-tab-takt" aria-selected="true" aria-controls="line-tools-panel-takt" onclick="setLineToolsTab('takt')" class="line-tools-tab flex-1 px-3 py-2.5 rounded-xl text-sm font-semibold min-h-[48px] bg-emerald-600 text-white">
+                        TAKT &amp; WACT
+                    </button>
+                    <button type="button" role="tab" id="line-tools-tab-or" aria-selected="false" aria-controls="line-tools-panel-or" onclick="setLineToolsTab('or')" class="line-tools-tab flex-1 px-3 py-2.5 rounded-xl text-sm font-semibold min-h-[48px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">
+                        Staffing OR%
+                    </button>
                 </div>
             </div>
-            <div class="takt-wact-footer px-5 sm:px-6 py-4 border-t border-zinc-700 flex flex-col-reverse sm:flex-row justify-between gap-3 flex-shrink-0">
-                <button type="button" id="staffing-or-btn" onclick="closeTaktWactModal(); openORRateModal()" class="flex items-center justify-center gap-x-2 px-4 py-2.5 text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-2xl border border-zinc-700 min-h-[44px] w-full sm:w-auto">
-                    <i class="fa-solid fa-users"></i> <span>Staffing &amp; OR%</span>
-                </button>
+
+            <div class="overflow-y-auto flex-1 min-h-0">
+                <!-- Panel: TAKT & WACT -->
+                <div id="line-tools-panel-takt" role="tabpanel" aria-labelledby="line-tools-tab-takt" class="p-5 sm:p-6">
+                    <p class="text-xs text-zinc-500 mb-4 leading-relaxed border-l-2 border-emerald-800/60 pl-3">
+                        <strong class="text-zinc-400">Station process capability</strong> — TAKT = available productive minutes ÷ customer demand. WACT comes from this study. Switch to <strong class="text-zinc-400">Staffing OR%</strong> for actual vs expected output.
+                    </p>
+                    <div class="takt-input-grid grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="takt-demand">CUSTOMER DEMAND / LINE SPEED (units per shift)</label>
+                            <div class="flex items-center gap-x-2 min-w-0">
+                                <input id="takt-demand" type="number" value="240" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="onTaktLineInputsChange()">
+                                <span class="text-xs text-zinc-500 shrink-0 w-10">units</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="takt-shift-hours">SHIFT LENGTH (hours)</label>
+                            <div class="flex items-center gap-x-2 min-w-0">
+                                <input id="takt-shift-hours" type="number" value="8" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="onTaktLineInputsChange()">
+                                <span class="text-xs text-zinc-500 shrink-0 w-10">hrs</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="takt-breaks-min">BREAKS + NVA (minutes)</label>
+                            <div class="flex items-center gap-x-2 min-w-0">
+                                <input id="takt-breaks-min" type="number" value="45" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-emerald-500 rounded-2xl px-3 sm:px-4 py-2.5 text-base sm:text-lg font-mono text-center min-h-[48px]" oninput="onTaktLineInputsChange()">
+                                <span class="text-xs text-zinc-500 shrink-0 w-10">min</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-zinc-950/60 border border-zinc-800 rounded-2xl px-4 py-3 mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-sm">
+                        <div class="text-zinc-400 flex flex-wrap items-center gap-1">
+                            <span class="text-zinc-300 font-medium">Available Work Time:</span>
+                            <button type="button" onclick="showMetricInfo('availableWorkTime')" class="metric-info-btn text-zinc-500 -ml-1" aria-label="What is available work time?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                            <span id="takt-available-min" class="font-mono font-semibold text-emerald-400">—</span> min
+                        </div>
+                        <div id="takt-available-formula" class="text-xs text-zinc-500 font-mono break-words">= (shift hours × 60) – breaks/NVA</div>
+                    </div>
+                    <p class="text-[10px] text-zinc-500 mb-3 leading-snug">Per-station signals. Use <strong class="text-zinc-400">Line Balance &amp; Reporting</strong> for multi-station line metrics.</p>
+                    <div id="takt-metrics-row" class="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3">
+                        <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 sm:p-4 text-center min-w-0">
+                            <div class="text-[10px] text-zinc-500 tracking-widest flex items-center justify-center gap-0.5">TAKT TIME
+                                <button type="button" onclick="showMetricInfo('takt')" class="metric-info-btn text-zinc-500" aria-label="What is Takt time?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                            </div>
+                            <div id="takt-time-display" class="takt-result-value font-mono font-semibold text-emerald-400 mt-1 break-words">—</div>
+                            <div class="text-[10px] sm:text-xs text-zinc-500 leading-snug">sec/unit</div>
+                        </div>
+                        <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 sm:p-4 text-center min-w-0">
+                            <div class="text-[10px] text-zinc-500 tracking-widest flex items-center justify-center gap-0.5">CURRENT WACT
+                                <button type="button" onclick="showMetricInfo('wactResult')" class="metric-info-btn text-zinc-500" aria-label="What is current WACT?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                            </div>
+                            <div id="wact-display" class="takt-result-value font-mono font-semibold mt-1 break-words">—</div>
+                            <div class="text-[10px] sm:text-xs text-zinc-500 leading-snug">from your study</div>
+                        </div>
+                        <div class="bg-zinc-950 border border-emerald-800 rounded-2xl p-3 sm:p-4 text-center min-w-0">
+                            <div class="text-[10px] text-emerald-400 tracking-widest flex items-center justify-center gap-0.5">HEADROOM TO TAKT
+                                <button type="button" onclick="showMetricInfo('headroom')" class="metric-info-btn" aria-label="What is headroom?"><i class="fa-solid fa-info-circle text-sm"></i></button>
+                            </div>
+                            <div id="takt-headroom" class="takt-result-value font-mono font-semibold mt-1 text-emerald-400 break-words">—</div>
+                            <div id="takt-status-text" class="text-[10px] sm:text-xs mt-0.5 font-medium leading-snug"></div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="setLineToolsTab('or')" class="mt-5 w-full flex items-center justify-center gap-x-2 px-4 py-3 text-sm font-semibold rounded-2xl border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 min-h-[48px]">
+                        <i class="fa-solid fa-users" aria-hidden="true"></i> Continue to Staffing OR%
+                    </button>
+                </div>
+
+                <!-- Panel: Staffing OR% -->
+                <div id="line-tools-panel-or" role="tabpanel" aria-labelledby="line-tools-tab-or" class="p-5 sm:p-6 hidden">
+                    <p class="text-xs text-zinc-500 mb-3 leading-relaxed border-l-2 border-amber-800/60 pl-3">
+                        <strong class="text-zinc-400">Operating rate</strong> — OR% = actual output ÷ <strong class="text-zinc-300">expected / target output</strong> × 100. Expected is editable; use the fill buttons to pull from demand or WACT capacity above.
+                    </p>
+                    <div id="or-line-study-chip" class="mb-4 px-4 py-3 rounded-2xl border border-zinc-800 bg-zinc-950 text-xs text-zinc-400 leading-relaxed">
+                        Line data from TAKT &amp; WACT tab and this study.
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-expected-output">TARGET / EXPECTED OUTPUT (units)</label>
+                            <input id="or-expected-output" type="number" min="0" step="1" inputmode="decimal" placeholder="e.g. 240" class="w-full bg-zinc-950 border-2 border-amber-500/60 focus:border-amber-400 rounded-2xl px-4 py-3 text-xl font-mono text-center min-h-[56px] text-zinc-50" oninput="onORExpectedManualEdit(); calculateORRate()">
+                            <p class="text-[10px] text-zinc-500 mt-1.5 leading-snug">This is the number OR% compares against — change it anytime.</p>
+                        </div>
+                        <div class="sm:col-span-2 flex flex-col sm:flex-row gap-2">
+                            <button type="button" onclick="fillORExpectedFromDemand()" class="flex-1 px-3 py-2.5 text-xs font-semibold rounded-xl border border-emerald-800/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/50 min-h-[44px]">
+                                Fill from customer demand
+                            </button>
+                            <button type="button" onclick="fillORExpectedFromCapacity()" class="flex-1 px-3 py-2.5 text-xs font-semibold rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700 min-h-[44px]">
+                                Fill from WACT capacity
+                            </button>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-period-hours">PERIOD LENGTH (hours)</label>
+                            <input id="or-period-hours" type="number" value="8" min="0.1" step="0.25" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-2.5 text-base font-mono text-center min-h-[48px]" oninput="onORStaffingInputsChange(); calculateORRate()">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-actual-operators">OPERATORS / STATIONS</label>
+                            <input id="or-actual-operators" type="number" value="1" min="1" step="1" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-2.5 text-base font-mono text-center min-h-[48px]" oninput="onORStaffingInputsChange(); calculateORRate()">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-actual-output">ACTUAL OUTPUT (units in period)</label>
+                            <input id="or-actual-output" type="number" min="0" step="1" inputmode="decimal" placeholder="Units produced" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[52px]" oninput="calculateORRate()">
+                        </div>
+                    </div>
+
+                    <details class="mb-4 rounded-2xl border border-zinc-800 bg-zinc-950/50">
+                        <summary class="px-4 py-3 text-sm font-medium text-zinc-300 cursor-pointer min-h-[44px] flex items-center">Advanced: set expected from rate × staffing</summary>
+                        <div class="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-target-rate">TARGET RATE (per 1 operator)</label>
+                                <div class="flex items-center gap-x-2 min-w-0">
+                                    <input id="or-target-rate" type="number" value="6" min="0.01" step="0.1" class="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-2.5 text-base font-mono text-center min-h-[48px]">
+                                    <select id="or-rate-unit" class="bg-zinc-900 border border-zinc-700 focus:border-amber-500 rounded-2xl px-3 py-2.5 text-sm min-h-[48px]">
+                                        <option value="hour">units / hr</option>
+                                        <option value="shift">units / shift</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="button" onclick="fillORExpectedFromRate()" class="sm:col-span-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 min-h-[44px]">
+                                Apply rate → expected output
+                            </button>
+                        </div>
+                    </details>
+
+                    <div class="bg-zinc-950 border border-amber-800/60 rounded-2xl p-5 text-center mb-4">
+                        <div class="text-xs text-amber-400 tracking-widest">OPERATING RATE (OR%)</div>
+                        <div id="or-rate-result" class="font-mono text-5xl font-semibold text-amber-400 mt-1">—</div>
+                        <div id="or-rate-interpretation" class="text-sm text-zinc-400 mt-2 leading-relaxed"></div>
+                    </div>
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 text-sm space-y-2">
+                        <div class="flex justify-between items-center gap-2">
+                            <span class="text-zinc-400">Expected / target:</span>
+                            <span id="or-expected-output-display" class="font-mono font-semibold">—</span>
+                        </div>
+                        <div class="flex justify-between items-center gap-2">
+                            <span class="text-zinc-400">Actual output:</span>
+                            <span id="or-actual-output-display" class="font-mono font-semibold">—</span>
+                        </div>
+                        <div id="or-rate-formula" class="text-xs text-zinc-500 font-mono pt-2 border-t border-zinc-800 leading-relaxed"></div>
+                    </div>
+                    <p class="text-[10px] text-zinc-500 mt-4 leading-relaxed">
+                        Example: expected 240 units, actual 210 → OR% = 88%. Demand and shift live on the TAKT &amp; WACT tab.
+                    </p>
+                </div>
+            </div>
+
+            <div class="takt-wact-footer px-5 sm:px-6 py-4 border-t border-zinc-700 flex justify-end gap-3 flex-shrink-0">
                 <button type="button" onclick="closeTaktWactModal()" class="px-6 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold min-h-[48px] w-full sm:w-auto">Done</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ========== STAFFING & OR% (Line OR% from study · freeform OR% Calc) ========== -->
-    <div id="or-rate-modal" onclick="if (event.target.id === 'or-rate-modal') closeORRateModal()" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[100] p-4">
-        <div onclick="event.stopImmediatePropagation()" class="bg-zinc-900 border border-zinc-700 rounded-3xl w-full max-w-[560px] max-h-[90vh] overflow-y-auto">
-            <div class="px-6 py-4 border-b border-zinc-700 flex justify-between items-start gap-3">
-                <div class="min-w-0">
-                    <div class="text-amber-400 text-xs tracking-widest">STAFFING ANALYSIS</div>
-                    <div class="font-semibold text-xl">Staffing &amp; Operating Rate (OR%)</div>
-                </div>
-                <button type="button" onclick="closeORRateModal()" class="text-3xl text-zinc-400 hover:text-white leading-none min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0" aria-label="Close">×</button>
-            </div>
-            <div class="px-6 pt-4">
-                <div class="flex gap-2 p-1 rounded-2xl bg-zinc-950 border border-zinc-800" role="tablist" aria-label="OR% modes">
-                    <button type="button" role="tab" id="or-tab-line" aria-selected="true" aria-controls="or-panel-line" onclick="setORRateTab('line')" class="or-mode-tab flex-1 px-3 py-2.5 rounded-xl text-sm font-semibold min-h-[44px] bg-amber-500 text-zinc-950">Line OR%</button>
-                    <button type="button" role="tab" id="or-tab-calc" aria-selected="false" aria-controls="or-panel-calc" onclick="setORRateTab('calc')" class="or-mode-tab flex-1 px-3 py-2.5 rounded-xl text-sm font-semibold min-h-[44px] bg-zinc-800 text-zinc-300 hover:bg-zinc-700">OR% Calc</button>
-                </div>
-            </div>
-
-            <!-- ===== Tab: Line OR% (study-linked) ===== -->
-            <div id="or-panel-line" role="tabpanel" aria-labelledby="or-tab-line" class="p-6">
-                <p class="text-xs text-zinc-400 mb-3 leading-relaxed">
-                    Compare actual production to a <strong class="text-zinc-300">target / expected output</strong> for this period. Prefills from the open study (customer demand or process capacity from WACT) — every field stays editable.
-                </p>
-                <div id="or-line-study-chip" class="mb-4 px-4 py-3 rounded-2xl border border-zinc-800 bg-zinc-950 text-xs text-zinc-400 leading-relaxed">
-                    No capture study metrics yet — enter target output manually or open a study with WACT / takt demand.
-                </div>
-                <div class="mb-4">
-                    <label class="block text-xs font-medium text-zinc-400 mb-1.5">EXPECTED BASIS</label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <label class="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 min-h-[48px] cursor-pointer">
-                            <input type="radio" name="or-line-basis" value="demand" checked onchange="onORLineBasisChange()" class="accent-amber-500 shrink-0">
-                            <span class="text-sm text-zinc-200">Customer demand (shift)</span>
-                        </label>
-                        <label class="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 min-h-[48px] cursor-pointer">
-                            <input type="radio" name="or-line-basis" value="capacity" onchange="onORLineBasisChange()" class="accent-amber-500 shrink-0">
-                            <span class="text-sm text-zinc-200">Process capacity (WACT)</span>
-                        </label>
-                    </div>
-                    <p id="or-line-basis-hint" class="text-[10px] text-zinc-500 mt-1.5 leading-snug"></p>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-line-expected">TARGET / EXPECTED OUTPUT (units)</label>
-                        <input id="or-line-expected" type="number" min="0" step="1" placeholder="e.g. 240" class="w-full bg-zinc-950 border border-amber-500/50 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="onORLineExpectedManualEdit(); calculateORRate()">
-                        <p class="text-[10px] text-zinc-500 mt-1">Primary target for OR% — adjust anytime. Use <span class="text-zinc-400">Apply from study</span> to re-sync.</p>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-line-period-hours">PERIOD LENGTH (hours)</label>
-                        <input id="or-line-period-hours" type="number" value="8" min="0.1" step="0.25" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="onORLineInputsChange(); calculateORRate()">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-line-operators">OPERATORS / STATIONS</label>
-                        <input id="or-line-operators" type="number" value="1" min="1" step="1" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="onORLineInputsChange(); calculateORRate()">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-line-actual">ACTUAL OUTPUT (units in period)</label>
-                        <input id="or-line-actual" type="number" min="0" step="1" placeholder="Units produced" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="calculateORRate()">
-                    </div>
-                </div>
-                <button type="button" onclick="applyORLineFromStudy()" class="w-full mb-4 px-4 py-2.5 text-sm font-semibold rounded-2xl border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 min-h-[44px] flex items-center justify-center gap-x-2">
-                    <i class="fa-solid fa-rotate" aria-hidden="true"></i> Apply from study
-                </button>
-                <div class="bg-zinc-950 border border-amber-800/60 rounded-2xl p-5 text-center mb-4">
-                    <div class="text-xs text-amber-400 tracking-widest">LINE OPERATING RATE (OR%)</div>
-                    <div id="or-line-result" class="font-mono text-5xl font-semibold text-amber-400 mt-1">—</div>
-                    <div id="or-line-interpretation" class="text-sm text-zinc-400 mt-2 leading-relaxed"></div>
-                </div>
-                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 text-sm space-y-2">
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="text-zinc-400">Expected / target:</span>
-                        <span id="or-line-expected-display" class="font-mono font-semibold">—</span>
-                    </div>
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="text-zinc-400">Actual output:</span>
-                        <span id="or-line-actual-display" class="font-mono font-semibold">—</span>
-                    </div>
-                    <div id="or-line-formula" class="text-xs text-zinc-500 font-mono pt-2 border-t border-zinc-800 leading-relaxed"></div>
-                </div>
-            </div>
-
-            <!-- ===== Tab: OR% Calc (freeform) ===== -->
-            <div id="or-panel-calc" role="tabpanel" aria-labelledby="or-tab-calc" class="p-6 hidden">
-                <p class="text-xs text-zinc-400 mb-3 leading-relaxed">
-                    Freeform staffing calculator. Set <strong class="text-zinc-300">expected output</strong> directly, or derive it from rate × operators × period — then compare to actual.
-                </p>
-                <div class="mb-4">
-                    <label class="block text-xs font-medium text-zinc-400 mb-1.5">HOW TO SET EXPECTED OUTPUT</label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <label class="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 min-h-[48px] cursor-pointer">
-                            <input type="radio" name="or-calc-expected-mode" value="direct" checked onchange="onORCalcExpectedModeChange()" class="accent-amber-500 shrink-0">
-                            <span class="text-sm text-zinc-200">Enter expected units</span>
-                        </label>
-                        <label class="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 min-h-[48px] cursor-pointer">
-                            <input type="radio" name="or-calc-expected-mode" value="rate" onchange="onORCalcExpectedModeChange()" class="accent-amber-500 shrink-0">
-                            <span class="text-sm text-zinc-200">From rate × staffing</span>
-                        </label>
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                    <div id="or-calc-expected-wrap" class="sm:col-span-2">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-calc-expected">TARGET / EXPECTED OUTPUT (units)</label>
-                        <input id="or-calc-expected" type="number" min="0" step="1" value="144" class="w-full bg-zinc-950 border border-amber-500/50 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="calculateORRate()">
-                    </div>
-                    <div id="or-calc-rate-wrap" class="sm:col-span-2 hidden">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-target-rate">TARGET RATE (per 1 operator)</label>
-                        <div class="flex items-center gap-x-2 min-w-0">
-                            <input id="or-target-rate" type="number" value="6" min="0.01" step="0.1" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="syncORCalcExpectedFromRate(); calculateORRate()">
-                            <select id="or-rate-unit" onchange="syncORCalcExpectedFromRate(); calculateORRate()" class="bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-3 py-3 text-sm min-h-[48px]">
-                                <option value="hour">units / hr</option>
-                                <option value="shift">units / shift</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div id="or-period-wrap" class="hidden">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-period-hours">PERIOD LENGTH (hours)</label>
-                        <input id="or-period-hours" type="number" value="8" min="0.1" step="0.25" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="syncORCalcExpectedFromRate(); calculateORRate()">
-                        <p class="text-[10px] text-zinc-500 mt-1">Used when rate is per hour</p>
-                    </div>
-                    <div id="or-calc-ops-wrap">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-actual-operators">ACTUAL OPERATORS USED</label>
-                        <input id="or-actual-operators" type="number" value="3" min="1" step="1" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="syncORCalcExpectedFromRate(); calculateORRate()">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-medium text-zinc-400 mb-1" for="or-actual-output">ACTUAL OUTPUT (units in period)</label>
-                        <input id="or-actual-output" type="number" value="150" min="0" step="1" class="w-full bg-zinc-950 border border-zinc-700 focus:border-amber-500 rounded-2xl px-4 py-3 text-lg font-mono text-center min-h-[48px]" oninput="calculateORRate()">
-                    </div>
-                </div>
-                <div class="bg-zinc-950 border border-amber-800/60 rounded-2xl p-5 text-center mb-4">
-                    <div class="text-xs text-amber-400 tracking-widest">OPERATING RATE (OR%)</div>
-                    <div id="or-rate-result" class="font-mono text-5xl font-semibold text-amber-400 mt-1">—</div>
-                    <div id="or-rate-interpretation" class="text-sm text-zinc-400 mt-2 leading-relaxed"></div>
-                </div>
-                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 text-sm space-y-2">
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="text-zinc-400">Expected / target:</span>
-                        <span id="or-expected-output" class="font-mono font-semibold">—</span>
-                    </div>
-                    <div class="flex justify-between items-center gap-2">
-                        <span class="text-zinc-400">Actual output:</span>
-                        <span id="or-actual-output-display" class="font-mono font-semibold">—</span>
-                    </div>
-                    <div id="or-rate-formula" class="text-xs text-zinc-500 font-mono pt-2 border-t border-zinc-800 leading-relaxed"></div>
-                </div>
-                <p class="text-[10px] text-zinc-500 mt-4 leading-relaxed">
-                    OR% = actual ÷ expected × 100. Example: expected 112 units, actual 150 → OR% ≈ 134%.
-                </p>
-            </div>
-
-            <div class="px-6 py-4 border-t border-zinc-700 flex justify-end">
-                <button type="button" onclick="closeORRateModal()" class="px-6 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 min-h-[44px]">Close</button>
             </div>
         </div>
     </div>
@@ -2930,6 +2870,6 @@
     <!-- ========== SCRIPT (external for maintainability) ========== -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSrI1beYJwg8g6y4Bn9J8FSJyjxutszA6Z5A8FRqHcz1ET2n21X7V4+w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js" crossorigin="anonymous"></script>
-    <script src="timetrack-v4.js?v=4.1.2"></script>
+    <script src="timetrack-v4.js?v=4.1.3"></script>
 </body>
 </html>
