@@ -1,7 +1,7 @@
 {
   "project": "TimeTrack",
-  "launcher": "/Users/kenzi/Desktop/ChantzMediaLauncher",
-  "version": "4.1.2",
+  "launcher": "/Users/kenzi/ChantzMedia/ChantzMediaLauncher",
+  "version": "4.2.4",
   "envVars": [],
   "limitations": [
     "Local-first / per-device storage — shared URL does not sync studies across devices",
@@ -11,7 +11,7 @@
   ],
   "complianceNotes": [
     "Plant study data and operator names may be sensitive — GrokLaw if multi-user hosted or client plant PII leaves device",
-    "localStorage keys intentionally keep stdwork_* prefix for backward compatibility"
+    "localStorage keys use timetrack_* prefix (clean break from demo stdwork_*); OpsHub fact bag plantforge.facts.stdwork.v1 is separate"
   ],
   "grokBuildStatus": "production",
   "grokDocsStatus": "optional",
@@ -22,11 +22,21 @@
     "productName": "TimeTrack",
     "briefPath": "docs/plantforge/industrial-app-brief.v1.json",
     "status": "production_reference",
-    "currentSlice": "plantforge-alignment",
-    "deploymentMode": "pwa-local",
+    "currentSlice": "timetrack-mechanics-inventory",
+    "redesignPlanPath": "docs/plantforge/UX_REDESIGN_PHASED_PLAN.md",
+    "deploymentMode": "pwa-cloudflare",
     "stackHint": "two-file",
     "referenceRole": "canonical-standardized-work + pattern-source",
-    "updatedAt": "2026-07-12T00:00:00.000Z"
+    "cloudflare": {
+      "pagesProject": "timetrack",
+      "url": "https://timetrack-eve.pages.dev",
+      "deployedAt": "2026-08-05T20:30:00.000Z",
+      "lastDeployUrl": "https://92d5dae1.timetrack-eve.pages.dev",
+      "versionDeployed": "4.2.4"
+    },
+    "updatedAt": "2026-08-18T22:01:00.000Z",
+    "recoveredAt": "2026-08-18T22:01:00.000Z",
+    "recoveredFrom": "live-pages-4.2.4-overlay-github-4.1.3"
   },
   "documentDeployment": {
     "status": "pending",
@@ -39,8 +49,8 @@
     "pdfPackagePath": null,
     "clientFormPath": null,
     "packageZipPath": null,
-    "webDeploy": false,
-    "cloudflareDeploy": false,
+    "webDeploy": true,
+    "cloudflareDeploy": true,
     "lastDemoVersion": 0,
     "lastDeploymentVersion": 0,
     "sequentialVersion": null,
@@ -89,7 +99,9 @@
     "latestSummaryPath": "docs/session/latest.md",
     "lastPhaseSummaryPath": null,
     "lastPhaseSummaryAt": null,
-    "lastPhase": null
+    "lastPhase": null,
+    "handoffPath": "HANDOFF_PROMPT.md",
+    "handoffStatePath": "HANDOFF_STATE.json"
   },
   "assets": {
     "manifestPath": null,
@@ -100,10 +112,29 @@
     "seo": "n/a-internal-tool",
     "aieo": "n/a",
     "notes": [
-      "Internal plant PWA — public SEO not required; GitHub Pages demo URL is optional distribution"
+      "Internal plant PWA — public SEO not required",
+      "Primary HTTPS: https://timetrack-eve.pages.dev (Cloudflare Pages project timetrack)",
+      "Legacy GitHub Pages still available; localStorage does not sync across origins"
     ],
-    "updatedAt": "2026-07-12T00:00:00.000Z"
+    "updatedAt": "2026-07-23T18:30:00.000Z"
   },
   "created": "2026-07-01T00:00:00.000Z",
-  "updated": "2026-07-12T00:00:00.000Z"
+  "updated": "2026-08-05T11:00:30.228Z",
+  "debugPass": {
+    "mode": "fix",
+    "matched": [
+      "js-ts",
+      "plantforge"
+    ],
+    "status": "fixed",
+    "p0Count": 0,
+    "p1Count": 0,
+    "p1Fixed": [
+      "areasMatch-access",
+      "approved-demote-on-edit",
+      "safe-loadFromStorage"
+    ],
+    "notesPath": "docs/drafts/debug-report.md",
+    "updatedAt": "2026-08-05T10:57:30.252Z"
+  }
 }

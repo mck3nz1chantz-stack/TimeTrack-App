@@ -1,13 +1,20 @@
 // ============================================================
-//  TimeTrack v4.1.0 - Core Logic (external file)
-//  Dormant Ignition-ready integration (SCADA handoff export)
+//  TimeTrack v4.2.4 - Core Logic (external file)
+//  v4.2.4: Phase 2 can(action,user,study) permission API + wire gates
+//  v4.2.3: DebugFix — areasMatch access, approved→draft on edit, safe storage load
+//  Phase 1 shell + OpsHub: home = timer for selected cell/area (map is fallback)
 //  Loaded by TimeTrackv4.html
 //  Product: TimeTrack. Storage keys: timetrack_* (clean break; old demo stdwork_* data not migrated)
+//  Runtime role ids (no silent wipe): TMO · FACILITATOR · WTL · CI · ADMIN · OPERATOR
+//  Soft-alias (labels only): WTL = Manager/Work Team Leader product language
 // ============================================================
 
-        const APP_VERSION = '4.1.3';
+        const APP_VERSION = '4.2.4';
         const APP_NAME = 'TimeTrack';
         const APP_TAGLINE = 'Time study & standardized work';
+        /** PlantForge OpsHub: approved rates for staffing (export only — no timer math change) */
+        const PLANTFORGE_STDWORK_FACTS_KEY = 'plantforge.facts.stdwork.v1';
+        const PLACE_TREE_TT_KEY = 'timetrack_place_tree_bag_v1';
         const BACKUP_SCHEMA = 'TimeTrackBackup.v1';
         let pendingBackupImport = null;
         const INTEGRATION_SETTINGS_KEY = 'timetrack_integration_settings_v24';
@@ -20,6 +27,9 @@
         const NOTIFICATION_PRUNE_DAYS = 90;
         const COMPANY_BRANDING_KEY = 'timetrack_company_branding_v21';
         const GUIDED_TOUR_KEY = 'timetrack_guided_tour_completed_v22';
+        const SHOP_LAYOUT_KEY = 'timetrack_shop_layout_v25';
+        const ROLE_LABELS_KEY = 'timetrack_role_labels_v25';
+        const SESSION_CONTEXT_KEY = 'timetrack_session_context_v25';
         let linkedStudyDragIndex = null;
         const LINE_REPORT_MAX_AREAS = 4;
         let lineReportSelectedAreas = [];
@@ -32,9 +42,37 @@
         const FIRST_VISIT_NOTE_DISMISS_KEY = 'timetrack_first_visit_note_dismissed_v22';
         let deferredInstallPrompt = null;
 
+        /** Default role display names — Admin name matrix (shop-configurable). Storage keys stay role ids. */
+        const DEFAULT_ROLE_LABELS = {
+            TMO: 'TMO',
+            FACILITATOR: 'Facilitator',
+            WTL: 'WTL',
+            CI: 'Continuous Improvement',
+            ADMIN: 'Admin'
+        };
+
 // ==================== 1. GLOBAL STATE ====================
         let currentUser = null;
         let areas = ["ASM02", "ASM05", "ASM07", "ASM11", "ASM55"];
+        let shopLayout = null;             // departments → areas (Admin-replaceable mock map)
+        let roleLabels = { ...DEFAULT_ROLE_LABELS };
+        let sessionContext = {
+            departmentId: null,
+            areaId: null,
+            stationHint: null,
+            fromOpsHub: false,
+            returnUrl: null,
+            /** Auth C4: 'view' = ungated completed studies; null = capture cold-open when from hub */
+            mode: null,
+            /** OpsHub role hint (operator | tmo | admin | …) */
+            roleHint: null,
+            plantUserId: null,
+            plantUserName: null,
+            workspaceId: null
+        };
+        let opsHomePlaceTree = null;
+        let pendingAuthAction = null;      // { type: 'create'|'settings'|'open-study', studyId?, canEdit? }
+        let captureSessionReadOnly = false; // set per capture open (managers may edit when intentional)
         let studies = [];
         let deletedStudies = [];           // Soft-deleted studies with audit metadata
         let laps = [];                     // Current study elements
@@ -52,7 +90,11 @@
         let captureChildStudyRefs = [];    // linked sub-process refs while in capture view
         let captureOpenStudyDetailsOnShow = false; // auto-open Study Details panel once on new study
         let navStack = [];
-        const NAVIGABLE_VIEWS = new Set(['admin-home', 'tmo-home', 'wtl-home', 'operator-home', 'capture', 'studies', 'notifications']);
+        const NAVIGABLE_VIEWS = new Set([
+            'shop-map', 'area-hub', 'login',
+            'admin-home', 'tmo-home', 'wtl-home', 'operator-home',
+            'capture', 'studies', 'notifications'
+        ]);
         let notificationFilter = 'all';
         let swipeBackTouch = { startX: 0, startY: 0, tracking: false };
         let elementsDefineFinalized = false;
@@ -63,11 +105,12 @@
         let guidedTourPreparing = false;
         let guidedTourNavGeneration = 0;
         let guidedTourScrollLockY = 0;
-        const HEADER_MOBILE_MENU_IDS = ['header-share-btn', 'header-glossary-btn', 'header-help-btn', 'notifications-btn', 'logout-btn'];
+        const HEADER_MOBILE_MENU_IDS = ['header-share-btn', 'header-glossary-btn', 'header-help-btn', 'header-settings-btn', 'notifications-btn', 'logout-btn'];
         const HEADER_MOBILE_MENU_LABELS = {
             'header-share-btn': 'Share app',
             'header-glossary-btn': 'Glossary',
             'header-help-btn': 'Quick tour',
+            'header-settings-btn': 'Settings',
             'notifications-btn': 'Notifications',
             'logout-btn': 'Logout'
         };
@@ -386,8 +429,8 @@
         function exportScadaHandoff(studyId) {
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
-            if (getStudyStatus(study) !== 'approved') {
-                showToast('SCADA handoff requires an approved study', 'warn');
+            if (!can('exportReleased', currentUser, study)) {
+                showToast(canDenialReason('exportReleased', currentUser, study) || 'SCADA handoff requires an approved study', 'warn');
                 return;
             }
             downloadScadaHandoffFile(study);
@@ -516,8 +559,8 @@
         function getDefaultNotificationPrefs(role) {
             return {
                 approvals: true,
-                reminders: role === 'TMO',
-                alerts: role === 'WTL' || role === 'TMO' || role === 'ADMIN',
+                reminders: role === 'TMO' || role === 'FACILITATOR',
+                alerts: role === 'WTL' || role === 'CI' || role === 'TMO' || role === 'FACILITATOR' || role === 'ADMIN',
                 dismissOnOpen: false
             };
         }
@@ -616,7 +659,8 @@
                 submitted: { label: 'SUBMITTED', chip: 'bg-amber-900/80 text-amber-300' },
                 approved: { label: 'APPROVED', chip: 'bg-emerald-900/80 text-emerald-300' },
                 rejected: { label: 'REJECTED', chip: 'bg-red-900/80 text-red-300' },
-                saved: { label: 'SAVED', chip: 'bg-zinc-800 text-zinc-300' }
+                saved: { label: 'SAVED', chip: 'bg-zinc-800 text-zinc-300' },
+                returned_to_draft: { label: 'EDITED (RE-APPROVE)', chip: 'bg-violet-900/80 text-violet-300' }
             };
             return meta[action] || { label: String(action || 'EVENT').toUpperCase(), chip: 'bg-zinc-800 text-zinc-300' };
         }
@@ -750,6 +794,9 @@
         }
 
         let captureHapticSupported = null;
+        let captureClickCtx = null;
+        const CAPTURE_CLICK_PREF_KEY = 'timetrack_capture_click_v1';
+        const recordGuardUntil = Object.create(null);
         const CAPTURE_HAPTIC_PATTERNS = {
             lap: [30],
             element: [48, 28, 52],
@@ -757,8 +804,43 @@
             finalize: [35, 55, 35],
         };
 
+        function getRecordGuardMs() {
+            const raw = getComputedStyle(document.documentElement).getPropertyValue('--tt-record-guard-ms').trim();
+            const n = parseInt(raw, 10);
+            return Number.isFinite(n) && n > 0 ? n : 280;
+        }
+
+        function getRecordPressMs() {
+            const raw = getComputedStyle(document.documentElement).getPropertyValue('--tt-record-press-ms').trim();
+            const n = parseInt(raw, 10);
+            return Number.isFinite(n) && n > 0 ? n : 200;
+        }
+
+        function getRecordHaloMs() {
+            const raw = getComputedStyle(document.documentElement).getPropertyValue('--tt-record-halo-ms').trim();
+            const n = parseInt(raw, 10);
+            return Number.isFinite(n) && n > 0 ? n : 280;
+        }
+
+        function prefersReducedMotion() {
+            return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        }
+
+        function isCaptureClickEnabled() {
+            if (prefersReducedMotion()) return false;
+            try {
+                if (localStorage.getItem(CAPTURE_CLICK_PREF_KEY) === '0') return false;
+            } catch (_) { /* ignore */ }
+            return true;
+        }
+
         function supportsCaptureHaptic() {
             if (captureHapticSupported !== null) return captureHapticSupported;
+            const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+            if (/iPhone|iPad|iPod/.test(ua)) {
+                captureHapticSupported = false;
+                return false;
+            }
             if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
                 captureHapticSupported = false;
                 return false;
@@ -770,20 +852,80 @@
         }
 
         function triggerCaptureHaptic(kind) {
-            if (!supportsCaptureHaptic()) return;
+            if (!supportsCaptureHaptic()) return false;
             const pattern = CAPTURE_HAPTIC_PATTERNS[kind];
-            if (!pattern) return;
+            if (!pattern) return false;
             try {
                 navigator.vibrate(pattern);
+                return true;
             } catch (_) {
-                // Blocked or unsupported — no-op on desktop
+                return false;
             }
+        }
+
+        function triggerCaptureClick() {
+            if (!isCaptureClickEnabled()) return;
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return;
+                if (!captureClickCtx) captureClickCtx = new AC();
+                if (captureClickCtx.state === 'suspended') captureClickCtx.resume();
+                const t = captureClickCtx.currentTime;
+                const osc = captureClickCtx.createOscillator();
+                const gain = captureClickCtx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(1480, t);
+                gain.gain.setValueAtTime(0.07, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+                osc.connect(gain);
+                gain.connect(captureClickCtx.destination);
+                osc.start(t);
+                osc.stop(t + 0.06);
+            } catch (_) { /* audio blocked */ }
+        }
+
+        function announceRecordConfirm(kind) {
+            const live = document.getElementById('record-confirm-live');
+            if (!live) return;
+            const msg = kind === 'cycle' ? 'Cycle recorded' : kind === 'finalize' ? 'Elements finalized' : 'Element recorded';
+            live.textContent = '';
+            window.setTimeout(() => { live.textContent = msg; }, 20);
         }
 
         function flashRecordElementButton(buttonEl) {
             if (!buttonEl || buttonEl.disabled || buttonEl.classList.contains('opacity-50')) return;
-            buttonEl.classList.add('record-element-btn--pressed');
-            window.setTimeout(() => buttonEl.classList.remove('record-element-btn--pressed'), 200);
+            const pressMs = getRecordPressMs();
+            const haloMs = getRecordHaloMs();
+            buttonEl.classList.add('record-element-btn--pressed', 'record-element-btn--halo');
+            window.setTimeout(() => buttonEl.classList.remove('record-element-btn--pressed'), pressMs);
+            window.setTimeout(() => buttonEl.classList.remove('record-element-btn--halo'), haloMs);
+        }
+
+        function flashCaptureEdge(nearEl) {
+            const modal = nearEl && nearEl.closest ? nearEl.closest('#elemental-modal') : null;
+            const shell = modal || document.getElementById('view-capture');
+            if (!shell) return;
+            shell.classList.add('record-capture-edge-flash');
+            window.setTimeout(() => shell.classList.remove('record-capture-edge-flash'), getRecordHaloMs());
+        }
+
+        function confirmCaptureFeel(buttonEl, kind) {
+            flashRecordElementButton(buttonEl);
+            flashCaptureEdge(buttonEl);
+            const buzzed = triggerCaptureHaptic(kind);
+            if (!buzzed) triggerCaptureClick();
+            announceRecordConfirm(kind);
+        }
+
+        function recordGuardAllows(controlId) {
+            if (!controlId) return true;
+            const until = recordGuardUntil[controlId] || 0;
+            return Date.now() >= until;
+        }
+
+        function markRecordGuard(controlId) {
+            if (!controlId) return;
+            recordGuardUntil[controlId] = Date.now() + getRecordGuardMs();
         }
 
         function syncRecordElementButtonChrome() {
@@ -1054,29 +1196,1044 @@
             saveToStorage();
         }
 
+        function areasMatch(a, b) {
+            if (!a || !b) return false;
+            return String(a).trim().toUpperCase() === String(b).trim().toUpperCase();
+        }
+
+        function isOpsHubCellContext() {
+            if (!sessionContext.fromOpsHub || !sessionContext.areaId) return false;
+            const currentArea = document.getElementById('area-select')?.value || sessionContext.areaId;
+            return areasMatch(currentArea, sessionContext.areaId);
+        }
+
+        function isOpsHubViewMode() {
+            if (!sessionContext.fromOpsHub) return false;
+            if (sessionContext.mode === 'view') return true;
+            const r = String(sessionContext.roleHint || '').toLowerCase();
+            return r === 'operator' || r === 'op' || r === 'guest';
+        }
+
         function isReadOnlyMode() {
-            if (!currentUser) return false;
-            if (currentUser.role === 'OPERATOR' || currentUser.role === 'WTL') return true;
-            if (currentUser.role === 'TMO') {
-                const currentArea = document.getElementById('area-select')?.value;
-                return currentArea && currentArea !== currentUser.assignedCell;
+            if (captureSessionReadOnly) return true;
+            // Auth C4: OpsHub operator / mode=view → view completed studies only (no capture)
+            if (isOpsHubViewMode()) return true;
+            // OpsHub cold-open (TMO+): allow study setup + capture for the linked cell.
+            // Export / approve still gated by currentUser elsewhere.
+            if (!currentUser) {
+                return !isOpsHubCellContext();
             }
+            if (currentUser.role === 'OPERATOR') return true;
+            // TMO / Facilitator: own assigned cell — or OpsHub deep-link cell (hub already scoped access)
+            if (currentUser.role === 'TMO' || currentUser.role === 'FACILITATOR') {
+                if (isOpsHubCellContext()) return false;
+                const currentArea = document.getElementById('area-select')?.value;
+                if (!currentArea) return false;
+                return !areasMatch(currentArea, currentUser.assignedCell);
+            }
+            // WTL / CI may capture when intentionally editing (Phase 0 decision B)
+            // ADMIN full edit
             return false;
+        }
+
+        function getRoleLabel(roleId) {
+            if (!roleId) return '';
+            return roleLabels[roleId] || DEFAULT_ROLE_LABELS[roleId] || roleId;
         }
 
         function getUserAreas(user) {
             if (!user) return [];
+            if (user.role === 'CI' || user.role === 'ADMIN') {
+                return areas.slice();
+            }
             if (user.role === 'WTL') {
                 return Array.isArray(user.assignedCells) ? user.assignedCells : [];
             }
-            if (user.role === 'TMO' && user.assignedCell) return [user.assignedCell];
+            if ((user.role === 'TMO' || user.role === 'FACILITATOR') && user.assignedCell) {
+                return [user.assignedCell];
+            }
             return [];
         }
 
         function userHasAreaAccess(user, area) {
             if (!user || !area) return false;
-            if (user.role === 'ADMIN') return true;
-            return getUserAreas(user).includes(area);
+            if (user.role === 'ADMIN' || user.role === 'CI') return true;
+            // Case-insensitive — OpsHub / layout / login may differ in casing (asm02 vs ASM02)
+            return getUserAreas(user).some((a) => areasMatch(a, area));
+        }
+
+        function studyAreaOf(study) {
+            if (!study) return '';
+            return study.area || study.ownerCell || '';
+        }
+
+        function studyMatchesArea(study, area) {
+            if (!area) return false;
+            return areasMatch(studyAreaOf(study), area);
+        }
+
+        function roleCanCreateStudy(role) {
+            return role === 'TMO' || role === 'FACILITATOR' || role === 'WTL' || role === 'CI' || role === 'ADMIN';
+        }
+
+        function roleCanOpenSettings(role) {
+            return role === 'ADMIN';
+        }
+
+        /** Capture-capable roles that own studies by assigned cell (not reviewers). */
+        function isCaptureOwnerRole(role) {
+            return role === 'TMO' || role === 'FACILITATOR';
+        }
+
+        /** True when user is TMO/Facilitator and study is in their assigned cell. */
+        function isStudyCellOwner(user, study) {
+            if (!user || !study || !isCaptureOwnerRole(user.role)) return false;
+            const ownerArea = study.ownerCell || study.area;
+            if (!ownerArea || !user.assignedCell) return false;
+            return areasMatch(ownerArea, user.assignedCell);
+        }
+
+        /**
+         * Phase 2 central permission API.
+         * Prefer this for all mutations/UI gates. Never weaker than prior
+         * isReadOnlyMode / canApproveStudy intent — tighten only.
+         *
+         * Actions: createStudy | editStudy | timeCapture | lineTools | submit |
+         * approve | reject | requestChanges | deleteStudy | exportReleased |
+         * manageLayout | viewDiagnostics | openSettings
+         *
+         * @param {string} action
+         * @param {object|null} [user=currentUser]
+         * @param {object|null} [study]
+         * @returns {boolean}
+         */
+        function can(action, user, study) {
+            if (arguments.length < 2) user = currentUser;
+            const role = user?.role || null;
+
+            switch (action) {
+                case 'openSettings':
+                case 'manageLayout':
+                    return role === 'ADMIN';
+
+                case 'viewDiagnostics':
+                    // Admin full; CI plant-wide; WTL scoped views later — role gate only here
+                    return role === 'ADMIN' || role === 'CI' || role === 'WTL';
+
+                case 'createStudy':
+                    return !!user && roleCanCreateStudy(role);
+
+                case 'editStudy': {
+                    if (!user || !study) return false;
+                    if (role === 'OPERATOR') return false;
+                    if (role === 'ADMIN') return true;
+                    if (isCaptureOwnerRole(role)) return isStudyCellOwner(user, study);
+                    // WTL / CI may edit when they have area access (Phase 0 decision B)
+                    if (role === 'WTL' || role === 'CI') {
+                        return userHasAreaAccess(user, study.area || study.ownerCell);
+                    }
+                    return false;
+                }
+
+                case 'timeCapture': {
+                    // Align with isReadOnlyMode: OpsHub view mode never captures
+                    if (isOpsHubViewMode()) return false;
+                    if (captureSessionReadOnly && study && captureStudyId === study.id) return false;
+                    if (!user) {
+                        // OpsHub cold-open: allow capture for linked cell without login
+                        return isOpsHubCellContext();
+                    }
+                    if (role === 'OPERATOR') return false;
+                    if (role === 'ADMIN') return true;
+                    if (isCaptureOwnerRole(role)) {
+                        if (isOpsHubCellContext()) return true;
+                        if (study) return isStudyCellOwner(user, study);
+                        const currentArea = document.getElementById('area-select')?.value || sessionContext.areaId;
+                        if (!currentArea) return true;
+                        return areasMatch(currentArea, user.assignedCell);
+                    }
+                    // WTL / CI intentional capture (decision B)
+                    if (role === 'WTL' || role === 'CI') {
+                        if (study) return userHasAreaAccess(user, study.area || study.ownerCell);
+                        return true;
+                    }
+                    return false;
+                }
+
+                case 'lineTools':
+                    // Calculators: TMO / Facilitator / Admin; WTL/CI may open (view/what-if kept for now)
+                    return role === 'TMO' || role === 'FACILITATOR' || role === 'ADMIN'
+                        || role === 'WTL' || role === 'CI';
+
+                case 'submit': {
+                    if (!user || !roleCanCreateStudy(role)) return false;
+                    if (role === 'OPERATOR') return false;
+                    // New capture (no study yet): create-capable roles
+                    if (!study) return true;
+                    if (role === 'ADMIN') return true;
+                    if (isCaptureOwnerRole(role)) return isStudyCellOwner(user, study);
+                    if (role === 'WTL' || role === 'CI') {
+                        return userHasAreaAccess(user, study.area || study.ownerCell);
+                    }
+                    return false;
+                }
+
+                case 'approve': {
+                    // TMO / Facilitator / Operator never approve (own or otherwise)
+                    if (!user || !study) return false;
+                    if (getStudyStatus(study) !== 'submitted') return false;
+                    if (!getCompositeChildApprovalStatus(study).ok) return false;
+                    if (role === 'ADMIN' || role === 'CI') return true;
+                    if (role === 'WTL') return userHasAreaAccess(user, study.area || study.ownerCell);
+                    return false;
+                }
+
+                case 'reject':
+                case 'requestChanges':
+                    // Same gate as approve (submitted + role/area + composite)
+                    return can('approve', user, study);
+
+                case 'deleteStudy': {
+                    if (!user || !study) return false;
+                    if (role === 'ADMIN') return true;
+                    if (isCaptureOwnerRole(role)) return isStudyCellOwner(user, study);
+                    if (role === 'WTL' || role === 'CI') {
+                        return userHasAreaAccess(user, study.area || study.ownerCell);
+                    }
+                    return false;
+                }
+
+                case 'exportReleased': {
+                    // Released / SCADA-style push: approved only; Manager(WTL)/CI/Admin
+                    if (!user || !study) return false;
+                    if (getStudyStatus(study) !== 'approved') return false;
+                    if (role === 'ADMIN' || role === 'CI') return true;
+                    if (role === 'WTL') return userHasAreaAccess(user, study.area || study.ownerCell);
+                    return false;
+                }
+
+                default:
+                    return false;
+            }
+        }
+
+        /** Human reason when can() is false — for toasts / disabled UI. */
+        function canDenialReason(action, user, study) {
+            if (arguments.length < 2) user = currentUser;
+            if (can(action, user, study)) return '';
+            if (!user) return 'Sign in required for this action.';
+            const role = user.role;
+            switch (action) {
+                case 'approve':
+                case 'reject':
+                case 'requestChanges':
+                    if (role === 'TMO' || role === 'FACILITATOR') {
+                        return 'Capture roles cannot approve or reject — submit for WTL/CI review.';
+                    }
+                    if (study && getStudyStatus(study) !== 'submitted') {
+                        return 'Only submitted studies can be approved or rejected.';
+                    }
+                    if (study && !getCompositeChildApprovalStatus(study).ok) {
+                        return 'All linked sub-processes must be approved first.';
+                    }
+                    if (role === 'WTL' && study && !userHasAreaAccess(user, study.area || study.ownerCell)) {
+                        return 'Outside your assigned area(s).';
+                    }
+                    return 'You do not have permission for this review action.';
+                case 'deleteStudy':
+                    return 'You do not have permission to delete this study.';
+                case 'createStudy':
+                    return 'Your role cannot create standards. Sign in as TMO, Facilitator, WTL, CI, or Admin.';
+                case 'editStudy':
+                case 'timeCapture':
+                    return 'Read-only — you cannot edit or capture on this study.';
+                case 'submit':
+                    return 'You cannot submit this study for approval.';
+                case 'exportReleased':
+                    if (study && getStudyStatus(study) !== 'approved') {
+                        return 'Export of released standards requires an approved study.';
+                    }
+                    return 'Only WTL, CI, or Admin can export released standards.';
+                case 'openSettings':
+                case 'manageLayout':
+                    return 'Admin sign-in required.';
+                case 'viewDiagnostics':
+                    return 'Diagnostics require WTL, CI, or Admin.';
+                case 'lineTools':
+                    return 'Line tools are not available for this role.';
+                default:
+                    return 'Permission denied.';
+            }
+        }
+
+        /** Guard helper: if !can, toast reason and return false. */
+        function requireCan(action, user, study) {
+            if (arguments.length < 2) user = currentUser;
+            if (can(action, user, study)) return true;
+            showToast(canDenialReason(action, user, study), 'warn');
+            return false;
+        }
+
+        function getDefaultShopLayout() {
+            // Mock plant layout — Admin-replaceable later (Phase 6). Existing ASM* cells live under Assembly.
+            return {
+                version: 1,
+                plantName: 'Plant Floor',
+                mapNote: 'Mock shop map — replaceable by Admin later',
+                departments: [
+                    {
+                        id: 'assembly',
+                        name: 'Assembly',
+                        color: '#f59e0b',
+                        map: { x: 3, y: 6, w: 50, h: 58 },
+                        areas: ['ASM02', 'ASM05', 'ASM07', 'ASM11', 'ASM55']
+                    },
+                    {
+                        id: 'shipping',
+                        name: 'Shipping',
+                        color: '#38bdf8',
+                        map: { x: 56, y: 6, w: 41, h: 28 },
+                        areas: ['SHP01']
+                    },
+                    {
+                        id: 'paint',
+                        name: 'Paint',
+                        color: '#a78bfa',
+                        map: { x: 56, y: 38, w: 41, h: 26 },
+                        areas: ['PNT01']
+                    },
+                    {
+                        id: 'fabrication',
+                        name: 'Fabrication',
+                        color: '#34d399',
+                        map: { x: 3, y: 68, w: 94, h: 26 },
+                        areas: ['FAB01', 'FAB02']
+                    }
+                ]
+            };
+        }
+
+        function normalizeShopLayout(raw) {
+            const base = getDefaultShopLayout();
+            if (!raw || typeof raw !== 'object' || !Array.isArray(raw.departments)) return base;
+            return {
+                version: 1,
+                plantName: String(raw.plantName || base.plantName),
+                mapNote: String(raw.mapNote || base.mapNote),
+                departments: raw.departments.map((d, i) => ({
+                    id: String(d.id || `dept-${i}`),
+                    name: String(d.name || `Department ${i + 1}`),
+                    color: String(d.color || '#71717a'),
+                    map: {
+                        x: Number(d.map?.x) || 0,
+                        y: Number(d.map?.y) || 0,
+                        w: Number(d.map?.w) || 20,
+                        h: Number(d.map?.h) || 20
+                    },
+                    areas: Array.isArray(d.areas) ? d.areas.map(String) : []
+                }))
+            };
+        }
+
+        function syncAreasFromShopLayout() {
+            if (!shopLayout?.departments) return;
+            const fromLayout = [];
+            shopLayout.departments.forEach(d => {
+                (d.areas || []).forEach(a => {
+                    if (a && !fromLayout.includes(a)) fromLayout.push(a);
+                });
+            });
+            // Keep any extra areas already on device (custom) that are not on the mock map yet
+            areas.forEach(a => {
+                if (a && !fromLayout.includes(a)) fromLayout.push(a);
+            });
+            if (fromLayout.length) areas = fromLayout;
+        }
+
+        function loadShopLayout() {
+            try {
+                const saved = localStorage.getItem(SHOP_LAYOUT_KEY);
+                shopLayout = saved ? normalizeShopLayout(JSON.parse(saved)) : getDefaultShopLayout();
+            } catch (e) {
+                shopLayout = getDefaultShopLayout();
+            }
+            syncAreasFromShopLayout();
+        }
+
+        function saveShopLayout() {
+            if (!shopLayout) return;
+            localStorage.setItem(SHOP_LAYOUT_KEY, JSON.stringify(shopLayout));
+        }
+
+        function loadRoleLabels() {
+            try {
+                const saved = localStorage.getItem(ROLE_LABELS_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    roleLabels = { ...DEFAULT_ROLE_LABELS, ...parsed };
+                } else {
+                    roleLabels = { ...DEFAULT_ROLE_LABELS };
+                }
+            } catch (e) {
+                roleLabels = { ...DEFAULT_ROLE_LABELS };
+            }
+        }
+
+        function saveRoleLabels() {
+            localStorage.setItem(ROLE_LABELS_KEY, JSON.stringify(roleLabels));
+        }
+
+        function loadSessionContext() {
+            try {
+                const saved = localStorage.getItem(SESSION_CONTEXT_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    sessionContext = {
+                        departmentId: parsed.departmentId || null,
+                        areaId: parsed.areaId || null,
+                        stationHint: parsed.stationHint || null,
+                        fromOpsHub: !!parsed.fromOpsHub,
+                        returnUrl: parsed.returnUrl || null,
+                        mode: parsed.mode || null,
+                        roleHint: parsed.roleHint || null,
+                        plantUserId: parsed.plantUserId || null,
+                        plantUserName: parsed.plantUserName || null,
+                        workspaceId: parsed.workspaceId || null
+                    };
+                }
+            } catch (e) {
+                sessionContext = {
+                    departmentId: null,
+                    areaId: null,
+                    stationHint: null,
+                    fromOpsHub: false,
+                    returnUrl: null,
+                    mode: null,
+                    roleHint: null,
+                    plantUserId: null,
+                    plantUserName: null,
+                    workspaceId: null
+                };
+            }
+        }
+
+        function saveSessionContext() {
+            localStorage.setItem(SESSION_CONTEXT_KEY, JSON.stringify({
+                departmentId: sessionContext.departmentId || null,
+                areaId: sessionContext.areaId || null,
+                stationHint: sessionContext.stationHint || null,
+                fromOpsHub: !!sessionContext.fromOpsHub,
+                returnUrl: sessionContext.returnUrl || null,
+                mode: sessionContext.mode || null,
+                roleHint: sessionContext.roleHint || null,
+                plantUserId: sessionContext.plantUserId || null,
+                plantUserName: sessionContext.plantUserName || null,
+                workspaceId: sessionContext.workspaceId || null
+            }));
+        }
+
+        function slugOpsHomeStationId(label) {
+            const s = String(label || 'station')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '');
+            return 'st-' + (s || 'station');
+        }
+
+        function canEditOpsHomeStations() {
+            if (!sessionContext.fromOpsHub) return false;
+            if (sessionContext.mode === 'view') return false;
+            const r = String(sessionContext.roleHint || currentUser?.role || '').toLowerCase();
+            return r === 'tmo' || r === 'admin' || r === 'facilitator';
+        }
+
+        function parsePlaceStationsPacked(raw) {
+            if (!raw) return [];
+            return String(raw)
+                .split(',')
+                .map((part) => {
+                    const idx = part.indexOf(':');
+                    const label = (idx >= 0 ? part.slice(0, idx) : part).trim();
+                    const status = (idx >= 0 ? part.slice(idx + 1) : 'approved').trim() || 'approved';
+                    if (!label) return null;
+                    return {
+                        stationId: slugOpsHomeStationId(label),
+                        stationLabel: label,
+                        status: status === 'proposed' ? 'proposed' : status === 'rejected' ? 'rejected' : 'approved',
+                        methods: []
+                    };
+                })
+                .filter(Boolean);
+        }
+
+        function placeTreeStorageKey() {
+            const ws = sessionContext.workspaceId || 'no-ws';
+            const area = sessionContext.areaId || 'cell';
+            return `${ws}::${area}`;
+        }
+
+        function loadOpsHomePlaceTreeBag() {
+            try {
+                const raw = localStorage.getItem(PLACE_TREE_TT_KEY);
+                return raw ? JSON.parse(raw) : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function ensureOpsHomePlaceTree() {
+            if (!sessionContext.fromOpsHub || !sessionContext.areaId) {
+                opsHomePlaceTree = null;
+                return;
+            }
+            const bag = loadOpsHomePlaceTreeBag();
+            const key = placeTreeStorageKey();
+            const packed = sessionContext._placeStationsRaw;
+            const fromUrl = parsePlaceStationsPacked(packed);
+            const stored = bag[key];
+            if (stored && stored.schema === 'PlaceTree.v1' && Array.isArray(stored.stations) && stored.stations.length) {
+                opsHomePlaceTree = stored;
+            } else if (fromUrl.length) {
+                opsHomePlaceTree = {
+                    schema: 'PlaceTree.v1',
+                    areaId: sessionContext.areaId,
+                    areaLabel: sessionContext.areaId,
+                    workspaceId: sessionContext.workspaceId || null,
+                    stations: fromUrl
+                };
+            } else {
+                opsHomePlaceTree = {
+                    schema: 'PlaceTree.v1',
+                    areaId: sessionContext.areaId,
+                    areaLabel: sessionContext.areaId,
+                    workspaceId: sessionContext.workspaceId || null,
+                    stations: []
+                };
+            }
+            opsHomePlaceTree.workspaceId = sessionContext.workspaceId || opsHomePlaceTree.workspaceId;
+            renderOpsHomeStationsPanel();
+        }
+
+        function persistOpsHomePlaceTree() {
+            if (!opsHomePlaceTree || !sessionContext.fromOpsHub) return;
+            opsHomePlaceTree.schema = 'PlaceTree.v1';
+            opsHomePlaceTree.areaId = sessionContext.areaId || opsHomePlaceTree.areaId;
+            opsHomePlaceTree.areaLabel = sessionContext.areaId || opsHomePlaceTree.areaLabel;
+            opsHomePlaceTree.workspaceId = sessionContext.workspaceId || null;
+            try {
+                const bag = loadOpsHomePlaceTreeBag();
+                bag[placeTreeStorageKey()] = opsHomePlaceTree;
+                localStorage.setItem(PLACE_TREE_TT_KEY, JSON.stringify(bag));
+            } catch (e) { /* quota */ }
+
+            const fact = {
+                schema: 'PlantFact.v1',
+                factId: `place-tree-${Date.now().toString(36)}`,
+                factType: 'stdwork.place_tree',
+                producedBy: 'timetrack',
+                producedAt: new Date().toISOString(),
+                workspaceId: sessionContext.workspaceId || null,
+                hierarchy: {
+                    cellId: sessionContext.areaId || null,
+                    areaId: sessionContext.areaId || null
+                },
+                labels: { cell: sessionContext.areaId || null },
+                payload: {
+                    placeTree: opsHomePlaceTree,
+                    workspaceId: sessionContext.workspaceId || null
+                }
+            };
+            try {
+                if (window.opener && !window.opener.closed) {
+                    window.opener.postMessage(
+                        {
+                            source: 'timetrack',
+                            type: 'plantforge.fact',
+                            factType: 'stdwork.place_tree',
+                            fact
+                        },
+                        '*'
+                    );
+                }
+            } catch (e) { /* cross-origin */ }
+            try {
+                const cookiePayload = JSON.stringify(opsHomePlaceTree);
+                if (cookiePayload.length < 3500) {
+                    document.cookie =
+                        'chantz_place_tree_bridge=' +
+                        encodeURIComponent(cookiePayload) +
+                        '; path=/; max-age=600; SameSite=Lax';
+                }
+            } catch (e) { /* ignore */ }
+        }
+
+        function renderOpsHomeStationsPanel() {
+            const panel = document.getElementById('opshome-stations-panel');
+            const list = document.getElementById('opshome-stations-list');
+            const edit = document.getElementById('opshome-stations-edit');
+            if (!panel || !list) return;
+            const show = !!(sessionContext.fromOpsHub && sessionContext.areaId);
+            panel.classList.toggle('hidden', !show);
+            panel.hidden = !show;
+            if (!show) return;
+            const stations = (opsHomePlaceTree && opsHomePlaceTree.stations) || [];
+            const canEdit = canEditOpsHomeStations();
+            if (edit) edit.classList.toggle('hidden', !canEdit);
+            if (edit) edit.classList.toggle('flex', canEdit);
+            if (!stations.length) {
+                list.innerHTML = '<li class="text-xs text-zinc-500">No stations yet — TMO can add names for this cell.</li>';
+            } else {
+                list.innerHTML = stations
+                    .map((s, i) => {
+                        const pending = s.status === 'proposed' ? ' · pending' : '';
+                        const renameBtn = canEdit
+                            ? `<button type="button" class="min-h-[44px] px-2 text-xs text-amber-300" data-rename="${i}">Rename</button>`
+                            : '';
+                        return `<li class="flex items-center justify-between gap-2 min-h-[44px] px-2 rounded-xl border border-zinc-800"><span class="text-sm text-zinc-200">${escapeHtml(s.stationLabel)}${pending}</span>${renameBtn}</li>`;
+                    })
+                    .join('');
+                list.querySelectorAll('[data-rename]').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const i = Number(btn.getAttribute('data-rename'));
+                        renameOpsHomeStation(i);
+                    });
+                });
+            }
+        }
+
+        function addOpsHomeStation() {
+            if (!canEditOpsHomeStations()) {
+                showToast('TMO (or Admin) adds stations', 'info');
+                return;
+            }
+            const input = document.getElementById('opshome-station-new');
+            const label = (input?.value || '').trim();
+            if (!label) {
+                showToast('Name the station', 'info');
+                return;
+            }
+            if (!opsHomePlaceTree) ensureOpsHomePlaceTree();
+            const exists = (opsHomePlaceTree.stations || []).some(
+                (s) => String(s.stationLabel).toLowerCase() === label.toLowerCase()
+            );
+            if (exists) {
+                showToast('That station already exists', 'info');
+                return;
+            }
+            opsHomePlaceTree.stations.push({
+                stationId: slugOpsHomeStationId(label),
+                stationLabel: label,
+                status: 'proposed',
+                proposedBy: sessionContext.plantUserId || currentUser?.id || 'tmo',
+                methods: []
+            });
+            if (input) input.value = '';
+            persistOpsHomePlaceTree();
+            renderOpsHomeStationsPanel();
+            const st = document.getElementById('station-input');
+            if (st && !st.value) st.value = label;
+            showToast(`Station “${label}” proposed for ${sessionContext.areaId}`, 'success');
+        }
+
+        function renameOpsHomeStation(index) {
+            if (!canEditOpsHomeStations() || !opsHomePlaceTree) return;
+            const s = opsHomePlaceTree.stations[index];
+            if (!s) return;
+            const next = window.prompt('Rename station', s.stationLabel);
+            if (next == null) return;
+            const label = String(next).trim();
+            if (!label) return;
+            s.stationLabel = label;
+            s.stationId = slugOpsHomeStationId(label);
+            if (s.status === 'approved') s.status = 'proposed';
+            persistOpsHomePlaceTree();
+            renderOpsHomeStationsPanel();
+            showToast(`Renamed — pending WTL on OpsHome`, 'success');
+        }
+
+        function resolveOpsHubHomeUrl() {
+            if (sessionContext.returnUrl) return sessionContext.returnUrl;
+            // Floor map only — never Architecture Map :8768. No in-app Plant Floor.
+            // Phone Share (:8780 / trycloudflare) must stay on the same origin, not LAN :8770
+            let base = 'http://127.0.0.1:8770/';
+            try {
+                const h = (window.location.hostname || '').toLowerCase();
+                const p = String(window.location.port || '');
+                if (
+                    p === '8780' ||
+                    h.endsWith('.trycloudflare.com') ||
+                    h.endsWith('.loca.lt') ||
+                    h.includes('ngrok')
+                ) {
+                    base = window.location.origin.replace(/\/$/, '') + '/';
+                }
+            } catch (e) { /* keep studio :8770 */ }
+            try {
+                const u = new URL(base);
+                if (sessionContext.areaId) {
+                    u.searchParams.set('cell', sessionContext.areaId);
+                    u.searchParams.set('view', 'area');
+                }
+                return u.toString();
+            } catch (e) {
+                return base;
+            }
+        }
+
+        /** Leave TimeTrack for the OpsHome cell directory (same-tab). */
+        function goOpsHome() {
+            let href = resolveOpsHubHomeUrl();
+            if (!href) return false;
+            try {
+                persistOpsHomePlaceTree();
+                if (opsHomePlaceTree && opsHomePlaceTree.stations) {
+                    const u = new URL(href, window.location.href);
+                    u.searchParams.set('placeTree', JSON.stringify(opsHomePlaceTree));
+                    if (sessionContext.workspaceId) {
+                        u.searchParams.set('workspaceId', sessionContext.workspaceId);
+                    }
+                    href = u.toString();
+                }
+            } catch (e) { /* keep href */ }
+            window.location.assign(href);
+            return true;
+        }
+
+        function onHeaderContextChip() {
+            if (goOpsHome()) return;
+            showAreaHub();
+        }
+
+        const FLOOR_APPS = [
+            { id: 'timetrack', label: 'TimeTrack', port: '8771', path: '/TimeTrackv4.html' },
+            { id: '5s-anchor', label: '5S Anchor', port: '5175', path: '/' },
+            { id: 'moms-app', label: "M.O.M.'s App", port: '5176', path: '/' },
+            { id: 'ftq-app', label: 'FTQ', port: '5177', path: '/' }
+        ];
+
+        function floorAppSwitchUrl(app) {
+            try {
+                const here = window.location;
+                const u = new URL(here.origin);
+                u.hostname = here.hostname;
+                u.port = app.port;
+                u.pathname = app.path;
+                u.search = here.search;
+                u.searchParams.set('source', 'opshub');
+                if (sessionContext.areaId && !u.searchParams.get('cell')) {
+                    u.searchParams.set('cell', sessionContext.areaId);
+                }
+                const home = resolveOpsHubHomeUrl();
+                if (home) u.searchParams.set('returnUrl', home);
+                return u.toString();
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function closeFloorAppDir() {
+            const panel = document.getElementById('floor-app-dir');
+            const btn = document.getElementById('header-apps-btn');
+            if (panel) {
+                panel.classList.add('hidden');
+                panel.hidden = true;
+            }
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+        }
+
+        function renderFloorAppDir() {
+            const panel = document.getElementById('floor-app-dir');
+            if (!panel) return;
+            const home = resolveOpsHubHomeUrl();
+            const rows = [];
+            if (home) {
+                rows.push(`<a role="menuitem" class="floor-app-dir-item" href="${escapeHtml(home)}">OpsHome · directory</a>`);
+            }
+            FLOOR_APPS.forEach((app) => {
+                if (app.id === 'timetrack') return;
+                const href = floorAppSwitchUrl(app);
+                if (!href) return;
+                rows.push(`<a role="menuitem" class="floor-app-dir-item" href="${escapeHtml(href)}">${escapeHtml(app.label)}</a>`);
+            });
+            panel.innerHTML = rows.join('') || '<p class="px-3 py-2 text-xs text-zinc-500">No other apps</p>';
+        }
+
+        function toggleFloorAppDir() {
+            const panel = document.getElementById('floor-app-dir');
+            const btn = document.getElementById('header-apps-btn');
+            if (!panel || !btn) return;
+            const open = panel.hidden;
+            if (open) {
+                renderFloorAppDir();
+                panel.hidden = false;
+                panel.classList.remove('hidden');
+                btn.setAttribute('aria-expanded', 'true');
+            } else {
+                closeFloorAppDir();
+            }
+        }
+
+        function bindFloorAppDir() {
+            const btn = document.getElementById('header-apps-btn');
+            if (!btn || btn.dataset.bound) return;
+            btn.dataset.bound = '1';
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleFloorAppDir();
+            });
+            document.addEventListener('click', (e) => {
+                const panel = document.getElementById('floor-app-dir');
+                if (!panel || panel.hidden) return;
+                if (panel.contains(e.target) || btn.contains(e.target)) return;
+                closeFloorAppDir();
+            });
+        }
+
+        function updateOpsHubHomeCta() {
+            const btn = document.getElementById('header-opshub-btn');
+            if (!btn) return;
+            document.body.classList.toggle('from-opshub', !!sessionContext.fromOpsHub);
+            const href = resolveOpsHubHomeUrl();
+            if (href) {
+                btn.classList.remove('hidden');
+                btn.classList.add('inline-flex');
+                btn.href = href;
+                btn.title = 'OpsHome — return to cell directory';
+                const label = document.getElementById('header-opshub-label');
+                if (label) {
+                    label.textContent = sessionContext.areaId
+                        ? `OpsHome · ${sessionContext.areaId}`
+                        : 'OpsHome';
+                }
+                const chip = document.getElementById('header-context-chip');
+                if (chip && sessionContext.fromOpsHub) {
+                    chip.title = 'OpsHome — cell directory';
+                }
+                const fullMap = document.getElementById('area-hub-full-map');
+                if (fullMap) fullMap.classList.toggle('hidden', !!sessionContext.fromOpsHub);
+                const appsBtn = document.getElementById('header-apps-btn');
+                if (appsBtn) {
+                    appsBtn.classList.remove('hidden');
+                    appsBtn.classList.add('inline-flex');
+                    bindFloorAppDir();
+                }
+            } else {
+                btn.classList.add('hidden');
+                btn.classList.remove('inline-flex');
+            }
+        }
+
+        /** Register an area code/name so capture dropdowns and filters accept OpsHub cells. */
+        function ensureAreaRegistered(areaKey) {
+            const key = String(areaKey || '').trim();
+            if (!key) return null;
+            if (!areas.includes(key)) {
+                areas.push(key);
+                try {
+                    localStorage.setItem('timetrack_areas_v20', JSON.stringify(areas));
+                } catch (e) { /* ignore quota */ }
+            }
+            return key;
+        }
+
+        /**
+         * OpsHub / PlantContext deep-link (query + sessionStorage).
+         * Prefer human label (cell name) as TimeTrack area id so studies filter cleanly.
+         * @returns {boolean} true if area context was applied
+         */
+        function applyExternalPlantContext() {
+            let areaId = null;
+            let areaLabel = null;
+            let stationId = null;
+            let fromOpsHub = false;
+            let returnUrl = null;
+            let mode = null;
+            let roleHint = null;
+            let plantUserId = null;
+            let plantUserName = null;
+            let workspaceId = null;
+
+            try {
+                const params = new URLSearchParams(window.location.search || '');
+                areaId = params.get('area') || params.get('cell') || params.get('areaId') || params.get('cellId');
+                areaLabel = params.get('areaLabel') || params.get('cellLabel') || params.get('label');
+                stationId = params.get('station') || params.get('stationId');
+                returnUrl = params.get('returnUrl') || null;
+                mode = (params.get('mode') || '').toLowerCase() || null;
+                roleHint = (params.get('role') || params.get('roleHint') || params.get('sessionRole') || '').toLowerCase() || null;
+                plantUserId = params.get('userId') || null;
+                plantUserName = params.get('userName') || null;
+                workspaceId = params.get('workspaceId') || null;
+                if (params.get('placeStations')) {
+                    sessionContext._placeStationsRaw = params.get('placeStations');
+                }
+                if (params.get('source') === 'opshub') fromOpsHub = true;
+                if (params.get('guest') === '1' && !roleHint) roleHint = 'operator';
+            } catch (e) { /* ignore */ }
+
+            try {
+                const raw = sessionStorage.getItem('plantforge.context.v1');
+                if (raw) {
+                    const ctx = JSON.parse(raw);
+                    if (ctx && ctx.schema === 'PlantContext.v1') {
+                        fromOpsHub = fromOpsHub || ctx.source === 'opshub';
+                        if (!areaId) {
+                            areaId = ctx.hierarchy?.cellId || ctx.hierarchy?.areaId || null;
+                        }
+                        if (!areaLabel) {
+                            areaLabel = ctx.labels?.cell || ctx.labels?.area || null;
+                        }
+                        if (!stationId) {
+                            stationId = ctx.hierarchy?.stationId || null;
+                        }
+                        if (!returnUrl && typeof ctx.returnUrl === 'string') {
+                            returnUrl = ctx.returnUrl;
+                        }
+                        if (!roleHint && ctx.roleHint) roleHint = String(ctx.roleHint).toLowerCase();
+                        if (!plantUserId && ctx.userId) plantUserId = String(ctx.userId);
+                        if (!plantUserName && ctx.userName) plantUserName = String(ctx.userName);
+                        if (!workspaceId && ctx.workspaceId) workspaceId = String(ctx.workspaceId);
+                        if (ctx.guest && !roleHint) roleHint = 'operator';
+                    }
+                }
+            } catch (e) { /* ignore */ }
+
+            // Also read PlantSession.v1 when present (same browser, Auth C1)
+            try {
+                const rawS = sessionStorage.getItem('plantforge.session.v1');
+                if (rawS) {
+                    const s = JSON.parse(rawS);
+                    if (s && s.role && !roleHint) roleHint = String(s.role).toLowerCase();
+                    if (s && s.userId && !plantUserId) plantUserId = String(s.userId);
+                    if (s && s.displayName && !plantUserName) plantUserName = String(s.displayName);
+                    if (s && s.guest && !roleHint) roleHint = 'operator';
+                }
+            } catch (e) { /* ignore */ }
+
+            if (!areaId && !areaLabel) return false;
+
+            // Prefer friendly OpsHub cell name when present
+            const areaKey = ensureAreaRegistered(areaLabel || areaId);
+            if (!areaKey) return false;
+
+            sessionContext.areaId = areaKey;
+            sessionContext.stationHint = stationId ? String(stationId).trim() : null;
+            sessionContext.fromOpsHub = fromOpsHub || sessionContext.fromOpsHub;
+            if (returnUrl) sessionContext.returnUrl = returnUrl;
+            if (mode) sessionContext.mode = mode;
+            if (roleHint) sessionContext.roleHint = roleHint;
+            if (plantUserId) sessionContext.plantUserId = plantUserId;
+            if (plantUserName) sessionContext.plantUserName = plantUserName;
+            if (workspaceId) sessionContext.workspaceId = workspaceId;
+            try { ensureOpsHomePlaceTree(); } catch (e) { /* ignore */ }
+            // Operator / guest from hub → view mode when not explicitly capture
+            if (
+                sessionContext.fromOpsHub &&
+                !sessionContext.mode &&
+                (roleHint === 'operator' || roleHint === 'op' || roleHint === 'guest')
+            ) {
+                sessionContext.mode = 'view';
+            }
+            const dept = findDepartmentForArea(areaKey);
+            sessionContext.departmentId = dept?.id || sessionContext.departmentId || 'opshub';
+            saveSessionContext();
+            try { updateOpsHubHomeCta(); } catch (e) { /* ignore */ }
+            return true;
+        }
+
+        /** Primary home: timer for the selected cell/area. No area → OpsHome (never Plant Floor). */
+        function showPrimaryHome(options = {}) {
+            if (!sessionContext.areaId) {
+                if (goOpsHome()) return;
+            }
+            if (sessionContext.areaId) {
+                showAreaTimerHome(options);
+            } else {
+                showShopMap(options);
+            }
+        }
+
+        /**
+         * Capture/timer home for sessionContext.areaId (OpsHub cell or map-selected area).
+         * Does not require login (Phase 0 cold-open); create/export still gated.
+         */
+        function showAreaTimerHome(options = {}) {
+            const { pushHistory = true, forceFresh = false } = options;
+            if (!sessionContext.areaId) {
+                if (goOpsHome()) return;
+                showShopMap({ pushHistory: false });
+                return;
+            }
+
+            ensureAreaRegistered(sessionContext.areaId);
+            populateCaptureAreas();
+
+            const onCapture = getCurrentView() === 'capture';
+            const selExisting = document.getElementById('area-select')?.value;
+            const sameArea = onCapture && selExisting === sessionContext.areaId;
+            const hasWork = !!(captureStudyId || laps.length || cycleTimes.length || isRunning);
+
+            if (forceFresh || !sameArea || !hasWork) {
+                resetCaptureState();
+                captureSessionReadOnly = false;
+                captureOpenStudyDetailsOnShow = false;
+                setWorkflowMode('elements');
+            }
+
+            switchView('capture', { pushHistory });
+            populateCaptureAreas();
+            const sel = document.getElementById('area-select');
+            // Prefer OpsHub deep-link cell; do not overwrite with TT assignedCell when opened from hub
+            if (sel && sessionContext.areaId) {
+                if (areas.includes(sessionContext.areaId)) {
+                    sel.value = sessionContext.areaId;
+                } else {
+                    // ensureAreaRegistered may have added it with a different casing
+                    const match = areas.find((a) => areasMatch(a, sessionContext.areaId));
+                    if (match) sel.value = match;
+                }
+            }
+            // TMO/Facilitator cell lock only when NOT from OpsHub (standalone TT)
+            if (
+                !sessionContext.fromOpsHub &&
+                (currentUser?.role === 'TMO' || currentUser?.role === 'FACILITATOR') &&
+                currentUser.assignedCell
+            ) {
+                if (sel && areas.includes(currentUser.assignedCell)) sel.value = currentUser.assignedCell;
+            }
+            const st = document.getElementById('station-input');
+            if (st) {
+                if (sessionContext.stationHint && !st.value) {
+                    st.value = sessionContext.stationHint;
+                }
+                // Keep station editable for OpsHub / TMO capture setup
+                st.disabled = false;
+                st.removeAttribute('readonly');
+                st.classList.remove('opacity-60', 'cursor-not-allowed');
+            }
+
+            renderLaps();
+            updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
+            updateCaptureContextChip();
+            syncCaptureMetaReadOnly();
+            updateSessionContextChip();
+            updateHeaderBackButton('capture');
+            try { renderOpsHomeStationsPanel(); } catch (e) { /* ignore */ }
+        }
+
+        function findDepartmentForArea(areaId) {
+            if (!areaId || !shopLayout?.departments) return null;
+            return shopLayout.departments.find(d => (d.areas || []).includes(areaId)) || null;
+        }
+
+        function getDepartmentById(deptId) {
+            return shopLayout?.departments?.find(d => d.id === deptId) || null;
+        }
+
+        function countStudiesForArea(areaId) {
+            if (!areaId) return 0;
+            return studies.filter(s => studyMatchesArea(s, areaId)).length;
         }
 
         function getStudyStatus(study) {
@@ -1114,15 +2271,12 @@
         }
 
         function canApproveStudy(user, study) {
-            if (!user || !study || getStudyStatus(study) !== 'submitted') return false;
-            if (!getCompositeChildApprovalStatus(study).ok) return false;
-            if (user.role === 'ADMIN') return true;
-            if (user.role === 'WTL') return userHasAreaAccess(user, study.area || study.ownerCell);
-            return false;
+            // Phase 2: single matrix — keep name for call sites / self-tests
+            return can('approve', user, study);
         }
 
         function canRejectStudy(user, study) {
-            return canApproveStudy(user, study);
+            return can('reject', user, study);
         }
 
         function renderWtlApprovalButtons(studyId, compact = false) {
@@ -1143,7 +2297,8 @@
             const panel = document.getElementById('wtl-review-actions');
             const buttons = document.getElementById('wtl-review-actions-buttons');
             if (!panel || !buttons) return;
-            if (currentUser?.role === 'WTL' && study && canApproveStudy(currentUser, study)) {
+            // Any approver (WTL / CI / Admin), not WTL-only
+            if (study && can('approve', currentUser, study)) {
                 panel.classList.remove('hidden');
                 buttons.innerHTML = renderWtlApprovalButtons(study.id, false);
             } else {
@@ -1170,6 +2325,9 @@
             localStorage.setItem('timetrack_users_v20', JSON.stringify(users));
             localStorage.setItem('timetrack_notifications_v20', JSON.stringify(notifications));
             localStorage.setItem('timetrack_density_v20', densityMode);
+            if (shopLayout) saveShopLayout();
+            saveRoleLabels();
+            saveSessionContext();
             if (currentUser) {
                 localStorage.setItem('timetrack_last_user_v20', JSON.stringify(currentUser));
             }
@@ -2065,6 +3223,41 @@
             }
         }
 
+        /** Phase 2: central can() matrix (role ids + soft-alias WTL=Manager labels only) */
+        function selfTestCanApi() {
+            const wtl = { role: 'WTL', name: 'WTL_TEST', assignedCells: ['ASM02'] };
+            const ci = { role: 'CI', name: 'CI_TEST' };
+            const admin = { role: 'ADMIN', name: 'ADMIN_TEST' };
+            const tmo = { role: 'TMO', name: 'TMO_TEST', assignedCell: 'ASM02' };
+            const fac = { role: 'FACILITATOR', name: 'FAC_TEST', assignedCell: 'ASM02' };
+            const op = { role: 'OPERATOR', name: 'OP_TEST' };
+            const submitted = { id: 9101, status: 'submitted', area: 'ASM02', ownerCell: 'ASM02', childStudyRefs: [] };
+            const approved = { id: 9102, status: 'approved', area: 'ASM02', ownerCell: 'ASM02', childStudyRefs: [] };
+            const draft = { id: 9103, status: 'draft', area: 'ASM02', ownerCell: 'ASM02', childStudyRefs: [] };
+            const otherArea = { id: 9104, status: 'submitted', area: 'ASM05', ownerCell: 'ASM05', childStudyRefs: [] };
+            const results = [
+                { case: 'facilitator cannot approve', ok: can('approve', fac, submitted) === false },
+                { case: 'tmo cannot approve', ok: can('approve', tmo, submitted) === false },
+                { case: 'wtl approve scoped', ok: can('approve', wtl, submitted) === true },
+                { case: 'wtl approve wrong area', ok: can('approve', wtl, otherArea) === false },
+                { case: 'ci approve any', ok: can('approve', ci, otherArea) === true },
+                { case: 'admin approve', ok: can('approve', admin, submitted) === true },
+                { case: 'tmo create', ok: can('createStudy', tmo) === true },
+                { case: 'operator no create', ok: can('createStudy', op) === false },
+                { case: 'tmo edit own cell', ok: can('editStudy', tmo, draft) === true },
+                { case: 'tmo no edit other cell', ok: can('editStudy', tmo, otherArea) === false },
+                { case: 'wtl delete scoped', ok: can('deleteStudy', wtl, draft) === true },
+                { case: 'tmo delete own', ok: can('deleteStudy', tmo, draft) === true },
+                { case: 'exportReleased approved wtl', ok: can('exportReleased', wtl, approved) === true },
+                { case: 'exportReleased draft blocked', ok: can('exportReleased', wtl, draft) === false },
+                { case: 'exportReleased tmo blocked', ok: can('exportReleased', tmo, approved) === false },
+                { case: 'settings admin only', ok: can('openSettings', admin) === true && can('openSettings', tmo) === false },
+                { case: 'canApproveStudy delegates', ok: canApproveStudy(wtl, submitted) === can('approve', wtl, submitted) },
+                { case: 'reject mirrors approve', ok: can('reject', wtl, submitted) === can('approve', wtl, submitted) }
+            ];
+            return { name: 'canApi', pass: results.every(r => r.ok), results };
+        }
+
         /** P2 self-test: toast types render with expected styles */
         function selfTestToastTypes() {
             const types = ['success', 'info', 'warn', 'error'];
@@ -2105,6 +3298,7 @@
                 selfTestStandardTimeMath(),
                 selfTestCalculateStats(),
                 selfTestCanApproveStudy(),
+                selfTestCanApi(),
                 selfTestToastTypes(),
                 await selfTestSwShellAssets()
             ];
@@ -2117,8 +3311,11 @@
         window.selfTestStandardTimeMath = selfTestStandardTimeMath;
         window.selfTestCalculateStats = selfTestCalculateStats;
         window.selfTestCanApproveStudy = selfTestCanApproveStudy;
+        window.selfTestCanApi = selfTestCanApi;
         window.selfTestToastTypes = selfTestToastTypes;
         window.selfTestSwShellAssets = selfTestSwShellAssets;
+        window.can = can;
+        window.canDenialReason = canDenialReason;
 
         /** Console audit: await auditGuidedTourLayout() at 390px width after login */
         async function auditGuidedTourLayout() {
@@ -2201,6 +3398,19 @@
             loadNotificationSettings();
             loadIntegrationSettings();
             loadNotificationPrefs();
+            loadRoleLabels();
+            loadSessionContext();
+
+            function safeParse(raw, fallback, label) {
+                if (!raw) return fallback;
+                try {
+                    return JSON.parse(raw);
+                } catch (e) {
+                    console.warn(`TimeTrack: corrupt localStorage (${label}) — using defaults`, e);
+                    return fallback;
+                }
+            }
+
             const savedAreas = localStorage.getItem('timetrack_areas_v20');
             const savedStudies = localStorage.getItem('timetrack_studies_v20');
             const savedDeleted = localStorage.getItem('timetrack_deleted_studies_v20');
@@ -2209,18 +3419,27 @@
             const savedDensity = localStorage.getItem('timetrack_density_v20');
             const lastUser = localStorage.getItem('timetrack_last_user_v20');
 
-            if (savedAreas) areas = JSON.parse(savedAreas);
-            if (savedStudies) {
-                studies = JSON.parse(savedStudies).map(s => normalizeStudyComposition({
+            const parsedAreas = safeParse(savedAreas, null, 'areas');
+            if (Array.isArray(parsedAreas)) areas = parsedAreas;
+
+            loadShopLayout(); // merges layout areas into areas[]
+
+            const parsedStudies = safeParse(savedStudies, null, 'studies');
+            if (Array.isArray(parsedStudies)) {
+                studies = parsedStudies.map(s => normalizeStudyComposition({
                     ...s,
                     status: s.status || 'draft'
                 }));
             }
-            if (savedDeleted) deletedStudies = JSON.parse(savedDeleted);
-            if (savedUsers) users = JSON.parse(savedUsers);
-            if (savedNotifications) notifications = JSON.parse(savedNotifications);
-            if (savedDensity) densityMode = savedDensity;
-            if (lastUser) currentUser = JSON.parse(lastUser);
+            const parsedDeleted = safeParse(savedDeleted, null, 'deletedStudies');
+            if (Array.isArray(parsedDeleted)) deletedStudies = parsedDeleted;
+            const parsedUsers = safeParse(savedUsers, null, 'users');
+            if (Array.isArray(parsedUsers)) users = parsedUsers;
+            const parsedNotifications = safeParse(savedNotifications, null, 'notifications');
+            if (Array.isArray(parsedNotifications)) notifications = parsedNotifications;
+            if (savedDensity && typeof savedDensity === 'string') densityMode = savedDensity;
+            const parsedLastUser = safeParse(lastUser, null, 'lastUser');
+            if (parsedLastUser && typeof parsedLastUser === 'object') currentUser = parsedLastUser;
 
             // Seed default TMOs if none exist
             if (!users || users.length === 0) {
@@ -2592,8 +3811,7 @@
         function openLinkedStudy(studyId) {
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
-            const isOwner = currentUser?.role === 'TMO' && study.ownerCell === currentUser.assignedCell;
-            const canEdit = currentUser && (currentUser.role === 'ADMIN' || isOwner);
+            const canEdit = can('editStudy', currentUser, study);
             loadStudyIntoCapture(studyId, canEdit);
         }
 
@@ -2776,11 +3994,17 @@
         function toggleAssignedCellField() {
             const tmoField = document.getElementById('assigned-cell-field');
             const wtlField = document.getElementById('assigned-wtl-areas-field');
-            const role = document.getElementById('login-role').value;
-            if (tmoField) tmoField.style.display = (role === 'TMO') ? 'block' : 'none';
+            const role = document.getElementById('login-role')?.value;
+            const needsCell = role === 'TMO' || role === 'FACILITATOR';
+            if (tmoField) tmoField.style.display = needsCell ? 'block' : 'none';
             if (wtlField) {
                 wtlField.style.display = (role === 'WTL') ? 'block' : 'none';
                 if (role === 'WTL') populateLoginWTLAreas();
+            }
+            // Prefill assigned cell from session area when creating
+            if (needsCell && sessionContext.areaId) {
+                const sel = document.getElementById('login-assigned-cell');
+                if (sel && areas.includes(sessionContext.areaId)) sel.value = sessionContext.areaId;
             }
             toggleLoginPinField();
         }
@@ -2792,7 +4016,8 @@
             areas.forEach(area => {
                 const label = document.createElement('label');
                 label.className = 'flex items-center gap-2 px-3 py-2.5 bg-zinc-800 border border-zinc-700 rounded-xl min-h-[44px] cursor-pointer';
-                label.innerHTML = `<input type="checkbox" value="${area}" class="rounded border-zinc-600 text-amber-500 focus:ring-amber-500"> <span class="font-mono text-sm">${area}</span>`;
+                const checked = sessionContext.areaId === area ? ' checked' : '';
+                label.innerHTML = `<input type="checkbox" value="${escapeHtml(area)}" class="rounded border-zinc-600 text-amber-500 focus:ring-amber-500"${checked}> <span class="font-mono text-sm">${escapeHtml(area)}</span>`;
                 container.appendChild(label);
             });
         }
@@ -2804,7 +4029,7 @@
             areas.forEach(area => {
                 const label = document.createElement('label');
                 label.className = 'flex items-center gap-2 px-2 py-1.5 bg-zinc-900 border border-zinc-700 rounded-xl text-xs min-h-[44px] cursor-pointer';
-                label.innerHTML = `<input type="checkbox" id="${prefix}-${area}" value="${area}" class="rounded border-zinc-600 text-amber-500 focus:ring-amber-500"> <span class="font-mono">${area}</span>`;
+                label.innerHTML = `<input type="checkbox" id="${prefix}-${escapeHtml(area)}" value="${escapeHtml(area)}" class="rounded border-zinc-600 text-amber-500 focus:ring-amber-500"> <span class="font-mono">${escapeHtml(area)}</span>`;
                 container.appendChild(label);
             });
         }
@@ -2819,11 +4044,78 @@
                 opt.textContent = area;
                 sel.appendChild(opt);
             });
+            if (sessionContext.areaId && areas.includes(sessionContext.areaId)) {
+                sel.value = sessionContext.areaId;
+            }
         }
 
         function updateAppVersionBadge() {
             const badge = document.getElementById('app-version-badge');
             if (badge) badge.textContent = `v${APP_VERSION}`;
+        }
+
+        function refreshLoginRoleOptions() {
+            const sel = document.getElementById('login-role');
+            if (!sel) return;
+            const current = sel.value;
+            const options = [
+                { value: 'TMO', label: getRoleLabel('TMO') },
+                { value: 'FACILITATOR', label: getRoleLabel('FACILITATOR') },
+                { value: 'WTL', label: getRoleLabel('WTL') + ' / Manager' },
+                { value: 'CI', label: getRoleLabel('CI') },
+                { value: 'ADMIN', label: getRoleLabel('ADMIN') }
+            ];
+            sel.innerHTML = options.map(o =>
+                `<option value="${o.value}">${escapeHtml(o.label)}</option>`
+            ).join('');
+            if (options.some(o => o.value === current)) sel.value = current;
+            else sel.value = 'TMO';
+        }
+
+        function setLoginPortalReason(reasonText, requiredRoleHint) {
+            const el = document.getElementById('login-portal-reason');
+            if (el) {
+                el.textContent = reasonText || 'Sign in to continue.';
+                el.classList.remove('hidden');
+            }
+            const hint = document.getElementById('login-required-role-hint');
+            if (hint) {
+                if (requiredRoleHint) {
+                    hint.textContent = requiredRoleHint;
+                    hint.classList.remove('hidden');
+                } else {
+                    hint.classList.add('hidden');
+                }
+            }
+        }
+
+        function openLoginPortal(action) {
+            pendingAuthAction = action || null;
+            refreshLoginRoleOptions();
+            populateAssignedCellSelect();
+            const roleSel = document.getElementById('login-role');
+            if (action?.type === 'settings') {
+                if (roleSel) roleSel.value = 'ADMIN';
+                setLoginPortalReason('Admin sign-in required for Settings / plant configuration.', 'Requires: ' + getRoleLabel('ADMIN'));
+            } else if (action?.type === 'create') {
+                if (roleSel) roleSel.value = 'TMO';
+                const areaNote = sessionContext.areaId ? ` for ${sessionContext.areaId}` : '';
+                setLoginPortalReason(`Sign in to create a standard${areaNote}. Mock LAN ID accepted for now.`, 'TMO · Facilitator · WTL · CI · Admin');
+            } else if (action?.type === 'open-study' && action.canEdit) {
+                setLoginPortalReason('Sign in to edit this study.', null);
+            } else {
+                setLoginPortalReason('Sign in to continue.', null);
+            }
+            toggleAssignedCellField();
+            switchView('login');
+            maybeShowFirstVisitNote();
+            const nameInput = document.getElementById('login-name');
+            if (nameInput) nameInput.focus();
+        }
+
+        function cancelLoginPortal() {
+            pendingAuthAction = null;
+            showPrimaryHome({ pushHistory: false });
         }
 
         function bindLoginEnterKey() {
@@ -2838,85 +4130,183 @@
             });
         }
 
+        function requireAuth(action) {
+            const type = action?.type;
+            if (currentUser) {
+                if (type === 'settings' && !can('openSettings', currentUser)) {
+                    showToast(canDenialReason('openSettings', currentUser), 'warn');
+                    openLoginPortal({ type: 'settings' });
+                    return false;
+                }
+                if (type === 'create' && !can('createStudy', currentUser)) {
+                    showToast(canDenialReason('createStudy', currentUser), 'warn');
+                    openLoginPortal(action);
+                    return false;
+                }
+                return true;
+            }
+            openLoginPortal(action);
+            return false;
+        }
+
+        function executePendingAuthAction() {
+            const action = pendingAuthAction;
+            pendingAuthAction = null;
+            if (!action) {
+                showPrimaryHome({ pushHistory: false });
+                return;
+            }
+            if (action.type === 'settings') {
+                if (!can('openSettings', currentUser)) {
+                    showToast(canDenialReason('openSettings', currentUser), 'warn');
+                    showPrimaryHome({ pushHistory: false });
+                    return;
+                }
+                goToAdminHome();
+                return;
+            }
+            if (action.type === 'create') {
+                if (!can('createStudy', currentUser)) {
+                    showToast(canDenialReason('createStudy', currentUser), 'warn');
+                    showPrimaryHome({ pushHistory: false });
+                    return;
+                }
+                startNewStudyInSessionArea();
+                return;
+            }
+            if (action.type === 'open-study' && action.studyId) {
+                const study = studies.find(s => s.id === action.studyId);
+                const wantEdit = !!action.canEdit && can('editStudy', currentUser, study);
+                loadStudyIntoCapture(action.studyId, wantEdit);
+                return;
+            }
+            showPrimaryHome({ pushHistory: false });
+        }
+
         function performLogin() {
-            const name = document.getElementById('login-name').value.trim() || "User";
-            const role = document.getElementById('login-role').value;
+            const name = document.getElementById('login-name')?.value.trim() || 'User';
+            const lanId = document.getElementById('login-lan-id')?.value.trim() || '';
+            const role = document.getElementById('login-role')?.value;
+            if (!role) {
+                showToast('Select a role.', 'warn');
+                return;
+            }
             if (!validateLoginPin(role)) return;
             let assignedCell = null;
             let assignedCells = [];
 
-            if (role === 'TMO') {
-                assignedCell = document.getElementById('login-assigned-cell').value;
+            if (role === 'TMO' || role === 'FACILITATOR') {
+                assignedCell = document.getElementById('login-assigned-cell')?.value || sessionContext.areaId || areas[0];
             }
             if (role === 'WTL') {
                 assignedCells = [...document.querySelectorAll('#login-wtl-areas input:checked')].map(cb => cb.value);
+                if (assignedCells.length === 0 && sessionContext.areaId) {
+                    assignedCells = [sessionContext.areaId];
+                }
                 if (assignedCells.length === 0) {
-                    showToast('Select at least one area for WTL access.', 'warn');
+                    showToast('Select at least one area for ' + getRoleLabel('WTL') + ' access.', 'warn');
                     return;
                 }
             }
 
-            currentUser = { name, role };
-            if (role === 'TMO') currentUser.assignedCell = assignedCell;
+            currentUser = { name, role, lanId: lanId || null };
+            if (role === 'TMO' || role === 'FACILITATOR') currentUser.assignedCell = assignedCell;
             if (role === 'WTL') currentUser.assignedCells = assignedCells;
+            // CI = all areas by default (decision D)
             saveToStorage();
             updateUserInfo();
-
             applyDensity();
-            goToRoleHome();
+            executePendingAuthAction();
             maybeAutoStartGuidedTour();
+        }
+
+        function updateSessionContextChip() {
+            const chip = document.getElementById('header-context-chip');
+            const text = document.getElementById('header-context-text');
+            if (!chip || !text) return;
+            if (sessionContext.areaId) {
+                const dept = findDepartmentForArea(sessionContext.areaId) || getDepartmentById(sessionContext.departmentId);
+                const deptName = dept?.name || (sessionContext.fromOpsHub ? 'OpsHub' : '');
+                text.textContent = deptName
+                    ? `${deptName} · ${sessionContext.areaId}`
+                    : sessionContext.areaId;
+                chip.classList.remove('hidden');
+                chip.classList.add('inline-flex');
+            } else {
+                chip.classList.add('hidden');
+                chip.classList.remove('inline-flex');
+            }
+            try { updateOpsHubHomeCta(); } catch (e) { /* ignore */ }
         }
 
         function updateUserInfo() {
             const badge = document.getElementById('user-info');
             const text = document.getElementById('user-info-text');
             const densityBtn = document.getElementById('density-btn');
+            const settingsBtn = document.getElementById('header-settings-btn');
 
-            if (!currentUser || !badge || !text) return;
+            // Guest chrome: glossary/share always available on shop floor; settings always visible (gates Admin)
+            const shareBtn = document.getElementById('header-share-btn');
+            const glossaryBtn = document.getElementById('header-glossary-btn');
+            if (shareBtn) { shareBtn.classList.remove('hidden'); shareBtn.classList.add('flex'); }
+            if (glossaryBtn) { glossaryBtn.classList.remove('hidden'); glossaryBtn.classList.add('flex'); }
+            if (settingsBtn) { settingsBtn.classList.remove('hidden'); settingsBtn.classList.add('flex'); }
+
+            if (!currentUser) {
+                if (badge) { badge.classList.add('hidden'); badge.classList.remove('flex'); }
+                const logoutBtn = document.getElementById('logout-btn');
+                const notifBtn = document.getElementById('notifications-btn');
+                const helpBtn = document.getElementById('header-help-btn');
+                if (logoutBtn) logoutBtn.classList.add('hidden');
+                if (notifBtn) notifBtn.classList.add('hidden');
+                if (helpBtn) helpBtn.classList.add('hidden');
+                if (densityBtn) densityBtn.classList.add('hidden');
+                syncHeaderMobileLayout();
+                syncHeaderOverflowToggle();
+                updateSessionContextChip();
+                return;
+            }
+
+            if (!badge || !text) return;
 
             badge.classList.remove('hidden');
             badge.classList.add('flex');
 
-            let display = `${currentUser.name} • ${currentUser.role}`;
+            const roleLabel = getRoleLabel(currentUser.role);
+            let display = `${currentUser.name} · ${roleLabel}`;
+            if (currentUser.lanId) display += ` · ${currentUser.lanId}`;
             if (currentUser.assignedCell) display += ` (${currentUser.assignedCell})`;
             if (currentUser.role === 'WTL' && currentUser.assignedCells?.length) {
                 display += ` (${currentUser.assignedCells.join(', ')})`;
             }
             text.textContent = display;
 
-            if (densityBtn) densityBtn.classList.toggle('hidden', currentUser.role === 'OPERATOR' || currentUser.role === 'WTL');
+            if (densityBtn) densityBtn.classList.toggle('hidden', currentUser.role === 'OPERATOR');
             const logoutBtn = document.getElementById('logout-btn');
             const notifBtn = document.getElementById('notifications-btn');
             const helpBtn = document.getElementById('header-help-btn');
             if (logoutBtn) { logoutBtn.classList.remove('hidden'); logoutBtn.classList.add('flex'); }
             if (notifBtn) { notifBtn.classList.remove('hidden'); notifBtn.classList.add('flex'); }
             if (helpBtn) {
-                const showHelp = currentUser.role === 'TMO' || currentUser.role === 'ADMIN';
+                const showHelp = currentUser.role === 'TMO' || currentUser.role === 'FACILITATOR' || currentUser.role === 'ADMIN';
                 helpBtn.classList.toggle('hidden', !showHelp);
                 helpBtn.classList.toggle('flex', showHelp);
-            }
-            const shareBtn = document.getElementById('header-share-btn');
-            if (shareBtn) {
-                shareBtn.classList.remove('hidden');
-                shareBtn.classList.add('flex');
-            }
-            const glossaryBtn = document.getElementById('header-glossary-btn');
-            if (glossaryBtn) {
-                glossaryBtn.classList.remove('hidden');
-                glossaryBtn.classList.add('flex');
             }
             syncHeaderMobileLayout();
             syncHeaderOverflowToggle();
             syncNotificationBadge();
+            updateSessionContextChip();
         }
 
         function logout() {
             clearNavStack();
             currentUser = null;
+            pendingAuthAction = null;
+            captureSessionReadOnly = false;
             localStorage.removeItem('timetrack_last_user_v20');
 
             const userInfo = document.getElementById('user-info');
-            if (userInfo) userInfo.classList.add('hidden');
+            if (userInfo) { userInfo.classList.add('hidden'); userInfo.classList.remove('flex'); }
 
             const densityBtn = document.getElementById('density-btn');
             if (densityBtn) densityBtn.classList.add('hidden');
@@ -2927,10 +4317,6 @@
             if (logoutBtn) logoutBtn.classList.add('hidden');
             if (notifBtn) notifBtn.classList.add('hidden');
             if (overflowToggle) overflowToggle.classList.add('hidden');
-            const shareBtn = document.getElementById('header-share-btn');
-            if (shareBtn) shareBtn.classList.add('hidden');
-            const glossaryBtn = document.getElementById('header-glossary-btn');
-            if (glossaryBtn) glossaryBtn.classList.add('hidden');
             closeShareAppModal();
             closeGlossaryModal();
             closeHeaderOverflowMenu();
@@ -2945,13 +4331,12 @@
                 });
             }
 
-            document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
-            document.getElementById('view-login').classList.remove('hidden');
-            maybeShowFirstVisitNote();
+            updateUserInfo();
+            showPrimaryHome({ pushHistory: false });
         }
 
         function getCurrentView() {
-            const views = ['login', 'admin-home', 'tmo-home', 'wtl-home', 'operator-home', 'capture', 'studies', 'notifications'];
+            const views = ['shop-map', 'area-hub', 'login', 'admin-home', 'tmo-home', 'wtl-home', 'operator-home', 'capture', 'studies', 'notifications'];
             for (const v of views) {
                 const el = document.getElementById('view-' + v);
                 if (el && !el.classList.contains('hidden')) return v;
@@ -2969,18 +4354,292 @@
             const label = document.getElementById('header-back-label');
             if (!btn) return;
             const activeView = view || getCurrentView();
-            const show = activeView === 'capture' || activeView === 'studies' || activeView === 'notifications';
+            const show = activeView === 'capture' || activeView === 'studies' || activeView === 'notifications'
+                || activeView === 'area-hub' || activeView === 'login' || activeView === 'admin-home'
+                || activeView === 'tmo-home' || activeView === 'wtl-home';
             btn.classList.toggle('hidden', !show);
             btn.classList.toggle('flex', show);
             if (label) {
-                if (activeView === 'capture' && navStack.length && navStack[navStack.length - 1] === 'studies') {
+                if (activeView === 'area-hub') {
+                    label.textContent = sessionContext.fromOpsHub ? 'OpsHome' : 'Map';
+                } else if (activeView === 'login') label.textContent = 'Back';
+                else if (activeView === 'capture' && navStack.length && navStack[navStack.length - 1] === 'studies') {
                     label.textContent = 'Studies';
-                } else if (activeView === 'capture' || activeView === 'studies' || activeView === 'notifications') {
-                    label.textContent = 'Home';
+                } else if (activeView === 'capture') {
+                    label.textContent = 'OpsHome';
+                } else if (activeView === 'studies') {
+                    label.textContent = sessionContext.areaId ? 'Timer' : 'Map';
+                } else if (activeView === 'notifications') {
+                    label.textContent = 'Back';
                 } else {
                     label.textContent = 'Back';
                 }
             }
+        }
+
+        // ---------- Phase 1: Shop map + area hub ----------
+        function showShopMap(options = {}) {
+            // Never TimeTrack Plant Floor — OpsHome is the plant map
+            if (goOpsHome()) return;
+            const { pushHistory = true } = options;
+            switchView('shop-map', { pushHistory });
+            renderShopMap();
+            updateSessionContextChip();
+            maybeShowFirstVisitNote();
+        }
+
+        function renderShopMap() {
+            if (!shopLayout) shopLayout = getDefaultShopLayout();
+            const plantEl = document.getElementById('shop-map-plant-name');
+            const noteEl = document.getElementById('shop-map-note');
+            const stage = document.getElementById('shop-map-stage');
+            const list = document.getElementById('shop-map-dept-list');
+            if (plantEl) plantEl.textContent = shopLayout.plantName || 'Plant Floor';
+            if (noteEl) noteEl.textContent = shopLayout.mapNote || '';
+
+            if (stage) {
+                const depts = shopLayout.departments || [];
+                stage.innerHTML = depts.map(dept => {
+                    const m = dept.map || { x: 0, y: 0, w: 20, h: 20 };
+                    const areaCount = (dept.areas || []).length;
+                    const studyCount = (dept.areas || []).reduce((n, a) => n + countStudiesForArea(a), 0);
+                    return `
+                        <button type="button"
+                            class="shop-map-zone"
+                            style="left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%;--zone-color:${dept.color || '#71717a'}"
+                            onclick="selectDepartmentFromMap('${escapeHtml(dept.id)}')"
+                            aria-label="${escapeHtml(dept.name)} — ${areaCount} areas">
+                            <span class="shop-map-zone-name">${escapeHtml(dept.name)}</span>
+                            <span class="shop-map-zone-meta">${areaCount} area${areaCount === 1 ? '' : 's'} · ${studyCount} stud${studyCount === 1 ? 'y' : 'ies'}</span>
+                        </button>`;
+                }).join('');
+            }
+
+            if (list) {
+                list.innerHTML = (shopLayout.departments || []).map(dept => {
+                    const areasHtml = (dept.areas || []).map(areaId => {
+                        const n = countStudiesForArea(areaId);
+                        return `<button type="button" onclick="selectAreaFromMap('${escapeHtml(dept.id)}','${escapeHtml(areaId)}')"
+                            class="shop-area-chip min-h-[48px] px-4 py-2.5 rounded-2xl border border-zinc-700 bg-zinc-900 hover:border-amber-500 text-left flex flex-col justify-center">
+                            <span class="font-mono font-semibold text-sm text-white">${escapeHtml(areaId)}</span>
+                            <span class="text-[11px] text-zinc-500">${n} stud${n === 1 ? 'y' : 'ies'}</span>
+                        </button>`;
+                    }).join('');
+                    return `
+                        <section class="mb-5">
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${dept.color || '#71717a'}"></span>
+                                <h3 class="font-display text-lg">${escapeHtml(dept.name)}</h3>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">${areasHtml || '<p class="text-zinc-500 text-sm col-span-full">No areas yet</p>'}</div>
+                        </section>`;
+                }).join('');
+            }
+        }
+
+        function selectDepartmentFromMap(deptId) {
+            const dept = getDepartmentById(deptId);
+            if (!dept) return;
+            // Zoom into department: if single area, open it; else scroll list focus / open first area picker
+            const areaList = dept.areas || [];
+            if (areaList.length === 1) {
+                selectAreaFromMap(deptId, areaList[0]);
+                return;
+            }
+            // Multi-area: open a lightweight dept zoom using first area hub with sibling chips
+            sessionContext.departmentId = deptId;
+            sessionContext.areaId = null;
+            saveSessionContext();
+            showDepartmentPick(deptId);
+        }
+
+        function showDepartmentPick(deptId) {
+            const dept = getDepartmentById(deptId);
+            if (!dept) return;
+            // Reuse area-hub shell as department picker
+            switchView('area-hub');
+            const title = document.getElementById('area-hub-title');
+            const sub = document.getElementById('area-hub-sub');
+            const badge = document.getElementById('area-hub-dept-badge');
+            const stats = document.getElementById('area-hub-stats');
+            const actions = document.getElementById('area-hub-actions');
+            const siblings = document.getElementById('area-hub-siblings');
+            if (badge) {
+                badge.textContent = dept.name;
+                badge.style.borderColor = dept.color || '#71717a';
+                badge.style.color = dept.color || '#f4f4f5';
+            }
+            if (title) title.textContent = dept.name;
+            if (sub) sub.textContent = 'Select a cell / area in this department';
+            if (stats) {
+                const total = (dept.areas || []).reduce((n, a) => n + countStudiesForArea(a), 0);
+                stats.innerHTML = `<span class="text-zinc-400">${(dept.areas || []).length} areas</span> · <span class="text-zinc-400">${total} studies</span>`;
+            }
+            if (actions) {
+                actions.innerHTML = `<p class="text-sm text-zinc-500 col-span-full">Tap an area below to open its hub.</p>`;
+            }
+            if (siblings) {
+                siblings.innerHTML = (dept.areas || []).map(areaId => {
+                    const n = countStudiesForArea(areaId);
+                    return `<button type="button" onclick="selectAreaFromMap('${escapeHtml(dept.id)}','${escapeHtml(areaId)}')"
+                        class="min-h-[56px] px-4 py-3 rounded-2xl border-2 border-zinc-700 bg-zinc-900 hover:border-amber-500 text-left">
+                        <div class="font-mono font-semibold text-white">${escapeHtml(areaId)}</div>
+                        <div class="text-xs text-zinc-500 mt-0.5">${n} stud${n === 1 ? 'y' : 'ies'} on this device</div>
+                    </button>`;
+                }).join('') || '<p class="text-zinc-500 text-sm">No areas configured</p>';
+            }
+            updateSessionContextChip();
+        }
+
+        function selectAreaFromMap(deptId, areaId) {
+            sessionContext.departmentId = deptId || findDepartmentForArea(areaId)?.id || null;
+            sessionContext.areaId = ensureAreaRegistered(areaId) || areaId;
+            sessionContext.fromOpsHub = false;
+            saveSessionContext();
+            // Home for a cell is the timer, not the area hub menu
+            showAreaTimerHome({ forceFresh: true });
+        }
+
+        function showAreaHub(options = {}) {
+            if (goOpsHome()) return;
+            const { pushHistory = true } = options;
+            if (!sessionContext.areaId) {
+                showShopMap({ pushHistory: false });
+                return;
+            }
+            switchView('area-hub', { pushHistory });
+            renderAreaHub();
+            updateSessionContextChip();
+        }
+
+        function renderAreaHub() {
+            const areaId = sessionContext.areaId;
+            const dept = findDepartmentForArea(areaId) || getDepartmentById(sessionContext.departmentId);
+            const title = document.getElementById('area-hub-title');
+            const sub = document.getElementById('area-hub-sub');
+            const badge = document.getElementById('area-hub-dept-badge');
+            const stats = document.getElementById('area-hub-stats');
+            const actions = document.getElementById('area-hub-actions');
+            const siblings = document.getElementById('area-hub-siblings');
+            const count = countStudiesForArea(areaId);
+            const approved = studies.filter(s => (s.area || s.ownerCell) === areaId && getStudyStatus(s) === 'approved').length;
+            const draft = studies.filter(s => (s.area || s.ownerCell) === areaId && getStudyStatus(s) === 'draft').length;
+            const submitted = studies.filter(s => (s.area || s.ownerCell) === areaId && getStudyStatus(s) === 'submitted').length;
+
+            if (badge) {
+                badge.textContent = dept?.name || 'Area';
+                badge.style.borderColor = dept?.color || '#71717a';
+                badge.style.color = dept?.color || '#f4f4f5';
+            }
+            if (title) title.textContent = areaId;
+            if (sub) sub.textContent = 'Area hub — studies, create standard, and tools for this cell';
+            if (stats) {
+                stats.innerHTML = `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-800 text-xs text-zinc-300">${count} total</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/50 text-xs text-emerald-300">${approved} approved</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-950/40 text-xs text-amber-300">${submitted} submitted</span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-800 text-xs text-zinc-400">${draft} draft</span>`;
+            }
+            if (actions) {
+                actions.innerHTML = `
+                    <button type="button" onclick="showAreaTimerHome({ forceFresh: true })" class="dashboard-card col-span-full sm:col-span-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded-3xl p-5 min-h-[72px] text-left border border-amber-400/40">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-stopwatch text-2xl" aria-hidden="true"></i>
+                            <div>
+                                <div class="font-semibold text-lg">Open timer</div>
+                                <div class="text-xs opacity-80 mt-0.5">Home for this cell · start study capture</div>
+                            </div>
+                        </div>
+                    </button>
+                    <button type="button" onclick="requestCreateStandard()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-5 min-h-[72px] text-left">
+                        <i class="fa-solid fa-plus text-amber-400 text-xl mb-2" aria-hidden="true"></i>
+                        <div class="font-semibold">Create standard</div>
+                        <div class="text-xs text-zinc-500 mt-1">Sign-in required · timers unchanged</div>
+                    </button>
+                    <button type="button" onclick="openAreaStudies()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-5 min-h-[72px] text-left">
+                        <i class="fa-solid fa-folder-open text-amber-400 text-xl mb-2" aria-hidden="true"></i>
+                        <div class="font-semibold">Studies in this area</div>
+                        <div class="text-xs text-zinc-500 mt-1">Browse / view docs · ${count} on device</div>
+                    </button>
+                    <button type="button" onclick="requestOpenSettings()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-emerald-500 rounded-3xl p-5 min-h-[72px] text-left">
+                        <i class="fa-solid fa-sliders text-emerald-400 text-xl mb-2" aria-hidden="true"></i>
+                        <div class="font-semibold">Settings</div>
+                        <div class="text-xs text-zinc-500 mt-1">Admin only · plant config</div>
+                    </button>`;
+            }
+            if (siblings && dept) {
+                const others = (dept.areas || []).filter(a => a !== areaId);
+                if (others.length) {
+                    siblings.innerHTML = `
+                        <div class="text-[10px] text-zinc-500 tracking-widest uppercase mb-2">Other areas in ${escapeHtml(dept.name)}</div>
+                        <div class="flex flex-wrap gap-2">${others.map(a =>
+                            `<button type="button" onclick="selectAreaFromMap('${escapeHtml(dept.id)}','${escapeHtml(a)}')" class="min-h-[44px] px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-amber-500 font-mono text-sm">${escapeHtml(a)}</button>`
+                        ).join('')}</div>`;
+                } else {
+                    siblings.innerHTML = '';
+                }
+            }
+        }
+
+        function requestCreateStandard() {
+            if (!requireAuth({ type: 'create' })) return;
+            startNewStudyInSessionArea();
+        }
+
+        function requestOpenSettings() {
+            if (!requireAuth({ type: 'settings' })) return;
+            goToAdminHome();
+        }
+
+        function openAreaStudies() {
+            const filter = document.getElementById('studies-area-filter');
+            if (filter && sessionContext.areaId) {
+                // ensure options exist then set
+                populateStudiesAreaFilter();
+                filter.value = sessionContext.areaId;
+            }
+            switchView('studies');
+        }
+
+        function startNewStudyInSessionArea() {
+            if (sessionContext.areaId) {
+                showAreaTimerHome({ forceFresh: true });
+                captureOpenStudyDetailsOnShow = !guidedTourActive;
+                if (captureOpenStudyDetailsOnShow) {
+                    try { openStudyDetailsPanel(); } catch (e) { /* optional */ }
+                }
+                return;
+            }
+            resetCaptureState();
+            captureSessionReadOnly = false;
+            captureOpenStudyDetailsOnShow = !guidedTourActive;
+            const area = currentUser?.assignedCell || '';
+            switchView('capture');
+            setWorkflowMode('elements');
+            populateCaptureAreas();
+            const sel = document.getElementById('area-select');
+            if (sel && area && areas.includes(area)) sel.value = area;
+            if ((currentUser?.role === 'TMO' || currentUser?.role === 'FACILITATOR') && currentUser.assignedCell) {
+                if (sel) sel.value = currentUser.assignedCell;
+            }
+            renderLaps();
+            updateCopyTemplateButtonVisibility();
+            updateLinkStudiesButtonVisibility();
+            updateCaptureContextChip();
+            syncCaptureMetaReadOnly();
+        }
+
+        function goToAdminHome() {
+            if (!can('openSettings', currentUser)) {
+                openLoginPortal({ type: 'settings' });
+                return;
+            }
+            clearNavStack();
+            document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+            document.getElementById('view-admin-home')?.classList.remove('hidden');
+            updateHeaderBackButton('admin-home');
+            applyDensity();
+            syncNotificationBadge();
         }
 
         function getOpenOverlayId() {
@@ -3028,20 +4687,41 @@
         function navigateBack() {
             if (closeOpenOverlay()) return;
             const current = getCurrentView();
+            if (current === 'login') {
+                cancelLoginPortal();
+                return;
+            }
+            // Never TimeTrack Plant Floor / in-app area map — OpsHome is the directory
+            if (
+                current === 'capture' ||
+                current === 'area-hub' ||
+                current === 'shop-map'
+            ) {
+                goOpsHome();
+                return;
+            }
             const prev = navStack.pop();
             if (prev && NAVIGABLE_VIEWS.has(prev)) {
+                if (prev === 'shop-map' || prev === 'area-hub') {
+                    goOpsHome();
+                    return;
+                }
                 switchView(prev, { pushHistory: false });
                 return;
             }
             clearNavStack();
-            if (current === 'capture' || current === 'studies') {
-                goToRoleHome();
+            if (current === 'admin-home' || current === 'tmo-home' || current === 'wtl-home') {
+                showPrimaryHome({ pushHistory: false });
+                return;
+            }
+            if (current === 'studies' || current === 'notifications') {
+                showPrimaryHome({ pushHistory: false });
             }
         }
 
         function isSwipeBackEligible() {
             const view = getCurrentView();
-            return view === 'capture' || view === 'studies';
+            return view === 'capture' || view === 'studies' || view === 'area-hub';
         }
 
         function bindSwipeBackNavigation() {
@@ -3067,42 +4747,19 @@
             document.addEventListener('touchend', () => { swipeBackTouch.tracking = false; }, { passive: true });
         }
 
+        /** Primary home is the cell timer when an area is selected; shop map otherwise. */
         function goToRoleHome() {
             clearNavStack();
-            if (!currentUser) {
-                document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
-                document.getElementById('view-login').classList.remove('hidden');
-                maybeShowFirstVisitNote();
-                return;
-            }
-
-            document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
-
-            if (currentUser.role === 'ADMIN') {
-                document.getElementById('view-admin-home').classList.remove('hidden');
-            } else if (currentUser.role === 'TMO') {
-                document.getElementById('view-tmo-home').classList.remove('hidden');
-                const tmoNameEl = document.getElementById('tmo-name');
-                const tmoCellEl = document.getElementById('tmo-cell');
-                if (tmoNameEl) tmoNameEl.textContent = currentUser.name;
-                if (tmoCellEl) tmoCellEl.textContent = currentUser.assignedCell || 'None';
+            if (currentUser?.role === 'TMO' || currentUser?.role === 'FACILITATOR') {
                 maybeCreateDraftReminders();
-            } else if (currentUser.role === 'WTL') {
-                document.getElementById('view-wtl-home').classList.remove('hidden');
-                const wtlAreasEl = document.getElementById('wtl-areas');
-                const wtlPendingEl = document.getElementById('wtl-pending-count');
-                if (wtlAreasEl) wtlAreasEl.textContent = (currentUser.assignedCells || []).join(', ') || 'None';
+            }
+            if (currentUser?.role === 'WTL' || currentUser?.role === 'CI') {
                 maybeCreateWtlStaleSubmittedAlerts();
                 maybeCreateWtlApprovalNudges();
-                if (wtlPendingEl) {
-                    const pending = studies.filter(s => getStudyStatus(s) === 'submitted' && canApproveStudy(currentUser, s)).length;
-                    wtlPendingEl.textContent = pending > 0 ? `${pending} pending approval${pending === 1 ? '' : 's'}` : 'No pending approvals';
-                }
-            } else if (currentUser.role === 'OPERATOR') {
-                document.getElementById('view-operator-home').classList.remove('hidden');
             }
             applyDensity();
             syncNotificationBadge();
+            showPrimaryHome({ pushHistory: false });
             refreshGuidedTourIfActive();
         }
 
@@ -3141,9 +4798,10 @@
         }
 
         function onStationChange() {
-            if (isReadOnlyMode()) return;
-            persistCaptureStudyFields();
             updateCaptureContextChip();
+            // Allow station typing from OpsHub even if other capture gates are strict
+            if (isReadOnlyMode() && !isOpsHubCellContext()) return;
+            persistCaptureStudyFields();
         }
 
         function getCaptureMetaFields() {
@@ -3579,20 +5237,25 @@
 
         function syncCaptureMetaReadOnly() {
             const readOnly = isReadOnlyMode();
+            // Station is always editable in OpsHub cell context (setup before timing)
+            const stationReadOnly = readOnly && !isOpsHubCellContext();
             ['station-input', 'study-observed-operator', 'study-part-number', 'study-goal-study-sec', 'study-goal-process-sec',
                 'study-name', 'study-date', 'study-shift', 'study-shift-custom', 'allowance-input',
                 'scada-line-tag', 'scada-station-tag', 'scada-cycle-complete-tag', 'scada-part-count-tag'].forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
-                el.disabled = readOnly;
-                el.classList.toggle('opacity-60', readOnly);
-                el.classList.toggle('cursor-not-allowed', readOnly);
+                const lock = id === 'station-input' ? stationReadOnly : readOnly;
+                el.disabled = lock;
+                el.classList.toggle('opacity-60', lock);
+                el.classList.toggle('cursor-not-allowed', lock);
             });
             const areaSel = document.getElementById('area-select');
             if (areaSel) {
-                areaSel.disabled = readOnly;
-                areaSel.classList.toggle('opacity-60', readOnly);
-                areaSel.classList.toggle('cursor-not-allowed', readOnly);
+                // From OpsHub: keep cell fixed to deep-link; station stays free
+                const lockArea = readOnly || isOpsHubCellContext();
+                areaSel.disabled = lockArea;
+                areaSel.classList.toggle('opacity-60', lockArea);
+                areaSel.classList.toggle('cursor-not-allowed', lockArea);
             }
             updateLinkStudiesButtonVisibility();
             renderLinkedStudiesPanel();
@@ -4617,7 +6280,8 @@
             if (mobileBar) mobileBar.classList.toggle('hidden', !show || !captureVisible);
             if (captureView) captureView.classList.toggle('capture-finalize-pad', show && captureVisible);
 
-            const canSubmit = !readOnly && currentUser && (currentUser.role === 'TMO' || currentUser.role === 'ADMIN');
+            const studyForGate = captureStudyId ? studies.find(s => s.id === captureStudyId) : null;
+            const canSubmit = !readOnly && currentUser && can('submit', currentUser, studyForGate || undefined);
             if (submitBtn) submitBtn.classList.toggle('hidden', !canSubmit || !hasData);
             if (mobileSubmitBtn) mobileSubmitBtn.classList.toggle('hidden', !canSubmit || !hasData);
         }
@@ -4850,6 +6514,7 @@
                 return;
             }
             if (cycleElementLapIndex >= laps.length) return;
+            if (!recordGuardAllows('element-lap-btn')) return;
 
             const currentElapsed = getMainTimerElapsed();
             const splitTime = currentElapsed - cycleElementLapAnchor;
@@ -4866,8 +6531,8 @@
             updateCycleElementLapUI();
             saveToStorage();
             refreshTAKT();
-            flashRecordElementButton(document.getElementById('element-lap-btn'));
-            triggerCaptureHaptic('element');
+            markRecordGuard('element-lap-btn');
+            confirmCaptureFeel(document.getElementById('element-lap-btn'), 'element');
         }
 
         function recordCycleTime() {
@@ -4924,7 +6589,7 @@
                 updateStats();
             }
 
-            triggerCaptureHaptic('cycle');
+            if (!triggerCaptureHaptic('cycle')) triggerCaptureClick();
         }
 
         function handleLapButton() {
@@ -4932,12 +6597,13 @@
 
             if (workflowMode === 'elements') {
                 if (!isRunning || elementsDefineFinalized) return;
+                if (!recordGuardAllows('lap-btn')) return;
                 const splitTime = getPendingElementsSplitMs();
                 if (splitTime <= 0) return;
                 pushElementsModeLapFromSplit(splitTime);
                 renderLaps();
-                flashRecordElementButton(document.getElementById('lap-btn'));
-                triggerCaptureHaptic('element');
+                markRecordGuard('lap-btn');
+                confirmCaptureFeel(document.getElementById('lap-btn'), 'element');
             } else {
                 recordCycleTime();
             }
@@ -4978,6 +6644,21 @@
         function finalizeAndSaveStudy(submitForApproval = false) {
             if (isReadOnlyMode()) {
                 showToast('Read-only — cannot save changes.', 'warn');
+                return;
+            }
+            const existingForGate = captureStudyId ? studies.find(s => s.id === captureStudyId) : null;
+            if (submitForApproval) {
+                if (!can('submit', currentUser, existingForGate || undefined)) {
+                    showToast(canDenialReason('submit', currentUser, existingForGate || undefined), 'warn');
+                    return;
+                }
+            } else if (existingForGate) {
+                if (!can('editStudy', currentUser, existingForGate) && !can('timeCapture', currentUser, existingForGate)) {
+                    showToast(canDenialReason('editStudy', currentUser, existingForGate), 'warn');
+                    return;
+                }
+            } else if (currentUser && !can('createStudy', currentUser)) {
+                showToast(canDenialReason('createStudy', currentUser), 'warn');
                 return;
             }
             const area = document.getElementById('area-select').value || 'Unspecified';
@@ -5069,23 +6750,51 @@
             }
 
             let savedStudyId = null;
+            let demotedFromApproved = false;
             if (captureStudyId) {
                 const idx = studies.findIndex(s => s.id === captureStudyId);
                 if (idx >= 0) {
                     const prior = studies[idx];
+                    const priorStatus = prior.status || 'draft';
+                    // Unapproved ≠ released: material edit of an approved study drops approval
+                    // unless this save is itself a re-submit for approval.
+                    let nextStatus = priorStatus;
+                    let nextSubmittedAt = prior.submittedAt;
+                    let clearApprovalMeta = false;
+                    if (submitForApproval) {
+                        nextStatus = 'submitted';
+                        nextSubmittedAt = new Date().toISOString();
+                        clearApprovalMeta = true;
+                    } else if (priorStatus === 'approved') {
+                        nextStatus = 'draft';
+                        nextSubmittedAt = null;
+                        clearApprovalMeta = true;
+                        demotedFromApproved = true;
+                    } else {
+                        nextStatus = priorStatus || 'draft';
+                    }
                     studies[idx] = {
                         ...prior,
                         ...studyPayload,
-                        status: submitForApproval ? 'submitted' : (prior.status || 'draft'),
-                        submittedAt: submitForApproval ? new Date().toISOString() : prior.submittedAt,
+                        status: nextStatus,
+                        submittedAt: nextSubmittedAt,
                         history: prior.history || [],
-                        ...(submitForApproval ? {
+                        ...(clearApprovalMeta ? {
+                            approvedAt: null,
+                            approvedBy: null,
                             lastRejectionReason: null,
                             rejectedAt: null,
                             rejectedBy: null
                         } : {})
                     };
                     if (isIgnitionReadyMode() && !studyPayload.scadaMapping) delete studies[idx].scadaMapping;
+                    if (demotedFromApproved) {
+                        appendStudyHistory(
+                            studies[idx],
+                            'returned_to_draft',
+                            `Edited after approval by ${currentUser?.name || 'user'} — requires re-approval before release`
+                        );
+                    }
                     savedStudyId = captureStudyId;
                 }
             } else {
@@ -5109,9 +6818,13 @@
             }
             saveToStorage();
             syncNotificationBadge();
-            showToast(submitForApproval
-                ? 'Study submitted for WTL approval!'
-                : 'Study saved with standard times and history tracking!', 'success');
+            if (submitForApproval) {
+                showToast('Study submitted for WTL approval!', 'success');
+            } else if (demotedFromApproved) {
+                showToast('Saved as draft — approved standard was edited and needs re-approval.', 'warn');
+            } else {
+                showToast('Study saved with standard times and history tracking!', 'success');
+            }
             goToRoleHome();
         }
 
@@ -5134,7 +6847,8 @@
         }
 
         function canBulkApproveStudies(user) {
-            return !!user && (user.role === 'WTL' || user.role === 'ADMIN');
+            // Role gate only; per-study scope still via can('approve') / canApproveStudy
+            return !!user && (user.role === 'WTL' || user.role === 'CI' || user.role === 'ADMIN');
         }
 
         function getPendingBulkApprovalStudyIds() {
@@ -5161,8 +6875,8 @@
                 if (!quiet) showToast(formatCompositeApprovalBlockers(childApproval), 'warn');
                 return { ok: false, reason: 'composite', study };
             }
-            if (!canApproveStudy(currentUser, study)) {
-                if (!quiet) showToast('You do not have permission to approve this study.', 'warn');
+            if (!can('approve', currentUser, study)) {
+                if (!quiet) showToast(canDenialReason('approve', currentUser, study), 'warn');
                 return { ok: false, reason: 'permission', study };
             }
             study.status = 'approved';
@@ -5184,6 +6898,120 @@
             return { ok: true, study };
         }
 
+        /**
+         * PlantForge P3: export rate for OpsMap staffing.
+         * R = 3600 / WACT_sec (units per op per hour). Does not change timer math.
+         */
+        function buildStdworkSnapshotFact(study) {
+            if (!study) return null;
+            const wactMs = typeof getStudyWACT === 'function' ? getStudyWACT(study) : 0;
+            let wactSec = 0;
+            if (study.metrics && Number(study.metrics.wactSec) > 0) {
+                wactSec = Number(study.metrics.wactSec);
+            } else if (wactMs > 0) {
+                wactSec = Math.round(wactMs / 1000);
+            }
+            const unitsPerOpPerHour = wactSec > 0 ? 3600 / wactSec : 0;
+            const cellLabel = study.area || study.ownerCell || '';
+            const stationLabel = study.station || '';
+            return {
+                schema: 'PlantFact.v1',
+                factId: `stdwork-${study.id}-${Date.now().toString(36)}`,
+                factType: 'stdwork.snapshot',
+                plantId: 'plant-local',
+                hierarchy: {
+                    areaId: cellLabel || null,
+                    cellId: cellLabel || null,
+                    stationId: stationLabel || null
+                },
+                labels: {
+                    cell: cellLabel || null,
+                    station: stationLabel || null
+                },
+                producedBy: 'timetrack',
+                producedAt: new Date().toISOString(),
+                workspaceId: sessionContext.workspaceId || null,
+                payload: {
+                    studyId: study.id,
+                    studyName: study.studyName || 'Untitled',
+                    status: 'approved',
+                    unitsPerOpPerHour: unitsPerOpPerHour > 0
+                        ? Math.round(unitsPerOpPerHour * 1000) / 1000
+                        : 0,
+                    rateUnit: 'units/op/hour',
+                    standardTimeSecPerUnit: wactSec > 0 ? wactSec : null,
+                    wactMs: wactMs > 0 ? wactMs : null,
+                    orTarget: 1.0,
+                    crewSizeAssumed: 1,
+                    methodNotes: null,
+                    approvedBy: study.approvedBy || null,
+                    approvedAt: study.approvedAt || null,
+                    workspaceId: sessionContext.workspaceId || null
+                },
+                links: {
+                    openInApp: null
+                }
+            };
+        }
+
+        function emitStdworkSnapshot(study, options = {}) {
+            const { quiet = false } = options;
+            const fact = buildStdworkSnapshotFact(study);
+            if (!fact) return null;
+            const R = fact.payload.unitsPerOpPerHour;
+            if (!(R > 0)) {
+                if (!quiet) {
+                    showToast('Approved — no WACT rate to export for OpsHub staffing yet', 'info');
+                }
+                return null;
+            }
+
+            // Persist on this origin (TimeTrack file:// or hosted)
+            try {
+                let bag = { schema: 'StdworkBag.v1', snapshots: [] };
+                const raw = localStorage.getItem(PLANTFORGE_STDWORK_FACTS_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.snapshots)) bag = parsed;
+                }
+                const cellKey = String(fact.labels.cell || '').toUpperCase();
+                const stKey = String(fact.labels.station || '').toLowerCase();
+                bag.snapshots = (bag.snapshots || []).filter((s) => {
+                    const c = String(s.labels?.cell || '').toUpperCase();
+                    const st = String(s.labels?.station || '').toLowerCase();
+                    return !(c === cellKey && st === stKey);
+                });
+                bag.snapshots.push(fact);
+                bag.updatedAt = new Date().toISOString();
+                localStorage.setItem(PLANTFORGE_STDWORK_FACTS_KEY, JSON.stringify(bag));
+            } catch (_) { /* quota / private mode */ }
+
+            // Bridge to OpsHub when opened from hub (needs window.opener — no noopener)
+            try {
+                if (window.opener && !window.opener.closed) {
+                    window.opener.postMessage(
+                        {
+                            source: 'timetrack',
+                            type: 'plantforge.fact',
+                            factType: 'stdwork.snapshot',
+                            fact
+                        },
+                        '*'
+                    );
+                }
+            } catch (_) { /* cross-origin policy */ }
+
+            if (!quiet) {
+                const cell = fact.labels.cell || 'cell';
+                const st = fact.labels.station || 'station';
+                showToast(
+                    `OpsHub rate: ${R.toFixed(1)} u/op/h · ${cell} · ${st}`,
+                    'success'
+                );
+            }
+            return fact;
+        }
+
         function finalizeStudyApprovalUi(studyId) {
             saveToStorage();
             renderNotificationsPanel();
@@ -5200,6 +7028,7 @@
             if (!result.ok) return;
             finalizeStudyApprovalUi(studyId);
             showToast('Study approved.', 'success');
+            emitStdworkSnapshot(result.study);
             maybeAutoDownloadScadaHandoff(result.study);
         }
 
@@ -5224,6 +7053,12 @@
             });
 
             if (approved > 0) {
+                ids.forEach(id => {
+                    const study = studies.find(s => s.id === id);
+                    if (study && getStudyStatus(study) === 'approved') {
+                        emitStdworkSnapshot(study, { quiet: true });
+                    }
+                });
                 saveToStorage();
                 renderNotificationsPanel();
                 renderStudiesList();
@@ -5248,8 +7083,8 @@
         function openRejectStudyModal(studyId) {
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
-            if (!canRejectStudy(currentUser, study)) {
-                showToast('You do not have permission to reject this study.', 'warn');
+            if (!can('reject', currentUser, study)) {
+                showToast(canDenialReason('reject', currentUser, study), 'warn');
                 return;
             }
             pendingRejectStudyId = studyId;
@@ -5285,8 +7120,8 @@
         function rejectStudy(studyId, reason) {
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
-            if (!canRejectStudy(currentUser, study)) {
-                showToast('You do not have permission to reject this study.', 'warn');
+            if (!can('reject', currentUser, study)) {
+                showToast(canDenialReason('reject', currentUser, study), 'warn');
                 return;
             }
             const trimmedReason = (reason || '').trim();
@@ -5329,9 +7164,8 @@
             const study = studies.find(s => s.id === studyId);
             if (!study) return;
 
-            const isOwner = currentUser.role === 'TMO' && study.ownerCell === currentUser.assignedCell;
-            if (currentUser.role !== 'ADMIN' && !isOwner) {
-                showToast('You do not have permission to delete this study.', 'warn');
+            if (!can('deleteStudy', currentUser, study)) {
+                showToast(canDenialReason('deleteStudy', currentUser, study), 'warn');
                 return;
             }
 
@@ -5343,8 +7177,8 @@
 
             pendingDeleteStudyId = studyId;
 
-            if (currentUser.role === 'TMO') {
-                // TMO must provide reason
+            if (currentUser.role === 'TMO' || currentUser.role === 'FACILITATOR') {
+                // Capture roles must provide reason
                 const modal = document.getElementById('delete-reason-modal');
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
@@ -5352,7 +7186,7 @@
                 document.getElementById('delete-reason-input').focus();
             } else {
                 if (confirm('Move this study to the Admin Audit Log for recovery?')) {
-                    performSoftDelete(studyId, 'Deleted by Admin (no reason provided)');
+                    performSoftDelete(studyId, `Deleted by ${getRoleLabel(currentUser.role)} (no reason provided)`);
                 }
             }
         }
@@ -5466,10 +7300,10 @@
             return notifications.filter(n => {
                 if (isNotificationDismissedForUser(n, user)) return false;
                 if (!notificationMatchesUserPrefs(n, user)) return false;
-                if (user.role === 'ADMIN') return true;
+                if (user.role === 'ADMIN' || user.role === 'CI') return true;
                 if (n.forRole === 'WTL' && user.role === 'WTL') return userHasAreaAccess(user, n.area);
-                if (n.forRole === 'TMO' && user.role === 'TMO') {
-                    return !n.forCell || n.forCell === user.assignedCell;
+                if (n.forRole === 'TMO' && (user.role === 'TMO' || user.role === 'FACILITATOR')) {
+                    return !n.forCell || areasMatch(n.forCell, user.assignedCell);
                 }
                 return false;
             }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -5802,9 +7636,11 @@
                 showToast('Enter a message for your TMOs.', 'warn');
                 return;
             }
-            const tmoCount = users.filter(u => u.role === 'TMO' && u.assignedCell === area).length;
+            const tmoCount = users.filter(u =>
+                u.role === 'TMO' && areasMatch(u.assignedCell, area)
+            ).length;
             if (!tmoCount) {
-                showToast(`No TMOs are assigned to . Add assignments in Workspace Setup first.`, 'warn');
+                showToast(`No TMOs are assigned to ${area}. Add assignments in Workspace Setup first.`, 'warn');
                 return;
             }
             notifications.unshift({
@@ -5825,7 +7661,7 @@
         }
 
         function maybeCreateDraftReminders() {
-            if (!currentUser || currentUser.role !== 'TMO' || !currentUser.assignedCell) return;
+            if (!currentUser || (currentUser.role !== 'TMO' && currentUser.role !== 'FACILITATOR') || !currentUser.assignedCell) return;
             const days = notificationSettings.draftReminderDays;
             const cutoff = Date.now() - days * 86400000;
             let added = false;
@@ -5877,7 +7713,7 @@
         function populateStudiesAreaFilter() {
             const sel = document.getElementById('studies-area-filter');
             if (!sel) return;
-            const current = sel.value;
+            const prefer = sel.value || sessionContext.areaId || '';
             sel.innerHTML = '<option value="">All Areas</option>';
             areas.forEach(a => {
                 const opt = document.createElement('option');
@@ -5885,24 +7721,24 @@
                 opt.textContent = a;
                 sel.appendChild(opt);
             });
-            if (current && areas.includes(current)) sel.value = current;
+            if (prefer && areas.includes(prefer)) sel.value = prefer;
         }
 
         function getFilteredStudiesForList() {
             let filtered = studies;
-            if (currentUser?.role === 'TMO' && currentUser.assignedCell) {
-                filtered = studies.filter(s => s.ownerCell === currentUser.assignedCell);
-            }
-            if (currentUser?.role === 'WTL') {
-                const wtlAreas = getUserAreas(currentUser);
-                filtered = studies.filter(s => wtlAreas.includes(s.area || s.ownerCell));
-            }
-
+            // When browsing from an area hub, prefer that area (guest-safe)
             const areaFilter = document.getElementById('studies-area-filter');
             const areaVal = areaFilter ? areaFilter.value : '';
             if (areaVal) {
-                filtered = filtered.filter(s => s.area === areaVal);
+                filtered = filtered.filter(s => studyMatchesArea(s, areaVal));
+            } else if (currentUser?.role === 'TMO' || currentUser?.role === 'FACILITATOR') {
+                if (currentUser.assignedCell) {
+                    filtered = studies.filter(s => studyMatchesArea(s, currentUser.assignedCell));
+                }
+            } else if (currentUser?.role === 'WTL') {
+                filtered = studies.filter(s => userHasAreaAccess(currentUser, studyAreaOf(s)));
             }
+            // CI / ADMIN / guest with no filter: all studies
 
             const searchInput = document.getElementById('studies-search');
             const term = searchInput ? searchInput.value.toLowerCase().trim() : '';
@@ -5928,8 +7764,10 @@
 
             const lineReportBtn = document.getElementById('studies-line-report-btn');
             if (lineReportBtn) {
-                lineReportBtn.classList.toggle('hidden', !currentUser || currentUser.role !== 'ADMIN');
-                if (currentUser?.role === 'ADMIN') lineReportBtn.classList.add('flex');
+                // Full multi-area line report stays Admin for now; can('viewDiagnostics') opens path later for CI/WTL
+                const showLineReport = can('manageLayout', currentUser); // Admin-only plant tool
+                lineReportBtn.classList.toggle('hidden', !showLineReport);
+                if (showLineReport) lineReportBtn.classList.add('flex');
             }
 
             const filtered = getFilteredStudiesForList();
@@ -5940,10 +7778,10 @@
             }
 
             filtered.forEach((study, idx) => {
-                const isOwner = currentUser?.role === 'TMO' && study.ownerCell === currentUser.assignedCell;
-                const canEdit = currentUser && (currentUser.role === 'ADMIN' || isOwner);
-                const canDelete = canEdit;
-                const canApprove = canApproveStudy(currentUser, study);
+                const canEdit = can('editStudy', currentUser, study);
+                const canDelete = can('deleteStudy', currentUser, study);
+                const canApprove = can('approve', currentUser, study);
+                const canExportReleased = can('exportReleased', currentUser, study);
 
                 const div = document.createElement('div');
                 div.className = `studies-card bg-zinc-900 border ${canEdit ? 'border-zinc-700 hover:border-amber-500/50' : 'border-zinc-800'} rounded-3xl p-5 mb-3 transition-colors`;
@@ -5985,7 +7823,7 @@
                                 ${canDelete ? `<button onclick="deleteStudy(${study.id}); event.stopImmediatePropagation()" class="inline-flex items-center justify-center px-3 py-2 bg-red-900/60 hover:bg-red-600 text-red-300 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Delete study (moves to Audit Log for recovery)" aria-label="Delete study"><i class="fa-solid fa-trash"></i></button>` : ''}
                                 <button onclick="openStudyHistoryModal(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-violet-500/20 hover:border-violet-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px] relative" title="View submit / approve / reject history${historyCount ? ` (${historyCount} events)` : ''}" aria-label="Study history"><i class="fa-solid fa-clock-rotate-left text-violet-400"></i>${historyCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 flex items-center justify-center rounded-full bg-violet-600 text-white text-[9px] font-bold">${historyCount > 9 ? '9+' : historyCount}</span>` : ''}</button>
                                 <button onclick="exportStudyJSON(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export this study as JSON" aria-label="Export study as JSON"><i class="fa-solid fa-file-code"></i></button>
-                                ${isIgnitionReadyMode() && getStudyStatus(study) === 'approved' ? `<button onclick="exportScadaHandoff(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-sky-500/20 hover:border-sky-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Download Ignition SCADA handoff JSON" aria-label="Export SCADA handoff"><i class="fa-solid fa-industry text-sky-400"></i></button>` : ''}
+                                ${isIgnitionReadyMode() && canExportReleased ? `<button onclick="exportScadaHandoff(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-sky-500/20 hover:border-sky-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Download Ignition SCADA handoff JSON" aria-label="Export SCADA handoff"><i class="fa-solid fa-industry text-sky-400"></i></button>` : ''}
                                 <button onclick="exportStudyCSV(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-2xl text-xs min-h-[44px] min-w-[44px]" title="Export study as CSV (elements/cycles)" aria-label="Export study as CSV"><i class="fa-solid fa-file-csv"></i></button>
                                 <button ${idx === 0 ? 'id="tour-std-doc-btn" ' : ''}onclick="openStandardizationDocumentFromStudy(${study.id}); event.stopImmediatePropagation();" class="inline-flex items-center justify-center px-3 py-2 bg-zinc-800 hover:bg-amber-500/20 hover:border-amber-500/50 rounded-2xl text-xs border border-transparent min-h-[44px] min-w-[44px]" title="Generate Standardization Document" aria-label="Generate Standardization Document"><i class="fa-solid fa-file-lines text-amber-400"></i></button>
                             </div>
@@ -6130,14 +7968,25 @@
             syncRecordElementButtonChrome();
             syncScadaMappingSectionVisibility();
 
-            if (currentUser) {
-                updateUserInfo();
-                goToRoleHome();
-                syncNotificationBadge();
-                maybeAutoStartGuidedTour();
+            // Phase 1: cold open lands on shop map (no login). Restored session only for gated actions.
+            updateUserInfo();
+            // OpsHub / deep-link: land on timer for cell (TMO+) or studies view (operator/mode=view).
+            applyExternalPlantContext();
+            if (isOpsHubViewMode() && sessionContext.areaId) {
+                // Auth C4: ungated view of completed studies for the cell
+                captureSessionReadOnly = true;
+                openAreaStudies();
             } else {
-                document.getElementById('view-login').classList.remove('hidden');
-                maybeShowFirstVisitNote();
+                showPrimaryHome({ pushHistory: false, forceFresh: true });
+            }
+            syncNotificationBadge();
+            if (currentUser) {
+                if (currentUser.role === 'TMO' || currentUser.role === 'FACILITATOR') maybeCreateDraftReminders();
+                if (currentUser.role === 'WTL' || currentUser.role === 'CI') {
+                    maybeCreateWtlStaleSubmittedAlerts();
+                    maybeCreateWtlApprovalNudges();
+                }
+                maybeAutoStartGuidedTour();
             }
 
             const dateInput = document.getElementById('study-date');
@@ -6220,6 +8069,12 @@
                 closeCaptureFinalizeOverflowMenu();
             }
 
+            if (view === 'shop-map') {
+                renderShopMap();
+            }
+            if (view === 'area-hub') {
+                renderAreaHub();
+            }
             if (view === 'studies') {
                 renderStudiesList();
                 syncNotificationBadge();
@@ -6247,6 +8102,7 @@
                     openStudyDetailsPanel();
                 }
             }
+            updateSessionContextChip();
             refreshGuidedTourIfActive();
         }
 
@@ -6341,29 +8197,13 @@
 
         // ---------- Entry points ----------
         function startNewStudyAsAdmin() {
-            resetCaptureState();
-            captureOpenStudyDetailsOnShow = !guidedTourActive;
-            switchView('capture');
-            setWorkflowMode('elements');
-            populateCaptureAreas();
-            renderLaps();
-            updateCopyTemplateButtonVisibility();
-            updateLinkStudiesButtonVisibility();
-            updateCaptureContextChip();
+            if (!requireAuth({ type: 'create' })) return;
+            startNewStudyInSessionArea();
         }
 
         function startNewStudyAsTMO() {
-            if (!currentUser || currentUser.role !== 'TMO') return;
-            resetCaptureState();
-            const sel = document.getElementById('area-select');
-            if (sel && currentUser.assignedCell) sel.value = currentUser.assignedCell;
-            captureOpenStudyDetailsOnShow = !guidedTourActive;
-            switchView('capture');
-            setWorkflowMode('elements');
-            renderLaps();
-            updateCopyTemplateButtonVisibility();
-            updateLinkStudiesButtonVisibility();
-            updateCaptureContextChip();
+            if (!requireAuth({ type: 'create' })) return;
+            startNewStudyInSessionArea();
         }
 
         function openManageModal(initialTab) {
@@ -6797,7 +8637,10 @@
 
         // ---------- Line Balance & Reporting (ADMIN) ----------
         function openLineReportModal() {
-            if (!currentUser || currentUser.role !== 'ADMIN') return;
+            if (!can('manageLayout', currentUser)) {
+                showToast(canDenialReason('manageLayout', currentUser), 'warn');
+                return;
+            }
             const modal = document.getElementById('line-report-modal');
             const areasEl = document.getElementById('line-report-areas');
             if (!modal || !areasEl) return;
@@ -6866,12 +8709,14 @@
         }
 
         function getLineReportStudies(area) {
-            return studies.filter(s => s.area === area);
+            return studies.filter(s => studyMatchesArea(s, area));
         }
 
         function getLineReportStudiesForAreas(areaList) {
             if (!areaList || areaList.length === 0) return [];
-            return studies.filter(s => areaList.includes(s.area));
+            return studies.filter(s =>
+                areaList.some((a) => studyMatchesArea(s, a))
+            );
         }
 
         function getLineReportStationKeys(stationGroups) {
@@ -7576,6 +9421,7 @@
                 toggleModalTimer();
                 return;
             }
+            if (!recordGuardAllows('modal-record-obs-btn')) return;
             const target = getModalObservationTarget();
             if (!target) return;
             if (!target.observations) target.observations = [];
@@ -7583,8 +9429,8 @@
             renderModalObservations();
             saveToStorage();
             resetModalTimerToZero();
-            flashRecordElementButton(document.getElementById('modal-record-obs-btn'));
-            triggerCaptureHaptic('element');
+            markRecordGuard('modal-record-obs-btn');
+            confirmCaptureFeel(document.getElementById('modal-record-obs-btn'), 'element');
         }
 
         function renderModalObservations() {
@@ -7792,11 +9638,18 @@
             const study = studies.find(s => s.id === id);
             if (!study) return;
 
-            let canEdit = canEditParam;
-            if (currentUser?.role === 'WTL') canEdit = false;
-            if (currentUser?.role === 'TMO' && study.ownerCell && study.ownerCell !== currentUser.assignedCell) {
-                canEdit = false;
+            // Viewing studies is open on the floor; editing requires auth
+            if (canEditParam && !currentUser) {
+                openLoginPortal({ type: 'open-study', studyId: id, canEdit: true });
+                return;
             }
+
+            // Prefer central can('editStudy'); caller intent still respected (view-only if false)
+            let canEdit = false;
+            if (canEditParam && currentUser) {
+                canEdit = can('editStudy', currentUser, study);
+            }
+            captureSessionReadOnly = !canEdit;
 
             resetCaptureState();
 
