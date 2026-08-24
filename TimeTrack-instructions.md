@@ -38,7 +38,7 @@ TimeTrack is a **ChantzMedia PlantForge** app — archetype **`standardized-work
 | Item | Value |
 |------|-------|
 | **Official name** | **TimeTrack** |
-| **Current version** | **v4.1.2** |
+| **Current version** | **v4.2.9** |
 | **PlantForge archetype** | `standardized-work` |
 | **Primary files** | `TimeTrackv4.html` (UI shell, styles, modals) + `timetrack-v4.js` (core logic) |
 | **Compact mark** | **TT** — icons / monogram |

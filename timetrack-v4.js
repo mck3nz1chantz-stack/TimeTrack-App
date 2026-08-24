@@ -1,5 +1,10 @@
 // ============================================================
-//  TimeTrack v4.2.4 - Core Logic (external file)
+//  TimeTrack v4.2.9 - Core Logic (external file)
+//  v4.2.9: Role home populated by area access (write vs view-only); plant directory is OpsHome only
+//  v4.2.8: Dedicated Plant map CTA bar → OpsHome crop; Back returns to timer
+//  v4.2.7: Header OpsHome never closes a panel onto the timer — always navigate to :8770 view=area
+//  v4.2.6: Header Back always leaves for OpsHome area crop (no TT plant floor / area hub)
+//  v4.2.5: Login → new study (permitted cells only); no in-app Plant Floor (OpsHome is the map)
 //  v4.2.4: Phase 2 can(action,user,study) permission API + wire gates
 //  v4.2.3: DebugFix — areasMatch access, approved→draft on edit, safe storage load
 //  Phase 1 shell + OpsHub: home = timer for selected cell/area (map is fallback)
@@ -9,7 +14,7 @@
 //  Soft-alias (labels only): WTL = Manager/Work Team Leader product language
 // ============================================================
 
-        const APP_VERSION = '4.2.4';
+        const APP_VERSION = '4.2.9';
         const APP_NAME = 'TimeTrack';
         const APP_TAGLINE = 'Time study & standardized work';
         /** PlantForge OpsHub: approved rates for staffing (export only — no timer math change) */
@@ -48,7 +53,8 @@
             FACILITATOR: 'Facilitator',
             WTL: 'WTL',
             CI: 'Continuous Improvement',
-            ADMIN: 'Admin'
+            ADMIN: 'Admin',
+            OPERATOR: 'Operator'
         };
 
 // ==================== 1. GLOBAL STATE ====================
@@ -360,8 +366,9 @@
                 const stdMs = getStandardTime(st.avg, allowance);
                 elements.push({
                     order: lap.number || (i + 1),
-                    name: lap.name || `Element ${i + 1}`,
+                    name: formatElementLabel(lap, i),
                     type: 'element',
+                    partNumber: getLapPartNumber(lap) || null,
                     standardMs: stdMs,
                     standardSec: Math.round(stdMs) / 1000,
                     vaCategory: normalizeVaCategory(lap.vaCategory),
@@ -1047,9 +1054,22 @@
             lap.vaCategory = normalizeVaCategory(lap.vaCategory);
             if (lap.keyPoints == null) lap.keyPoints = '';
             if (lap.reasonsWhy == null) lap.reasonsWhy = '';
+            if (lap.partNumber == null) lap.partNumber = '';
+            else lap.partNumber = String(lap.partNumber).trim();
             const goalParsed = parseFloat(lap.goalSec);
             lap.goalSec = goalParsed > 0 ? goalParsed : null;
             return lap;
+        }
+
+        function getLapPartNumber(lap) {
+            return (lap && lap.partNumber ? String(lap.partNumber) : '').trim();
+        }
+
+        function formatElementLabel(lap, fallbackIndex) {
+            const name = (lap && lap.name) ? String(lap.name).trim() : '';
+            const base = name || `Element ${lap?.number || (fallbackIndex != null ? fallbackIndex + 1 : '')}`.trim();
+            const pn = getLapPartNumber(lap);
+            return pn ? `${base} (part: ${pn})` : base;
         }
 
         function parseGoalSecInput(elId) {
@@ -1106,7 +1126,7 @@
         }
 
         function defaultLapStdWorkFields() {
-            return { keyPoints: '', reasonsWhy: '', vaCategory: 'value-added' };
+            return { keyPoints: '', reasonsWhy: '', vaCategory: 'value-added', partNumber: '' };
         }
 
         function computeStudyVaBreakdown(studyOrLaps, allowance) {
@@ -1243,7 +1263,7 @@
 
         function getUserAreas(user) {
             if (!user) return [];
-            if (user.role === 'CI' || user.role === 'ADMIN') {
+            if (user.role === 'CI' || user.role === 'ADMIN' || user.role === 'OPERATOR') {
                 return areas.slice();
             }
             if (user.role === 'WTL') {
@@ -1253,6 +1273,74 @@
                 return [user.assignedCell];
             }
             return [];
+        }
+
+        function resolveAreaInList(areaId) {
+            if (!areaId) return '';
+            const match = areas.find((a) => areasMatch(a, areaId));
+            return match || areaId;
+        }
+
+        /** Areas this session may time / filter — never the full plant if the user is scoped. */
+        function getPermittedAreas() {
+            if (currentUser) {
+                const scoped = getUserAreas(currentUser);
+                if (scoped.length) {
+                    return scoped.map(resolveAreaInList).filter(Boolean);
+                }
+            }
+            if (sessionContext.areaId) return [resolveAreaInList(sessionContext.areaId)];
+            return areas.slice();
+        }
+
+        function applyUserAccessToSession() {
+            if (!currentUser) return;
+            const permitted = getPermittedAreas();
+            if (!permitted.length) return;
+            if (sessionContext.areaId && userHasAreaAccess(currentUser, sessionContext.areaId)) {
+                sessionContext.areaId = resolveAreaInList(sessionContext.areaId);
+            } else {
+                sessionContext.areaId = permitted[0];
+            }
+            const dept = findDepartmentForArea(sessionContext.areaId);
+            if (dept) sessionContext.departmentId = dept.id;
+            saveSessionContext();
+        }
+
+        function getStationsForArea(areaId) {
+            const labels = [];
+            const add = (label) => {
+                const t = String(label || '').trim();
+                if (t && !labels.some((x) => x.toLowerCase() === t.toLowerCase())) labels.push(t);
+            };
+            if (opsHomePlaceTree?.stations && (!areaId || areasMatch(opsHomePlaceTree.areaId, areaId))) {
+                opsHomePlaceTree.stations.forEach((s) => add(s.stationLabel));
+            }
+            try {
+                const bag = loadOpsHomePlaceTreeBag();
+                Object.values(bag || {}).forEach((tree) => {
+                    if (!tree || !Array.isArray(tree.stations)) return;
+                    if (areaId && tree.areaId && !areasMatch(tree.areaId, areaId)) return;
+                    tree.stations.forEach((s) => add(s.stationLabel));
+                });
+            } catch (e) { /* ignore */ }
+            return labels;
+        }
+
+        function syncStationSuggestions() {
+            const input = document.getElementById('station-input');
+            if (!input) return;
+            let dl = document.getElementById('station-suggestions');
+            if (!dl) {
+                dl = document.createElement('datalist');
+                dl.id = 'station-suggestions';
+                input.setAttribute('list', 'station-suggestions');
+                input.parentNode?.appendChild(dl);
+            }
+            const area = document.getElementById('area-select')?.value || sessionContext.areaId;
+            dl.innerHTML = getStationsForArea(area)
+                .map((s) => `<option value="${escapeHtml(s)}"></option>`)
+                .join('');
         }
 
         function userHasAreaAccess(user, area) {
@@ -1851,14 +1939,29 @@
             showToast(`Renamed — pending WTL on OpsHome`, 'success');
         }
 
-        function resolveOpsHubHomeUrl() {
-            if (sessionContext.returnUrl) return sessionContext.returnUrl;
-            // Floor map only — never Architecture Map :8768. No in-app Plant Floor.
-            // Phone Share (:8780 / trycloudflare) must stay on the same origin, not LAN :8770
+        function isTimeTrackHref(href) {
+            if (!href) return true;
+            try {
+                const u = new URL(String(href), window.location.href);
+                const path = String(u.pathname || '').toLowerCase();
+                if (path.includes('timetrack') || path.includes('/__tt')) return true;
+                if (String(u.port) === '8771') return true;
+                if (u.origin === window.location.origin && String(window.location.port) === '8771') {
+                    return true;
+                }
+                return false;
+            } catch (e) {
+                return true;
+            }
+        }
+
+        function opsHomeOriginBase() {
+            // Floor map only — never Architecture Map :8768. Never TimeTrack :8771.
             let base = 'http://127.0.0.1:8770/';
             try {
                 const h = (window.location.hostname || '').toLowerCase();
                 const p = String(window.location.port || '');
+                const proto = window.location.protocol || 'http:';
                 if (
                     p === '8780' ||
                     h.endsWith('.trycloudflare.com') ||
@@ -1866,42 +1969,52 @@
                     h.includes('ngrok')
                 ) {
                     base = window.location.origin.replace(/\/$/, '') + '/';
+                } else if (p === '8771' && h && h !== 'localhost' && h !== '127.0.0.1') {
+                    base = `${proto}//${h}:8770/`;
                 }
             } catch (e) { /* keep studio :8770 */ }
-            try {
-                const u = new URL(base);
-                if (sessionContext.areaId) {
-                    u.searchParams.set('cell', sessionContext.areaId);
-                    u.searchParams.set('view', 'area');
-                }
-                return u.toString();
-            } catch (e) {
-                return base;
+            return base;
+        }
+
+        function resolveOpsHubHomeUrl() {
+            let raw = null;
+            if (sessionContext.returnUrl && !isTimeTrackHref(sessionContext.returnUrl)) {
+                raw = sessionContext.returnUrl;
             }
+            try {
+                const u = new URL(raw || opsHomeOriginBase(), window.location.href);
+                u.hash = '';
+                if (isTimeTrackHref(u.toString())) {
+                    return paintOpsHomeAreaUrl(new URL(opsHomeOriginBase(), window.location.href));
+                }
+                return paintOpsHomeAreaUrl(u);
+            } catch (e) {
+                return opsHomeOriginBase();
+            }
+        }
+
+        function paintOpsHomeAreaUrl(u) {
+            if (sessionContext.areaId) {
+                u.searchParams.set('cell', sessionContext.areaId);
+                u.searchParams.set('view', 'area');
+            } else {
+                u.searchParams.set('view', 'map');
+            }
+            u.searchParams.delete('placeTree');
+            return u.toString();
         }
 
         /** Leave TimeTrack for the OpsHome cell directory (same-tab). */
         function goOpsHome() {
-            let href = resolveOpsHubHomeUrl();
-            if (!href) return false;
-            try {
-                persistOpsHomePlaceTree();
-                if (opsHomePlaceTree && opsHomePlaceTree.stations) {
-                    const u = new URL(href, window.location.href);
-                    u.searchParams.set('placeTree', JSON.stringify(opsHomePlaceTree));
-                    if (sessionContext.workspaceId) {
-                        u.searchParams.set('workspaceId', sessionContext.workspaceId);
-                    }
-                    href = u.toString();
-                }
-            } catch (e) { /* keep href */ }
-            window.location.assign(href);
+            const href = resolveOpsHubHomeUrl();
+            if (!href || isTimeTrackHref(href)) return false;
+            try { persistOpsHomePlaceTree(); } catch (e) { /* ignore */ }
+            window.location.replace(href);
             return true;
         }
 
         function onHeaderContextChip() {
-            if (goOpsHome()) return;
-            showAreaHub();
+            goOpsHome();
         }
 
         const FLOOR_APPS = [
@@ -1990,36 +2103,40 @@
         }
 
         function updateOpsHubHomeCta() {
-            const btn = document.getElementById('header-opshub-btn');
-            if (!btn) return;
             document.body.classList.toggle('from-opshub', !!sessionContext.fromOpsHub);
-            const href = resolveOpsHubHomeUrl();
-            if (href) {
-                btn.classList.remove('hidden');
-                btn.classList.add('inline-flex');
-                btn.href = href;
-                btn.title = 'OpsHome — return to cell directory';
-                const label = document.getElementById('header-opshub-label');
-                if (label) {
-                    label.textContent = sessionContext.areaId
-                        ? `OpsHome · ${sessionContext.areaId}`
-                        : 'OpsHome';
-                }
-                const chip = document.getElementById('header-context-chip');
-                if (chip && sessionContext.fromOpsHub) {
-                    chip.title = 'OpsHome — cell directory';
-                }
-                const fullMap = document.getElementById('area-hub-full-map');
-                if (fullMap) fullMap.classList.toggle('hidden', !!sessionContext.fromOpsHub);
-                const appsBtn = document.getElementById('header-apps-btn');
-                if (appsBtn) {
-                    appsBtn.classList.remove('hidden');
-                    appsBtn.classList.add('inline-flex');
-                    bindFloorAppDir();
-                }
-            } else {
-                btn.classList.add('hidden');
-                btn.classList.remove('inline-flex');
+            const href = resolveOpsHubHomeUrl() || opsHomeOriginBase();
+            const cell = sessionContext.areaId || '';
+            const title = cell
+                ? `Plant map — ${cell} directory and filters`
+                : 'Plant map — directory and filters';
+            const shortLabel = cell ? `Plant map · ${cell}` : 'Plant map';
+            const headerBtn = document.getElementById('header-opshub-btn');
+            if (headerBtn) {
+                headerBtn.href = href;
+                headerBtn.title = title;
+            }
+            const barLink = document.getElementById('map-dir-cta-link');
+            if (barLink) {
+                barLink.href = href;
+                barLink.title = title;
+            }
+            const headerLabel = document.getElementById('header-opshub-label');
+            if (headerLabel) headerLabel.textContent = 'Plant map';
+            const barLabel = document.getElementById('map-dir-cta-label');
+            if (barLabel) barLabel.textContent = shortLabel;
+            const barHint = document.getElementById('map-dir-cta-hint');
+            if (barHint) barHint.textContent = cell
+                ? 'Filters · other apps for this cell'
+                : 'Open the shop map directory';
+            const chip = document.getElementById('header-context-chip');
+            if (chip) chip.title = title;
+            const fullMap = document.getElementById('area-hub-full-map');
+            if (fullMap) fullMap.classList.add('hidden');
+            const appsBtn = document.getElementById('header-apps-btn');
+            if (appsBtn) {
+                appsBtn.classList.add('hidden');
+                appsBtn.hidden = true;
+                appsBtn.setAttribute('aria-hidden', 'true');
             }
         }
 
@@ -2141,16 +2258,17 @@
             return true;
         }
 
-        /** Primary home: timer for the selected cell/area. No area → OpsHome (never Plant Floor). */
+        /** Primary home: access dashboard. OpsHub cell deep-link still opens the timer. Plant directory is OpsHome. */
         function showPrimaryHome(options = {}) {
-            if (!sessionContext.areaId) {
-                if (goOpsHome()) return;
-            }
-            if (sessionContext.areaId) {
+            if (sessionContext.fromOpsHub && sessionContext.areaId) {
                 showAreaTimerHome(options);
-            } else {
-                showShopMap(options);
+                return;
             }
+            if (currentUser) {
+                goToRoleHome();
+                return;
+            }
+            openLoginPortal({ type: 'home' });
         }
 
         /**
@@ -2161,7 +2279,7 @@
             const { pushHistory = true, forceFresh = false } = options;
             if (!sessionContext.areaId) {
                 if (goOpsHome()) return;
-                showShopMap({ pushHistory: false });
+                switchView('login', { pushHistory: false });
                 return;
             }
 
@@ -4063,7 +4181,8 @@
                 { value: 'FACILITATOR', label: getRoleLabel('FACILITATOR') },
                 { value: 'WTL', label: getRoleLabel('WTL') + ' / Manager' },
                 { value: 'CI', label: getRoleLabel('CI') },
-                { value: 'ADMIN', label: getRoleLabel('ADMIN') }
+                { value: 'ADMIN', label: getRoleLabel('ADMIN') },
+                { value: 'OPERATOR', label: getRoleLabel('OPERATOR') + ' (view only)' }
             ];
             sel.innerHTML = options.map(o =>
                 `<option value="${o.value}">${escapeHtml(o.label)}</option>`
@@ -4097,6 +4216,9 @@
             if (action?.type === 'settings') {
                 if (roleSel) roleSel.value = 'ADMIN';
                 setLoginPortalReason('Admin sign-in required for Settings / plant configuration.', 'Requires: ' + getRoleLabel('ADMIN'));
+            } else if (action?.type === 'home') {
+                if (roleSel) roleSel.value = 'TMO';
+                setLoginPortalReason('Sign in to open your TimeTrack home. Areas you do not own stay view-only. Plant map is OpsHome.', 'TMO · Facilitator · WTL · CI · Admin · Operator');
             } else if (action?.type === 'create') {
                 if (roleSel) roleSel.value = 'TMO';
                 const areaNote = sessionContext.areaId ? ` for ${sessionContext.areaId}` : '';
@@ -4115,7 +4237,8 @@
 
         function cancelLoginPortal() {
             pendingAuthAction = null;
-            showPrimaryHome({ pushHistory: false });
+            if (goOpsHome()) return;
+            openLoginPortal({ type: 'home' });
         }
 
         function bindLoginEnterKey() {
@@ -4152,8 +4275,8 @@
         function executePendingAuthAction() {
             const action = pendingAuthAction;
             pendingAuthAction = null;
-            if (!action) {
-                showPrimaryHome({ pushHistory: false });
+            if (!action || action.type === 'home') {
+                goToRoleHome();
                 return;
             }
             if (action.type === 'settings') {
@@ -4180,7 +4303,7 @@
                 loadStudyIntoCapture(action.studyId, wantEdit);
                 return;
             }
-            showPrimaryHome({ pushHistory: false });
+            goToRoleHome();
         }
 
         function performLogin() {
@@ -4216,6 +4339,8 @@
             saveToStorage();
             updateUserInfo();
             applyDensity();
+            applyUserAccessToSession();
+            if (!pendingAuthAction) pendingAuthAction = { type: 'home' };
             executePendingAuthAction();
             maybeAutoStartGuidedTour();
         }
@@ -4354,231 +4479,47 @@
             const label = document.getElementById('header-back-label');
             if (!btn) return;
             const activeView = view || getCurrentView();
-            const show = activeView === 'capture' || activeView === 'studies' || activeView === 'notifications'
-                || activeView === 'area-hub' || activeView === 'login' || activeView === 'admin-home'
-                || activeView === 'tmo-home' || activeView === 'wtl-home';
-            btn.classList.toggle('hidden', !show);
+            const show = activeView !== null;
+            btn.hidden = !show;
+            btn.classList.remove('hidden');
             btn.classList.toggle('flex', show);
-            if (label) {
-                if (activeView === 'area-hub') {
-                    label.textContent = sessionContext.fromOpsHub ? 'OpsHome' : 'Map';
-                } else if (activeView === 'login') label.textContent = 'Back';
-                else if (activeView === 'capture' && navStack.length && navStack[navStack.length - 1] === 'studies') {
-                    label.textContent = 'Studies';
-                } else if (activeView === 'capture') {
-                    label.textContent = 'OpsHome';
-                } else if (activeView === 'studies') {
-                    label.textContent = sessionContext.areaId ? 'Timer' : 'Map';
-                } else if (activeView === 'notifications') {
-                    label.textContent = 'Back';
-                } else {
-                    label.textContent = 'Back';
-                }
-            }
+            btn.style.display = show ? 'flex' : 'none';
+            btn.setAttribute('aria-label', 'Back to timer');
+            btn.title = 'Back to timer';
+            if (label) label.textContent = 'Timer';
         }
 
-        // ---------- Phase 1: Shop map + area hub ----------
-        function showShopMap(options = {}) {
-            // Never TimeTrack Plant Floor — OpsHome is the plant map
-            if (goOpsHome()) return;
-            const { pushHistory = true } = options;
-            switchView('shop-map', { pushHistory });
-            renderShopMap();
-            updateSessionContextChip();
-            maybeShowFirstVisitNote();
+        // ---------- Phase 1: Shop map + area hub (directory is OpsHome only) ----------
+        function showShopMap() {
+            goOpsHome();
         }
 
         function renderShopMap() {
-            if (!shopLayout) shopLayout = getDefaultShopLayout();
-            const plantEl = document.getElementById('shop-map-plant-name');
-            const noteEl = document.getElementById('shop-map-note');
-            const stage = document.getElementById('shop-map-stage');
-            const list = document.getElementById('shop-map-dept-list');
-            if (plantEl) plantEl.textContent = shopLayout.plantName || 'Plant Floor';
-            if (noteEl) noteEl.textContent = shopLayout.mapNote || '';
-
-            if (stage) {
-                const depts = shopLayout.departments || [];
-                stage.innerHTML = depts.map(dept => {
-                    const m = dept.map || { x: 0, y: 0, w: 20, h: 20 };
-                    const areaCount = (dept.areas || []).length;
-                    const studyCount = (dept.areas || []).reduce((n, a) => n + countStudiesForArea(a), 0);
-                    return `
-                        <button type="button"
-                            class="shop-map-zone"
-                            style="left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%;--zone-color:${dept.color || '#71717a'}"
-                            onclick="selectDepartmentFromMap('${escapeHtml(dept.id)}')"
-                            aria-label="${escapeHtml(dept.name)} — ${areaCount} areas">
-                            <span class="shop-map-zone-name">${escapeHtml(dept.name)}</span>
-                            <span class="shop-map-zone-meta">${areaCount} area${areaCount === 1 ? '' : 's'} · ${studyCount} stud${studyCount === 1 ? 'y' : 'ies'}</span>
-                        </button>`;
-                }).join('');
-            }
-
-            if (list) {
-                list.innerHTML = (shopLayout.departments || []).map(dept => {
-                    const areasHtml = (dept.areas || []).map(areaId => {
-                        const n = countStudiesForArea(areaId);
-                        return `<button type="button" onclick="selectAreaFromMap('${escapeHtml(dept.id)}','${escapeHtml(areaId)}')"
-                            class="shop-area-chip min-h-[48px] px-4 py-2.5 rounded-2xl border border-zinc-700 bg-zinc-900 hover:border-amber-500 text-left flex flex-col justify-center">
-                            <span class="font-mono font-semibold text-sm text-white">${escapeHtml(areaId)}</span>
-                            <span class="text-[11px] text-zinc-500">${n} stud${n === 1 ? 'y' : 'ies'}</span>
-                        </button>`;
-                    }).join('');
-                    return `
-                        <section class="mb-5">
-                            <div class="flex items-center gap-2 mb-2">
-                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${dept.color || '#71717a'}"></span>
-                                <h3 class="font-display text-lg">${escapeHtml(dept.name)}</h3>
-                            </div>
-                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">${areasHtml || '<p class="text-zinc-500 text-sm col-span-full">No areas yet</p>'}</div>
-                        </section>`;
-                }).join('');
-            }
+            /* Plant directory is OpsHome only — do not paint a TimeTrack shop map. */
         }
 
-        function selectDepartmentFromMap(deptId) {
-            const dept = getDepartmentById(deptId);
-            if (!dept) return;
-            // Zoom into department: if single area, open it; else scroll list focus / open first area picker
-            const areaList = dept.areas || [];
-            if (areaList.length === 1) {
-                selectAreaFromMap(deptId, areaList[0]);
-                return;
-            }
-            // Multi-area: open a lightweight dept zoom using first area hub with sibling chips
-            sessionContext.departmentId = deptId;
-            sessionContext.areaId = null;
-            saveSessionContext();
-            showDepartmentPick(deptId);
+        function selectDepartmentFromMap() {
+            goOpsHome();
         }
 
-        function showDepartmentPick(deptId) {
-            const dept = getDepartmentById(deptId);
-            if (!dept) return;
-            // Reuse area-hub shell as department picker
-            switchView('area-hub');
-            const title = document.getElementById('area-hub-title');
-            const sub = document.getElementById('area-hub-sub');
-            const badge = document.getElementById('area-hub-dept-badge');
-            const stats = document.getElementById('area-hub-stats');
-            const actions = document.getElementById('area-hub-actions');
-            const siblings = document.getElementById('area-hub-siblings');
-            if (badge) {
-                badge.textContent = dept.name;
-                badge.style.borderColor = dept.color || '#71717a';
-                badge.style.color = dept.color || '#f4f4f5';
-            }
-            if (title) title.textContent = dept.name;
-            if (sub) sub.textContent = 'Select a cell / area in this department';
-            if (stats) {
-                const total = (dept.areas || []).reduce((n, a) => n + countStudiesForArea(a), 0);
-                stats.innerHTML = `<span class="text-zinc-400">${(dept.areas || []).length} areas</span> · <span class="text-zinc-400">${total} studies</span>`;
-            }
-            if (actions) {
-                actions.innerHTML = `<p class="text-sm text-zinc-500 col-span-full">Tap an area below to open its hub.</p>`;
-            }
-            if (siblings) {
-                siblings.innerHTML = (dept.areas || []).map(areaId => {
-                    const n = countStudiesForArea(areaId);
-                    return `<button type="button" onclick="selectAreaFromMap('${escapeHtml(dept.id)}','${escapeHtml(areaId)}')"
-                        class="min-h-[56px] px-4 py-3 rounded-2xl border-2 border-zinc-700 bg-zinc-900 hover:border-amber-500 text-left">
-                        <div class="font-mono font-semibold text-white">${escapeHtml(areaId)}</div>
-                        <div class="text-xs text-zinc-500 mt-0.5">${n} stud${n === 1 ? 'y' : 'ies'} on this device</div>
-                    </button>`;
-                }).join('') || '<p class="text-zinc-500 text-sm">No areas configured</p>';
-            }
-            updateSessionContextChip();
+        function showDepartmentPick() {
+            goOpsHome();
         }
 
         function selectAreaFromMap(deptId, areaId) {
+            if (goOpsHome()) return;
             sessionContext.departmentId = deptId || findDepartmentForArea(areaId)?.id || null;
             sessionContext.areaId = ensureAreaRegistered(areaId) || areaId;
-            sessionContext.fromOpsHub = false;
             saveSessionContext();
-            // Home for a cell is the timer, not the area hub menu
             showAreaTimerHome({ forceFresh: true });
         }
 
-        function showAreaHub(options = {}) {
-            if (goOpsHome()) return;
-            const { pushHistory = true } = options;
-            if (!sessionContext.areaId) {
-                showShopMap({ pushHistory: false });
-                return;
-            }
-            switchView('area-hub', { pushHistory });
-            renderAreaHub();
-            updateSessionContextChip();
+        function showAreaHub() {
+            goOpsHome();
         }
 
         function renderAreaHub() {
-            const areaId = sessionContext.areaId;
-            const dept = findDepartmentForArea(areaId) || getDepartmentById(sessionContext.departmentId);
-            const title = document.getElementById('area-hub-title');
-            const sub = document.getElementById('area-hub-sub');
-            const badge = document.getElementById('area-hub-dept-badge');
-            const stats = document.getElementById('area-hub-stats');
-            const actions = document.getElementById('area-hub-actions');
-            const siblings = document.getElementById('area-hub-siblings');
-            const count = countStudiesForArea(areaId);
-            const approved = studies.filter(s => (s.area || s.ownerCell) === areaId && getStudyStatus(s) === 'approved').length;
-            const draft = studies.filter(s => (s.area || s.ownerCell) === areaId && getStudyStatus(s) === 'draft').length;
-            const submitted = studies.filter(s => (s.area || s.ownerCell) === areaId && getStudyStatus(s) === 'submitted').length;
-
-            if (badge) {
-                badge.textContent = dept?.name || 'Area';
-                badge.style.borderColor = dept?.color || '#71717a';
-                badge.style.color = dept?.color || '#f4f4f5';
-            }
-            if (title) title.textContent = areaId;
-            if (sub) sub.textContent = 'Area hub — studies, create standard, and tools for this cell';
-            if (stats) {
-                stats.innerHTML = `
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-800 text-xs text-zinc-300">${count} total</span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/50 text-xs text-emerald-300">${approved} approved</span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-950/40 text-xs text-amber-300">${submitted} submitted</span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-800 text-xs text-zinc-400">${draft} draft</span>`;
-            }
-            if (actions) {
-                actions.innerHTML = `
-                    <button type="button" onclick="showAreaTimerHome({ forceFresh: true })" class="dashboard-card col-span-full sm:col-span-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded-3xl p-5 min-h-[72px] text-left border border-amber-400/40">
-                        <div class="flex items-center gap-3">
-                            <i class="fa-solid fa-stopwatch text-2xl" aria-hidden="true"></i>
-                            <div>
-                                <div class="font-semibold text-lg">Open timer</div>
-                                <div class="text-xs opacity-80 mt-0.5">Home for this cell · start study capture</div>
-                            </div>
-                        </div>
-                    </button>
-                    <button type="button" onclick="requestCreateStandard()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-5 min-h-[72px] text-left">
-                        <i class="fa-solid fa-plus text-amber-400 text-xl mb-2" aria-hidden="true"></i>
-                        <div class="font-semibold">Create standard</div>
-                        <div class="text-xs text-zinc-500 mt-1">Sign-in required · timers unchanged</div>
-                    </button>
-                    <button type="button" onclick="openAreaStudies()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-amber-500 rounded-3xl p-5 min-h-[72px] text-left">
-                        <i class="fa-solid fa-folder-open text-amber-400 text-xl mb-2" aria-hidden="true"></i>
-                        <div class="font-semibold">Studies in this area</div>
-                        <div class="text-xs text-zinc-500 mt-1">Browse / view docs · ${count} on device</div>
-                    </button>
-                    <button type="button" onclick="requestOpenSettings()" class="dashboard-card bg-zinc-900 border border-zinc-700 hover:border-emerald-500 rounded-3xl p-5 min-h-[72px] text-left">
-                        <i class="fa-solid fa-sliders text-emerald-400 text-xl mb-2" aria-hidden="true"></i>
-                        <div class="font-semibold">Settings</div>
-                        <div class="text-xs text-zinc-500 mt-1">Admin only · plant config</div>
-                    </button>`;
-            }
-            if (siblings && dept) {
-                const others = (dept.areas || []).filter(a => a !== areaId);
-                if (others.length) {
-                    siblings.innerHTML = `
-                        <div class="text-[10px] text-zinc-500 tracking-widest uppercase mb-2">Other areas in ${escapeHtml(dept.name)}</div>
-                        <div class="flex flex-wrap gap-2">${others.map(a =>
-                            `<button type="button" onclick="selectAreaFromMap('${escapeHtml(dept.id)}','${escapeHtml(a)}')" class="min-h-[44px] px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-amber-500 font-mono text-sm">${escapeHtml(a)}</button>`
-                        ).join('')}</div>`;
-                } else {
-                    siblings.innerHTML = '';
-                }
-            }
+            goOpsHome();
         }
 
         function requestCreateStandard() {
@@ -4602,6 +4543,12 @@
         }
 
         function startNewStudyInSessionArea() {
+            applyUserAccessToSession();
+            const permitted = getPermittedAreas();
+            if (!sessionContext.areaId && permitted.length) {
+                sessionContext.areaId = permitted[0];
+                saveSessionContext();
+            }
             if (sessionContext.areaId) {
                 showAreaTimerHome({ forceFresh: true });
                 captureOpenStudyDetailsOnShow = !guidedTourActive;
@@ -4613,20 +4560,19 @@
             resetCaptureState();
             captureSessionReadOnly = false;
             captureOpenStudyDetailsOnShow = !guidedTourActive;
-            const area = currentUser?.assignedCell || '';
             switchView('capture');
             setWorkflowMode('elements');
             populateCaptureAreas();
             const sel = document.getElementById('area-select');
-            if (sel && area && areas.includes(area)) sel.value = area;
-            if ((currentUser?.role === 'TMO' || currentUser?.role === 'FACILITATOR') && currentUser.assignedCell) {
-                if (sel) sel.value = currentUser.assignedCell;
-            }
+            if (sel && permitted.length) sel.value = permitted[0];
             renderLaps();
             updateCopyTemplateButtonVisibility();
             updateLinkStudiesButtonVisibility();
             updateCaptureContextChip();
             syncCaptureMetaReadOnly();
+            if (captureOpenStudyDetailsOnShow) {
+                try { openStudyDetailsPanel(); } catch (e) { /* optional */ }
+            }
         }
 
         function goToAdminHome() {
@@ -4640,6 +4586,7 @@
             updateHeaderBackButton('admin-home');
             applyDensity();
             syncNotificationBadge();
+            renderHomeAccessAreas();
         }
 
         function getOpenOverlayId() {
@@ -4686,37 +4633,7 @@
 
         function navigateBack() {
             if (closeOpenOverlay()) return;
-            const current = getCurrentView();
-            if (current === 'login') {
-                cancelLoginPortal();
-                return;
-            }
-            // Never TimeTrack Plant Floor / in-app area map — OpsHome is the directory
-            if (
-                current === 'capture' ||
-                current === 'area-hub' ||
-                current === 'shop-map'
-            ) {
-                goOpsHome();
-                return;
-            }
-            const prev = navStack.pop();
-            if (prev && NAVIGABLE_VIEWS.has(prev)) {
-                if (prev === 'shop-map' || prev === 'area-hub') {
-                    goOpsHome();
-                    return;
-                }
-                switchView(prev, { pushHistory: false });
-                return;
-            }
-            clearNavStack();
-            if (current === 'admin-home' || current === 'tmo-home' || current === 'wtl-home') {
-                showPrimaryHome({ pushHistory: false });
-                return;
-            }
-            if (current === 'studies' || current === 'notifications') {
-                showPrimaryHome({ pushHistory: false });
-            }
+            showPrimaryHome({ pushHistory: false });
         }
 
         function isSwipeBackEligible() {
@@ -4747,19 +4664,137 @@
             document.addEventListener('touchend', () => { swipeBackTouch.tracking = false; }, { passive: true });
         }
 
-        /** Primary home is the cell timer when an area is selected; shop map otherwise. */
+        function accessHomeViewForRole(role) {
+            if (role === 'ADMIN') return 'admin-home';
+            if (role === 'TMO' || role === 'FACILITATOR') return 'tmo-home';
+            if (role === 'WTL' || role === 'CI') return 'wtl-home';
+            return 'operator-home';
+        }
+
+        function canWriteHomeArea(areaId) {
+            if (!currentUser || !areaId) return false;
+            if (!can('createStudy', currentUser)) return false;
+            if (currentUser.role === 'ADMIN' || currentUser.role === 'CI') return true;
+            return userHasAreaAccess(currentUser, areaId);
+        }
+
+        function studyStatusCountsForArea(areaId) {
+            const list = studies.filter((s) => studyMatchesArea(s, areaId));
+            return {
+                total: list.length,
+                approved: list.filter((s) => getStudyStatus(s) === 'approved').length,
+                submitted: list.filter((s) => getStudyStatus(s) === 'submitted').length,
+                draft: list.filter((s) => getStudyStatus(s) === 'draft').length
+            };
+        }
+
+        function openHomeAreaStudies(areaId) {
+            const area = resolveAreaInList(areaId) || areaId;
+            sessionContext.areaId = area;
+            const dept = findDepartmentForArea(area);
+            if (dept) sessionContext.departmentId = dept.id;
+            saveSessionContext();
+            openAreaStudies();
+        }
+
+        function startStudyForHomeArea(areaId) {
+            const area = resolveAreaInList(areaId) || areaId;
+            if (!canWriteHomeArea(area)) {
+                showToast('View only in this area — open studies to read standards.', 'warn');
+                openHomeAreaStudies(area);
+                return;
+            }
+            sessionContext.areaId = area;
+            const dept = findDepartmentForArea(area);
+            if (dept) sessionContext.departmentId = dept.id;
+            saveSessionContext();
+            startNewStudyInSessionArea();
+        }
+
+        function openHomeAreaOnOpsHome(areaId) {
+            const area = resolveAreaInList(areaId) || areaId;
+            sessionContext.areaId = area;
+            const dept = findDepartmentForArea(area);
+            if (dept) sessionContext.departmentId = dept.id;
+            saveSessionContext();
+            goOpsHome();
+        }
+
+        function renderHomeAccessAreas() {
+            const ids = [
+                'home-access-areas-admin',
+                'home-access-areas-tmo',
+                'home-access-areas-wtl',
+                'home-access-areas-operator'
+            ];
+            const list = areas.slice();
+            const writeFirst = list.filter((a) => canWriteHomeArea(a));
+            const viewRest = list.filter((a) => !canWriteHomeArea(a));
+            const ordered = writeFirst.concat(viewRest);
+            const html = ordered.length
+                ? `<div class="text-[10px] text-zinc-500 tracking-widest uppercase mb-3">Areas on this plant</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${ordered.map((area) => {
+                    const write = canWriteHomeArea(area);
+                    const c = studyStatusCountsForArea(area);
+                    const safe = escapeHtml(area);
+                    return `<div class="bg-zinc-900 border ${write ? 'border-amber-500/40' : 'border-zinc-700'} rounded-3xl p-4">
+                        <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
+                            <div>
+                                <div class="font-mono text-lg font-semibold">${safe}</div>
+                                <div class="text-xs text-zinc-500 mt-0.5">${write ? 'Your access — capture' : 'View only'}</div>
+                            </div>
+                            <span class="text-[10px] px-2 py-1 rounded-full ${write ? 'bg-amber-500/20 text-amber-300' : 'bg-zinc-800 text-zinc-400'}">${write ? 'WRITE' : 'VIEW'}</span>
+                        </div>
+                        <p class="text-xs text-zinc-400 mb-3">${c.total} studies · ${c.approved} approved · ${c.submitted} submitted · ${c.draft} draft</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="openHomeAreaStudies('${safe}')" class="min-h-[44px] px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-sm">Studies</button>
+                            ${write
+                                ? `<button type="button" onclick="startStudyForHomeArea('${safe}')" class="min-h-[44px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-sm">New study</button>`
+                                : `<button type="button" onclick="openHomeAreaStudies('${safe}')" class="min-h-[44px] px-3 rounded-xl bg-zinc-800 border border-zinc-600 text-sm text-zinc-300">View standards</button>`}
+                            <button type="button" onclick="openHomeAreaOnOpsHome('${safe}')" class="min-h-[44px] px-3 rounded-xl border border-amber-500/50 text-amber-300 text-sm">OpsHome map</button>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`
+                : `<p class="text-sm text-zinc-500">No areas on this device yet.</p>`;
+            ids.forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = html;
+            });
+
+            const tmoName = document.getElementById('tmo-name');
+            const tmoCell = document.getElementById('tmo-cell');
+            if (tmoName) tmoName.textContent = currentUser?.name || '—';
+            if (tmoCell) tmoCell.textContent = currentUser?.assignedCell || '—';
+            const wtlAreas = document.getElementById('wtl-areas');
+            if (wtlAreas) {
+                const scoped = getUserAreas(currentUser);
+                wtlAreas.textContent = scoped.length ? scoped.join(', ') : 'All areas';
+            }
+            const pendingEl = document.getElementById('wtl-pending-count');
+            if (pendingEl) {
+                const pending = studies.filter((s) => getStudyStatus(s) === 'submitted' && userHasAreaAccess(currentUser, studyAreaOf(s))).length;
+                pendingEl.textContent = pending ? `${pending} submitted ${pending === 1 ? 'study' : 'studies'} awaiting review` : '';
+            }
+        }
+
         function goToRoleHome() {
             clearNavStack();
-            if (currentUser?.role === 'TMO' || currentUser?.role === 'FACILITATOR') {
+            if (!currentUser) {
+                openLoginPortal({ type: 'home' });
+                return;
+            }
+            if (currentUser.role === 'TMO' || currentUser.role === 'FACILITATOR') {
                 maybeCreateDraftReminders();
             }
-            if (currentUser?.role === 'WTL' || currentUser?.role === 'CI') {
+            if (currentUser.role === 'WTL' || currentUser.role === 'CI') {
                 maybeCreateWtlStaleSubmittedAlerts();
                 maybeCreateWtlApprovalNudges();
             }
+            applyUserAccessToSession();
             applyDensity();
             syncNotificationBadge();
-            showPrimaryHome({ pushHistory: false });
+            renderHomeAccessAreas();
+            switchView(accessHomeViewForRole(currentUser.role), { pushHistory: false });
             refreshGuidedTourIfActive();
         }
 
@@ -4789,6 +4824,12 @@
 
         // ==================== 7. CAPTURE VIEW HELPERS ====================
         function onAreaChange() {
+            const sel = document.getElementById('area-select');
+            if (sel?.value) {
+                sessionContext.areaId = sel.value;
+                saveSessionContext();
+            }
+            syncStationSuggestions();
             renderLaps();
             renderWorkInstructions();
             updateCopyTemplateButtonVisibility();
@@ -5251,12 +5292,14 @@
             });
             const areaSel = document.getElementById('area-select');
             if (areaSel) {
-                // From OpsHub: keep cell fixed to deep-link; station stays free
-                const lockArea = readOnly || isOpsHubCellContext();
+                const permitted = getPermittedAreas();
+                const lockArea = readOnly || isOpsHubCellContext()
+                    || (currentUser && permitted.length === 1);
                 areaSel.disabled = lockArea;
                 areaSel.classList.toggle('opacity-60', lockArea);
                 areaSel.classList.toggle('cursor-not-allowed', lockArea);
             }
+            syncStationSuggestions();
             updateLinkStudiesButtonVisibility();
             renderLinkedStudiesPanel();
         }
@@ -5473,7 +5516,7 @@
         function registerServiceWorker() {
             if (!('serviceWorker' in navigator)) return;
             const doRegister = () => {
-                navigator.serviceWorker.register('./sw.js').then((reg) => {
+                navigator.serviceWorker.register('./sw.js?v=' + APP_VERSION).then((reg) => {
                     reg.update().catch(() => {});
                     document.addEventListener('visibilitychange', () => {
                         if (!document.hidden) reg.update().catch(() => {});
@@ -6010,6 +6053,10 @@
                     <td class="py-2 px-2 sm:py-3 sm:px-5 font-mono text-amber-400 w-8 sm:w-10">${lap.number}</td>
                     <td class="py-2 px-2 sm:py-3 sm:px-5 min-w-0">
                         <div contenteditable="${canEditName}" class="element-name px-2 sm:px-3 py-1.5 rounded-lg border border-transparent hover:border-zinc-700 focus:border-amber-500 min-h-[44px] outline-none text-xs sm:text-sm" data-index="${index}">${lap.name || ''}</div>
+                        <div class="mt-1 flex items-center gap-2">
+                            <label class="sr-only" for="lap-part-${index}">Part number</label>
+                            <input id="lap-part-${index}" type="text" ${readOnly ? 'disabled' : ''} value="${escapeHtml(getLapPartNumber(lap))}" placeholder="Part # (optional)" onchange="updateLapPartNumber(${index}, this.value)" class="w-full max-w-[12rem] bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] font-mono text-zinc-300 min-h-[44px]" title="Part or SKU for this element">
+                        </div>
                         ${contribHTML}
                         ${desktopGoalBadge}
                         ${mobileSummary}
@@ -7731,14 +7778,8 @@
             const areaVal = areaFilter ? areaFilter.value : '';
             if (areaVal) {
                 filtered = filtered.filter(s => studyMatchesArea(s, areaVal));
-            } else if (currentUser?.role === 'TMO' || currentUser?.role === 'FACILITATOR') {
-                if (currentUser.assignedCell) {
-                    filtered = studies.filter(s => studyMatchesArea(s, currentUser.assignedCell));
-                }
-            } else if (currentUser?.role === 'WTL') {
-                filtered = studies.filter(s => userHasAreaAccess(currentUser, studyAreaOf(s)));
             }
-            // CI / ADMIN / guest with no filter: all studies
+            // No area filter: list every study on device. Edit/delete still gated by can().
 
             const searchInput = document.getElementById('studies-search');
             const term = searchInput ? searchInput.value.toLowerCase().trim() : '';
@@ -7843,14 +7884,19 @@
             const sel = document.getElementById('area-select');
             if (!sel) return;
             const currentVal = sel.value;
-            sel.innerHTML = '<option value="">Select area / station...</option>';
-            areas.forEach(a => {
+            const permitted = getPermittedAreas();
+            sel.innerHTML = '<option value="">Select area / cell...</option>';
+            permitted.forEach(a => {
                 const opt = document.createElement('option');
                 opt.value = a;
                 opt.textContent = a;
                 sel.appendChild(opt);
             });
-            if (currentVal && areas.includes(currentVal)) sel.value = currentVal;
+            const prefer = currentVal || sessionContext.areaId || '';
+            const match = permitted.find((a) => areasMatch(a, prefer));
+            if (match) sel.value = match;
+            else if (permitted.length === 1) sel.value = permitted[0];
+            syncStationSuggestions();
         }
 
         function populateCaptureAreas() {
@@ -7968,16 +8014,18 @@
             syncRecordElementButtonChrome();
             syncScadaMappingSectionVisibility();
 
-            // Phase 1: cold open lands on shop map (no login). Restored session only for gated actions.
             updateUserInfo();
-            // OpsHub / deep-link: land on timer for cell (TMO+) or studies view (operator/mode=view).
             applyExternalPlantContext();
+            try { updateOpsHubHomeCta(); } catch (e) { /* ignore */ }
             if (isOpsHubViewMode() && sessionContext.areaId) {
-                // Auth C4: ungated view of completed studies for the cell
                 captureSessionReadOnly = true;
                 openAreaStudies();
+            } else if (sessionContext.fromOpsHub && sessionContext.areaId) {
+                showAreaTimerHome({ pushHistory: false, forceFresh: true });
+            } else if (currentUser) {
+                goToRoleHome();
             } else {
-                showPrimaryHome({ pushHistory: false, forceFresh: true });
+                openLoginPortal({ type: 'home' });
             }
             syncNotificationBadge();
             if (currentUser) {
@@ -8051,6 +8099,10 @@
         // ---------- Core navigation & mode ----------
         function switchView(view, options = {}) {
             const { pushHistory = true } = options;
+            if (view === 'shop-map' || view === 'area-hub') {
+                if (goOpsHome()) return;
+                view = currentUser ? 'capture' : 'login';
+            }
             const current = getCurrentView();
             if (pushHistory && current && current !== view && NAVIGABLE_VIEWS.has(current) && NAVIGABLE_VIEWS.has(view)) {
                 navStack.push(current);
@@ -8069,11 +8121,11 @@
                 closeCaptureFinalizeOverflowMenu();
             }
 
-            if (view === 'shop-map') {
-                renderShopMap();
+            if (view === 'shop-map' || view === 'area-hub') {
+                return;
             }
-            if (view === 'area-hub') {
-                renderAreaHub();
+            if (view === 'admin-home' || view === 'tmo-home' || view === 'wtl-home' || view === 'operator-home') {
+                renderHomeAccessAreas();
             }
             if (view === 'studies') {
                 renderStudiesList();
@@ -9182,6 +9234,57 @@
             saveToStorage();
         }
 
+        function updateLapPartNumber(index, value) {
+            if (isReadOnlyMode() || !laps[index]) return;
+            laps[index].partNumber = String(value || '').trim();
+            saveToStorage();
+        }
+
+        function syncModalPartNumberFields() {
+            const row = document.getElementById('modal-part-row');
+            const input = document.getElementById('modal-element-part');
+            const label = document.getElementById('modal-element-part-label');
+            const isLap = modalLapIndex != null && laps[modalLapIndex];
+            if (row) row.classList.toggle('hidden', !isLap);
+            if (!isLap) {
+                if (label) label.classList.add('hidden');
+                return;
+            }
+            const lap = laps[modalLapIndex];
+            const pn = getLapPartNumber(lap);
+            if (input) {
+                input.value = pn;
+                input.disabled = isReadOnlyMode();
+            }
+            if (label) {
+                if (pn) {
+                    label.textContent = `part: ${pn}`;
+                    label.classList.remove('hidden');
+                } else {
+                    label.textContent = '';
+                    label.classList.add('hidden');
+                }
+            }
+        }
+
+        function onModalPartNumberChange() {
+            if (isReadOnlyMode() || modalLapIndex == null || !laps[modalLapIndex]) return;
+            const input = document.getElementById('modal-element-part');
+            laps[modalLapIndex].partNumber = (input?.value || '').trim();
+            const label = document.getElementById('modal-element-part-label');
+            const pn = getLapPartNumber(laps[modalLapIndex]);
+            if (label) {
+                if (pn) {
+                    label.textContent = `part: ${pn}`;
+                    label.classList.remove('hidden');
+                } else {
+                    label.textContent = '';
+                    label.classList.add('hidden');
+                }
+            }
+            saveToStorage();
+        }
+
         function setLapVaCategory(index, value) {
             if (isReadOnlyMode() || !laps[index]) return;
             laps[index].vaCategory = normalizeVaCategory(value);
@@ -9339,6 +9442,7 @@
             const subtitleEl = document.getElementById('modal-element-subtitle');
             if (nameEl) nameEl.textContent = lap.name || `Element ${lap.number}`;
             if (subtitleEl) subtitleEl.textContent = isReadOnlyMode() ? 'STANDARD WORK — VIEW ONLY' : 'ELEMENTAL TIME STUDY';
+            syncModalPartNumberFields();
 
             resetModalTimerToZero();
             renderModalObservations();
@@ -9369,6 +9473,7 @@
             renderModalObservations();
             renderModalStdWorkFields();
             syncModalReadOnlyState();
+            syncModalPartNumberFields();
 
             const m = document.getElementById('elemental-modal');
             if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
@@ -9517,7 +9622,8 @@
                     workType: lap.workType || 'regular',
                     keyPoints: lap.keyPoints || '',
                     reasonsWhy: lap.reasonsWhy || '',
-                    vaCategory: lap.vaCategory || 'value-added'
+                    vaCategory: lap.vaCategory || 'value-added',
+                    partNumber: getLapPartNumber(lap)
                 });
             });
         }
@@ -9763,14 +9869,15 @@
 
             const vaBreakdown = computeStudyVaBreakdown(laps, allowance);
             const pctVaLabel = vaBreakdown.pctVa != null ? `${vaBreakdown.pctVa}%` : '';
-            let csv = 'Element#,Element Name,Work Type,VA Category,Key Points,Reasons Why,Observed Low (ms),Observed Avg (ms),Observed High (ms),Standard Time (ms),Std Dev (ms),FLUCT %,Obs Count,Study %VA,Notes\n';
+            let csv = 'Element#,Element Name,Part Number,Work Type,VA Category,Key Points,Reasons Why,Observed Low (ms),Observed Avg (ms),Observed High (ms),Standard Time (ms),Std Dev (ms),FLUCT %,Obs Count,Study %VA,Notes\n';
             laps.forEach((lap, idx) => {
                 const st = calculateStats(lap.observations || []);
                 const stdTime = st.count > 0 ? getStandardTime(st.avg, allowance) : 0;
                 const varPct = st.count > 1 && st.avg > 0 ? computeFluctPct(st.min, st.max, st.avg) : 0;
                 csv += [
                     lap.number || (idx + 1),
-                    `"${(lap.name || 'Element ' + (idx + 1)).replace(/"/g, '""')}"`,
+                    `"${(formatElementLabel(lap, idx)).replace(/"/g, '""')}"`,
+                    `"${getLapPartNumber(lap).replace(/"/g, '""')}"`,
                     lap.workType || 'regular',
                     isRegularElement(lap) ? getVaCategoryFullLabel(lap.vaCategory) : 'N/A',
                     `"${(lap.keyPoints || '').replace(/"/g, '""')}"`,
@@ -9851,7 +9958,7 @@
                 : 'N/A';
             const studyVa = computeStudyVaBreakdown(study, allowance);
             const pctVaCol = studyVa.pctVa != null ? `${studyVa.pctVa}%` : '';
-            let csv = 'StudyID,StudyName,Area,Station,Shift,WorkInstructions,Date,CreatedBy,TotalTime_ms,AllowancePct,Mode,Item#,ItemName,WorkType,Time_ms,Time_formatted,ObsCount,Min_ms,Max_ms,Avg_ms,Std_ms,Standard_ms,Standard_formatted,VA_Category,KeyPoints,ReasonsWhy,Study_PctVA\n';
+            let csv = 'StudyID,StudyName,Area,Station,Shift,WorkInstructions,Date,CreatedBy,TotalTime_ms,AllowancePct,Mode,Item#,ItemName,PartNumber,WorkType,Time_ms,Time_formatted,ObsCount,Min_ms,Max_ms,Avg_ms,Std_ms,Standard_ms,Standard_formatted,VA_Category,KeyPoints,ReasonsWhy,Study_PctVA\n';
 
             const sid = study.id;
             const name = `"${(study.studyName||'').replace(/"/g,'""')}"`;
@@ -9861,7 +9968,7 @@
                 const avg = study.cycleTimes.reduce((a,b)=>a+b,0) / study.cycleTimes.length;
                 const stdCycle = Math.round(avg * (1 + allowance / 100));
                 study.cycleTimes.forEach((t, i) => {
-                    csv += [sid, name, study.area, stationCol, shiftCol, wiCol, study.date||'', study.createdBy, study.totalTime, allowance, 'CYCLES', i+1, `Cycle ${i+1}`, 'regular', t, formatTime(t), 1, t, t, t, 0, stdCycle, formatTime(stdCycle), '', '', '', pctVaCol].join(',') + '\n';
+                    csv += [sid, name, study.area, stationCol, shiftCol, wiCol, study.date||'', study.createdBy, study.totalTime, allowance, 'CYCLES', i+1, `Cycle ${i+1}`, '', 'regular', t, formatTime(t), 1, t, t, t, 0, stdCycle, formatTime(stdCycle), '', '', '', pctVaCol].join(',') + '\n';
                 });
                 if (study.laps) {
                     study.laps.forEach((lap, i) => {
@@ -9869,7 +9976,7 @@
                         if (!st.count) return;
                         const stdT = getStandardTime(st.avg, allowance);
                         csv += [sid, name, study.area, stationCol, shiftCol, wiCol, study.date||'', study.createdBy, study.totalTime, allowance, 'CYCLES_ELEMENT',
-                            lap.number || (i+1), `"${(lap.name||'').replace(/"/g,'""')}"`, lap.workType || 'regular',
+                            lap.number || (i+1), `"${formatElementLabel(lap, i).replace(/"/g,'""')}"`, `"${getLapPartNumber(lap).replace(/"/g,'""')}"`, lap.workType || 'regular',
                             lap.split || 0, formatTime(lap.split||0),
                             st.count, st.min||0, st.max||0, st.avg||0, st.std||0, stdT, formatTime(stdT),
                             isRegularElement(lap) ? getVaCategoryFullLabel(lap.vaCategory) : 'N/A',
@@ -9883,7 +9990,7 @@
                     const st = calculateStats(lap.observations || []);
                     const stdT = st.count ? getStandardTime(st.avg, allowance) : 0;
                     csv += [sid, name, study.area, stationCol, shiftCol, wiCol, study.date||'', study.createdBy, study.totalTime, allowance, 'ELEMENTS',
-                        lap.number || (i+1), `"${(lap.name||'').replace(/"/g,'""')}"`, lap.workType || 'regular',
+                        lap.number || (i+1), `"${formatElementLabel(lap, i).replace(/"/g,'""')}"`, `"${getLapPartNumber(lap).replace(/"/g,'""')}"`, lap.workType || 'regular',
                         lap.split || 0, formatTime(lap.split||0),
                         st.count, st.min||0, st.max||0, st.avg||0, st.std||0, stdT, formatTime(stdT),
                         isRegularElement(lap) ? getVaCategoryFullLabel(lap.vaCategory) : 'N/A',
@@ -10579,7 +10686,7 @@
             if (includeInWact && st.standardTime) {
                 // counted by caller
             }
-            const name = escapeStdDocHtml(lap.name || `Element ${idx + 1}`);
+            const name = escapeStdDocHtml(formatElementLabel(lap, idx));
             const num = lap.number || (idx + 1);
             const typeTag = lap.workType && lap.workType !== 'regular'
                 ? `<span class="std-doc-type-tag">${lap.workType === 'changeover' ? 'C/O' : 'PER'}</span> `
@@ -10618,7 +10725,7 @@
                 const fluctNote = st.count >= 2 ? ' · FLUCT ' + formatFluctPctDisplay(st.min, st.max, st.avg) : '';
                 rows.push(`<tr>
                     <td class="std-doc-num">${++n}</td>
-                    <td>${escapeStdDocHtml(lap.name || `Element ${idx + 1}`)}</td>
+                    <td>${escapeStdDocHtml(formatElementLabel(lap, idx))}</td>
                     <td>${typeLabel}</td>
                     <td class="mono">${st.count > 0 ? formatTime(st.min) : '—'}</td>
                     <td class="mono">${st.count > 0 ? formatTime(st.avg) : '—'}</td>

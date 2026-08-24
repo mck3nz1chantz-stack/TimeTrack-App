@@ -1,7 +1,7 @@
 {
   "project": "TimeTrack",
   "launcher": "/Users/kenzi/ChantzMedia/ChantzMediaLauncher",
-  "version": "4.2.4",
+  "version": "4.2.9",
   "envVars": [],
   "limitations": [
     "Local-first / per-device storage — shared URL does not sync studies across devices",

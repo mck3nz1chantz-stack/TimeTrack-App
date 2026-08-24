@@ -1,37 +1,41 @@
 # TimeTrack — session latest
 
-**Updated:** 2026-07-12  
-**Version:** v4.1.2  
+**Updated:** 2026-08-24  
+**Version:** v4.2.9  
 **PlantForge status:** `production_reference` · archetype `standardized-work`
 
 ## Just completed
 
-- **PlantForge project alignment** — workspace now matches PlantForge model used by 5SAnchor:
-  - `CHANTZMEDIA.md` hub + PlantForge overlay  
-  - `build-state.json` with `plantForge` block  
-  - `docs/plantforge/` brief (JSON + human) + invariants  
-  - README + instructions pointer to program  
-
-- Prior session (same day): global **CTA interaction system** (mobile press + desktop hover) in `TimeTrackv4.html`
+- **v4.2.9:** Access home (WRITE vs VIEW per area); plant directory is OpsHome only. Cache `timetrack-v4.2.9-cache`.
+- **v4.2.6:** Header **OpsHome** (Back) always leaves TimeTrack for `:8770/?cell=&view=area`. Shop map + area-hub views `display:none`. No TT plant floor. Cache `timetrack-v4.2.6-cache`.
+- **v4.2.5 routing:** login → new study; permitted cells only.
+- **Element extra-timer:** bottom sheet, pinned × / Done, scroll body, safe-area footer.
+- **Element part numbers:** optional `partNumber`; display `name (part: 801-122)`; std doc + CSV.
+- **Cache:** `timetrack-v4.js?v=4.2.5` · SW `timetrack-v4.2.5-cache` (old `?v=4.2.1` was why UI did not update).
 
 ## Product state
 
-Production Standardized Work Studio: roles, dual capture modes, approval workflow, std doc, PWA, backup/restore, notifications.
+OpsHome map is the plant **directory/diagnostics**. TimeTrack is the **place writer + time-study product**. Next mission: `opshome-map-directory-first`.
 
-## Next candidates (not started)
+## Next (implement in new chat)
 
-1. Phone trial of CTA press/hover on shop-floor device  
-2. Optional: client package / Document Design for TimeTrack handoff  
-3. Optional: further CTA polish only on hero actions  
-4. Program: keep TimeTrack as pattern source when forging Issues M.O.M.  
+Handoff SSOT: `$LAUNCHER/docs/session/HANDOFF_PROMPT_OPSHOME_MAP_DIRECTORY_FIRST.md`
+
+1. ~~**M0**~~ Proved locally: badge v4.2.5 (`TimeTrackv4.html` + JS), extra-timer ×/Done reachable at 664px height, part number modal, TMO area = assigned cell only. Kenzi still hard-refresh phone PWA if cache stale.
+2. ~~**M1**~~ PlaceTree ingest + cell alias on OpsHome crop (Station 3 pending WTL on ASM55).
+3. **M2** Map → filter → app → OpsHome same cell; switch apps via map.
+4. **M3** Ask before kiosk binding schema.
 
 ## Resume prompt
 
 ```
-ChantzMedia PlantForge — continue TimeTrack (standardized-work).
-Read CHANTZMEDIA.md, build-state.json plantForge, docs/session/latest.md, TimeTrack-instructions.md.
+PlantForgeContinue / OpsHomeContinue — map directory first (opshome-map-directory-first)
+
+Paste $LAUNCHER/docs/session/HANDOFF_PROMPT_OPSHOME_MAP_DIRECTORY_FIRST.md copy-paste block.
+TimeTrack path: ~/ChantzMedia/ChantzMediaProjects/TimeTrack (v4.2.5).
 ```
 
 ## Open issues
 
-None blocking from alignment slice.
+- Device/PWA may still serve old JS until hard refresh / cache restage.
+- K2 fact ledger / K3 typed export parked until M1–M2.

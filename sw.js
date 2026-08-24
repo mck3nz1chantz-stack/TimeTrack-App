@@ -1,5 +1,5 @@
-/* TimeTrack v4.2.4 — app-shell + offline data cache for GitHub Pages / home-screen install */
-const CACHE_NAME = 'timetrack-v4.2.4-cache';
+/* TimeTrack v4.2.9 — app-shell + offline data cache for GitHub Pages / home-screen install */
+const CACHE_NAME = 'timetrack-v4.2.9-cache';
 const OFFLINE_DATA_PATH = './__offline-data__/snapshot.json';
 const SHELL_ASSETS = [
     './',
@@ -13,7 +13,7 @@ const SHELL_ASSETS = [
     './assets/tt-logo.svg',
     './assets/tt-mark.svg'
 ];
-const CDN_CACHE = 'timetrack-v4.2.4-cdn-cache';
+const CDN_CACHE = 'timetrack-v4.2.9-cdn-cache';
 const CDN_HOSTS = new Set([
     'cdn.tailwindcss.com',
     'cdnjs.cloudflare.com',
@@ -121,6 +121,18 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (url.origin !== self.location.origin) return;
+
+    if (url.pathname.endsWith('.js') || url.pathname.endsWith('/sw.js')) {
+        event.respondWith(
+            fetch(event.request)
+                .then((response) => {
+                    cacheResponse(CACHE_NAME, event.request, response);
+                    return response;
+                })
+                .catch(() => caches.match(event.request).then((cached) => cached || fetch(event.request)))
+        );
+        return;
+    }
 
     if (isHtmlRequest(event.request)) {
         event.respondWith(
